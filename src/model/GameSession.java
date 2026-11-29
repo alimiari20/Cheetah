@@ -3,8 +3,8 @@ package model;
 import java.time.Instant;
 import java.util.*;
 
-/** The single source of truth for one match. UI components only read it. */
-public final class GameSession {
+/** The single source of truth for one match. */
+public final class GameSession implements GameSubject {
     public enum Phase { ROLL, SELECT_PIECE, FINISHED }
     private final Board board;
     private final List<Player> players;
@@ -71,6 +71,7 @@ public final class GameSession {
     	    status = saved.status();
     	}
     private String status = "Roll the dice to begin!";
+    private final Set<GameObserver> observers = new LinkedHashSet<>();
     private java.util.function.Consumer<String> replayObserver;
 
     GameSession(Board board, List<Player> players) {
@@ -107,6 +108,36 @@ public final class GameSession {
     public Set<String> legalPieceIds() { return Collections.unmodifiableSet(legalPieceIds); }
     public List<PlayerColor> ranking() { return Collections.unmodifiableList(ranking); }
     public Instant started() { return started; }
+
+    @Override public void addObserver(GameObserver observer) {
+        observers.add(Objects.requireNonNull(observer));
+    }
+
+    @Override public void removeObserver(GameObserver observer) {
+        observers.remove(observer);
+    }
+
+    @Override public void notifyObservers(GameEvent event) {
+        for (GameObserver observer : List.copyOf(observers)) observer.update(event);
+    }
+
+    public void submitAnswer(Question question, int selected) {
+        if (selected < 0 || selected >= question.choices().size()) {
+            throw new IllegalArgumentException("Invalid answer index");
+        }
+        notifyObservers(new GameEvent.QuestionAnswered(question, selected, selected == question.correctIndex()));
+    }
+
+    /** Publishes the committed movement at the boundary before capture playback. */
+    public boolean publishMovement(CaptureMove.Before before, CaptureMove capture) {
+        Piece piece = before.attacker();
+        int destination = piece.pathIndex();
+        if (before.origin() == destination && capture == null) return false;
+        List<String> captured = capture == null ? List.of()
+                : capture.victims().stream().map(Piece::id).toList();
+        notifyObservers(new GameEvent.TokenMoved(piece.id(), before.origin(), destination, captured));
+        return true;
+    }
 
     void status(String value) {
         status = value;

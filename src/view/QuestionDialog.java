@@ -5,10 +5,13 @@ import static view.Theme.Tone.*;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
+import model.GameEvent;
+import model.GameSession;
 import model.Question;
 
 import java.awt.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /** Neon question modal: choose, submit, see outcome, then apply movement. */
 public final class QuestionDialog {
@@ -21,6 +24,12 @@ public final class QuestionDialog {
         return askRecorded(owner,question,automaticAnswer).correct();
     }
     public static Result askRecorded(JFrame owner,Question question,int automaticAnswer){
+        return askRecorded(owner,question,automaticAnswer,null);
+    }
+    public static Result askRecorded(GameFrame owner,GameSession session,Question question,int automaticAnswer){
+        return askRecorded(owner,question,automaticAnswer,session);
+    }
+    private static Result askRecorded(JFrame owner,Question question,int automaticAnswer,GameSession session){
         JDialog dialog=new JDialog(owner,"QUESTION SQUARE",true);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,13));
@@ -58,12 +67,10 @@ public final class QuestionDialog {
         root.add(center,BorderLayout.CENTER);
         AtomicBoolean correct=new AtomicBoolean(false),answered=new AtomicBoolean(false);
         int[] choice = {-1};
-        Runnable submit=()->{
-            if(answered.get()){dialog.dispose();return;}
-            int selected=-1;for(int i=0;i<4;i++)if(radio[i].isSelected()){selected=i;break;}
-            if(selected<0){Messages.set(feedback,"Please select A, B, C or D.");return;}
+        Consumer<GameEvent.QuestionAnswered> showFeedback=result->{
+            int selected=result.selected();
             choice[0]=selected;
-            boolean success=selected==question.correctIndex();correct.set(success);answered.set(true);
+            boolean success=result.correct();correct.set(success);answered.set(true);
             for(int i=0;i<4;i++){
                 radio[i].setEnabled(false);
                 if(i==question.correctIndex()){Theme.foreground(radio[i],SUCCESS);radio[i].setFont(Theme.font(13,Font.BOLD));}
@@ -76,6 +83,13 @@ public final class QuestionDialog {
             Messages.set(apply,"APPLY MOVEMENT & CONTINUE  →");
             dialog.pack();dialog.setSize(Math.max(dialog.getWidth(),600),Math.min(720,dialog.getHeight()));
             dialog.setLocationRelativeTo(owner);
+        };
+        Runnable submit=()->{
+            if(answered.get()){dialog.dispose();return;}
+            int selected=-1;for(int i=0;i<4;i++)if(radio[i].isSelected()){selected=i;break;}
+            if(selected<0){Messages.set(feedback,"Please select A, B, C or D.");return;}
+            if(session!=null) session.submitAnswer(question,selected);
+            else showFeedback.accept(new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex()));
         };
         apply.addActionListener(e->submit.run());
         GlobalHeader.install(dialog,root);dialog.setSize(670,660);dialog.setMinimumSize(new Dimension(580,500));
@@ -94,7 +108,13 @@ public final class QuestionDialog {
             think.start();
         }
         dialog.setLocationRelativeTo(owner);
-        try { dialog.setVisible(true); } finally { think.stop(); finish.stop(); }
+        GameFrame observer=session==null?null:(GameFrame)owner;
+        if(observer!=null) observer.setQuestionFeedback(showFeedback);
+        try { dialog.setVisible(true); } finally {
+            think.stop();
+            finish.stop();
+            if(observer!=null) observer.setQuestionFeedback(null);
+        }
         return new Result(choice[0],correct.get());
     }
 }

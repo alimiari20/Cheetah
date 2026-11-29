@@ -499,6 +499,13 @@ public final class GameEngine {
         );
     }
 
+    public MoveFeedback moveBackward(GameSession session, Piece piece, int steps) {
+        if (steps < 0) {
+            throw new IllegalArgumentException("Backward steps must be nonnegative");
+        }
+        return shiftPiece(session, piece, -steps);
+    }
+
     public void resolveQuestion(
             GameSession session,
             String pieceId,
@@ -527,14 +534,10 @@ public final class GameEngine {
         	    throw new IllegalArgumentException("Wrong player");
         	}
 
-        int reward =
-            question.movementReward() * (correct ? 1 : -1);
-
-        MoveFeedback move = shiftPiece(
-            session,
-            piece,
-            reward
-        );
+        int steps = question.movementReward();
+        MoveFeedback move = correct
+            ? shiftPiece(session, piece, steps)
+            : moveBackward(session, piece, steps);
 
         session.record(
         	    session.findPlayer(piece.color()).name()
@@ -571,12 +574,10 @@ public final class GameEngine {
         );
     }
 
-    int reward =
-        question.movementReward() * (correct ? 1 : -1);
-
-    MoveFeedback move = shiftPiece(
-        session, piece, reward
-    );
+    int steps = question.movementReward();
+    MoveFeedback move = correct
+        ? shiftPiece(session, piece, steps)
+        : moveBackward(session, piece, steps);
 
     session.record(
         session.findPlayer(piece.color()).name()

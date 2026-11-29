@@ -14,9 +14,41 @@ import java.awt.event.*;
 import java.awt.geom.*;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Prototype-inspired desktop shell: real menu/setup/game/history/admin screens. */
-public final class GameFrame extends JFrame {
+public final class GameFrame extends JFrame implements GameObserver {
+    private GameSession observedSession;
+    private BooleanSupplier observedAutomation;
+    private Consumer<GameEvent.QuestionAnswered> questionFeedback;
+
+    public void observeSession(GameSession session, BooleanSupplier automated) {
+        stopObservingSession();
+        observedSession = Objects.requireNonNull(session);
+        observedAutomation = Objects.requireNonNull(automated);
+        observedSession.addObserver(this);
+    }
+
+    public void stopObservingSession() {
+        if (observedSession != null) observedSession.removeObserver(this);
+        observedSession = null;
+        observedAutomation = null;
+        questionFeedback = null;
+    }
+
+    void setQuestionFeedback(Consumer<GameEvent.QuestionAnswered> feedback) {
+        questionFeedback = feedback;
+    }
+
+    @Override public void update(GameEvent event) {
+        if (event instanceof GameEvent.QuestionAnswered answer && questionFeedback != null) {
+            questionFeedback.accept(answer);
+        } else if (event instanceof GameEvent.TokenMoved && observedSession != null) {
+            render(observedSession, observedAutomation.getAsBoolean());
+        }
+    }
+
     public interface Actions {
         void openAdminDashboard();
         void showAdminSecurity();
@@ -148,6 +180,7 @@ public final class GameFrame extends JFrame {
         setVisible(true);
     }
     @Override public void dispose() {
+        stopObservingSession();
         currentScreen = "MENU";
         stopTurnTimer();
         replayPage.close();
@@ -159,6 +192,7 @@ public final class GameFrame extends JFrame {
     public void setActions(Actions a){actions=Objects.requireNonNull(a);}
     public boolean isGameVisible(){return "GAME".equals(currentScreen);}
     private void show(String key){
+        if (isGameVisible() && !"GAME".equals(key)) stopObservingSession();
         currentScreen=key;
         if(!"REPLAY".equals(key))replayPage.close();
         if(!isGameVisible()){

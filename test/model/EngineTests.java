@@ -53,14 +53,30 @@ public final class EngineTests {
             }
         });
         checkTest("32 original trivia questions imported",()->eq(32,new QuestionBank(new Random(1)).total()));
-        checkTest("question cycle has no repeats before refill",()->{
+        checkTest("each question pool completes two cycles without early repeats",()->{
             QuestionBank bank=new QuestionBank(new Random(5));
-            Set<String> seen=new HashSet<>();
-            for(int i=0;i<11;i++) {
-                Question q=bank.next(Difficulty.EASY);
-                yes(seen.add(q.id()),"Repeated question early: "+q.id());
+            Map<Difficulty,Set<String>> expected=new EnumMap<>(Difficulty.class);
+            Map<Difficulty,Set<String>> seen=new EnumMap<>(Difficulty.class);
+            for(Difficulty difficulty:Difficulty.values()) {
+                expected.put(difficulty,new HashSet<>());
+                seen.put(difficulty,new HashSet<>());
             }
-            yes(bank.next(Difficulty.EASY)!=null,"Should refill cycle");
+            for(Question question:bank.all()) expected.get(question.difficulty()).add(question.id());
+            int longestPool=expected.values().stream().mapToInt(Set::size).max().orElseThrow();
+            for(int draw=0;draw<2*longestPool;draw++) {
+                for(Difficulty difficulty:Difficulty.values()) {
+                    Set<String> pool=expected.get(difficulty);
+                    if(draw>=2*pool.size()) continue;
+                    Set<String> cycle=seen.get(difficulty);
+                    Question question=bank.next(difficulty);
+                    eq(difficulty,question.difficulty());
+                    yes(cycle.add(question.id()),difficulty+" repeated question early: "+question.id());
+                    if((draw+1)%pool.size()==0) {
+                        eq(pool,cycle);
+                        cycle.clear();
+                    }
+                }
+            }
         });
         checkTest("all board difficulties paint headlessly",()->{
             for(Difficulty d:Difficulty.values()) {
@@ -200,6 +216,40 @@ public final class EngineTests {
             engine.roll(s,new Fixed(0));engine.move(s,p.id());
             eq(Piece.State.FINISHED,p.state());eq(1L,s.current().finishedCount());
         });
+        checkTest("game observers receive one update each and can unsubscribe",()->{
+            GameSession s=game();
+            List<GameEvent> first=new ArrayList<>(),second=new ArrayList<>();
+            List<String> replayMessages=new ArrayList<>();
+            GameObserver observer=first::add;
+            s.addObserver(observer);
+            s.addObserver(observer);
+            s.addObserver(second::add);
+            s.observeReplay(replayMessages::add);
+
+            Question question=new Question("id",Difficulty.EASY,"c","x",List.of("yes","no"),0,"e");
+            s.submitAnswer(question,1);
+            var wrong=new GameEvent.QuestionAnswered(question,1,false);
+            eq(List.of(wrong),first);
+            eq(first,second);
+
+            s.removeObserver(observer);
+            s.submitAnswer(question,0);
+            s.record("Replay message");
+            eq(List.of(wrong),first);
+            eq(List.of(wrong,new GameEvent.QuestionAnswered(question,0,true)),second);
+            eq(List.of("Replay message"),replayMessages);
+        });
+        checkTest("game session publishes actual movement only",()->{
+            GameSession s=game();Piece p=s.findPiece("red-0");
+            p.place(s.board(),1);
+            List<GameEvent> events=new ArrayList<>();
+            s.addObserver(events::add);
+            var before=CaptureMove.observe(s,p.id());
+            yes(!s.publishMovement(before,before.resolved()),"Stationary piece should not publish movement");
+            engine.moveBackward(s,p,3);
+            yes(s.publishMovement(before,before.resolved()),"Moved piece should publish movement");
+            eq(List.of(new GameEvent.TokenMoved(p.id(),1,0,List.of())),events);
+        });
         checkTest("question reward and penalty update path",()->{
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),6);
             Question q=new Question("id",Difficulty.MEDIUM,"c","x",List.of("yes","no"),0,"e");
@@ -210,6 +260,33 @@ public final class EngineTests {
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),1);
             Question q=new Question("id",Difficulty.HARD,"c","x",List.of("yes","no"),0,"e");
             engine.resolveQuestion(s,p.id(),q,false);eq(0,p.pathIndex());
+        });
+        checkTest("opponent question penalty clamps to start",()->{
+            GameSession s=game();Piece p=s.findPiece("green-0");p.place(s.board(),1);
+            engine.beginOpponentEffect(s,p.id());
+            Question q=new Question("id",Difficulty.HARD,"c","x",List.of("yes","no"),0,"e");
+            GameEngine.MoveFeedback result=engine.resolveOpponentQuestion(s,p.id(),q,false);
+            eq(0,p.pathIndex());eq(-1,result.steps());
+        });
+        checkTest("backward three surprise clamps to start",()->{
+            GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),2);
+            var result=engine.applySurprise(s,p.id(),SurpriseOutcome.BACKWARD_THREE,new Fixed(0));
+            eq(0,p.pathIndex());eq(s.board().start(p.color()),result.landingSquare());
+        });
+        checkTest("opponent backward surprise clamps to start",()->{
+            GameSession s=game();Piece p=s.findPiece("green-0");p.place(s.board(),1);
+            OpponentBackwardCommand command=new OpponentBackwardCommand(engine,s,p,6);
+            command.execute();
+            eq(0,p.pathIndex());eq(-1,command.getResult().steps());
+        });
+        checkTest("negative backward steps are rejected without moving",()->{
+            GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),2);
+            try {
+                engine.moveBackward(s,p,-1);
+                throw new AssertionError("Expected negative steps to be rejected");
+            } catch(IllegalArgumentException expected) {
+                eq(2,p.pathIndex());
+            }
         });
         checkTest("surprise return to castle",()->{
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),5);
