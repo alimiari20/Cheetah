@@ -191,6 +191,7 @@ pendingSurprisePieceId = null;
 view.setOpponentSelectionIds(Set.of());
 
 
+        observeSession();
         refresh();
 
     }
@@ -1016,9 +1017,9 @@ private void resolveSpecial(
                 if (level.automated()) {
                     int answer = AiMoveStrategy.answer(level, question.difficulty(), question.text(),
                             question.choices(), aiRandom);
-                    answerResult = QuestionDialog.askRecorded(view, question, answer);
+                    answerResult = QuestionDialog.askRecorded(view, session, question, answer);
                 } else {
-                    answerResult = QuestionDialog.askRecorded(view, question, -1);
+                    answerResult = QuestionDialog.askRecorded(view, session, question, -1);
                 }
 
             } finally {
@@ -1147,8 +1148,7 @@ private void resolveSpecial(
 
         }
 
-        refresh();
-
+        view.stopObservingSession();
         view.showMatchEnd(session, info);
     
     }
@@ -1296,10 +1296,14 @@ private void resolveSpecial(
                                 Replay.Answer answer, SurpriseOutcome surprise, int opponentDie) {
         CaptureMove capture = before.resolved();
         recorder.record(kind,capture,answer,surprise,opponentDie);
-        refresh();
+        if (!session.publishMovement(before, capture)) refresh();
         if (capture != null && !view.playCapture(capture)) {
             throw new java.util.concurrent.CancellationException();
         }
+    }
+
+    private void observeSession() {
+        view.observeSession(session, () -> activeControl().automated());
     }
 
     private void refresh() {

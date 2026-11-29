@@ -25,10 +25,10 @@ public class OpponentBackwardCommand implements SurpriseCommand {
     public void execute() {
         int stepsBackward = (die + 1) / 2;
 
-        result = engine.shiftPiece(
+        result = engine.moveBackward(
             session,
             opponentPiece,
-            -stepsBackward
+            stepsBackward
         );
     }
 

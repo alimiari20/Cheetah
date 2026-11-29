@@ -20,7 +20,7 @@ public class BackwardThreeCommand implements SurpriseCommand {
 
     @Override
     public void execute() {
-        result = engine.shiftPiece(session, piece, -3);
+        result = engine.moveBackward(session, piece, 3);
     }
 
     public GameEngine.MoveFeedback getResult() {
