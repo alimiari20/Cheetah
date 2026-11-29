@@ -51,6 +51,8 @@ public final class AiSpecialFlowTests {
     }
 
     private void run() {
+        observerSessionLifecycle();
+        captureBeforeQuestion();
         for (Difficulty board : Difficulty.values()) for (int i=0;i<LEVELS.size();i++) {
             AiLevel ai = LEVELS.get(i);
             Difficulty color = Difficulty.values()[(board.ordinal()+i)%3];
@@ -73,6 +75,86 @@ public final class AiSpecialFlowTests {
         }
         System.out.println("AI special-flow cases passed: "+cases+
                 " (all 3 boards and levels; questions, 6 surprises, forced chains, captures, blocks, sixes and rankings).");
+    }
+
+    private void observerSessionLifecycle() {
+        GameSession oldSession=engine.start(Difficulty.EASY,List.of("Red","Blue"));
+        GameSession newSession=engine.start(Difficulty.EASY,List.of("Red","Blue"));
+        var move=new GameEvent.TokenMoved("red-0",-1,0,List.of());
+        int[] updates={0};
+        frame.observeSession(oldSession,()->{updates[0]++;return false;});
+        oldSession.notifyObservers(move);
+        check(updates[0]==1,"The observed session renders one update");
+        frame.observeSession(newSession,()->{updates[0]++;return false;});
+        oldSession.notifyObservers(move);
+        check(updates[0]==1,"Replaced session no longer renders updates");
+        newSession.notifyObservers(move);
+        check(updates[0]==2,"Replacement session renders one update");
+        frame.showGame();
+        frame.showMainMenu();
+        newSession.notifyObservers(move);
+        check(updates[0]==2,"Leaving the game removes the observer");
+        cases++;
+    }
+
+    private void captureBeforeQuestion() {
+        Difficulty board=Difficulty.EASY;
+        AiLevel ai=AiLevel.EASY;
+        var fixture=fixture(board);
+        var red=fixture.path(PlayerColor.RED);
+        var blue=fixture.path(PlayerColor.BLUE);
+        int target=java.util.stream.IntStream.range(5,red.size()-8).filter(i->blue.contains(red.get(i))
+                && !fixture.original.isSafe(red.get(i))).findFirst().orElseThrow();
+        fixture.mark(red.get(target),"question","green");
+        begin(fixture,ai,script(board,1),answers(ai,1,true));
+        hero(PlayerColor.RED,0).place(game.board(),target-1);
+        Piece victim=hero(PlayerColor.BLUE,0);
+        victim.place(game.board(),blue.indexOf(red.get(target)));
+        List<GameEvent> events=new ArrayList<>();
+        game.addObserver(events::add);
+
+        boolean[] captureStarted={false};
+        boolean[] questionOpened={false};
+        boolean[] captureFinishedAtOpening={false};
+        boolean[] feedbackBeforeMovement={false};
+        var observe=new javax.swing.Timer(15,event->{
+            if(frame.isCapturePlaying()) captureStarted[0]=true;
+            for(var window:frame.getOwnedWindows()) {
+                if(window instanceof JDialog dialog && dialog.isShowing()
+                        && dialog.getTitle().equals(view.Messages.get("QUESTION SQUARE"))) {
+                    if(!questionOpened[0]) {
+                        questionOpened[0]=true;
+                        captureFinishedAtOpening[0]=captureStarted[0] && !frame.isCapturePlaying()
+                                && victim.state()==Piece.State.CASTLE;
+                    }
+                    if(showsQuestionExplanation(dialog) && hero(PlayerColor.RED,0).pathIndex()==target) {
+                        feedbackBeforeMovement[0]=true;
+                    }
+                    break;
+                }
+            }
+        });
+        observe.start();
+        try { handOff("capture before question"); }
+        finally { observe.stop(); }
+        check(questionOpened[0],"Question dialog opened on the capture square");
+        check(captureFinishedAtOpening[0],"Capture playback completed and opponent returned to castle before the question");
+        check(feedbackBeforeMovement[0],"Observed feedback appeared before the question reward moved the piece");
+        check(events.size()==3
+                && events.get(0).equals(new GameEvent.TokenMoved("red-0",target-1,target,List.of(victim.id())))
+                && events.get(1) instanceof GameEvent.QuestionAnswered answer && answer.correct()
+                && events.get(2).equals(new GameEvent.TokenMoved("red-0",target,target+1,List.of())),
+                "Expected one capture move, one answer and one reward move: "+events);
+    }
+
+    private static boolean showsQuestionExplanation(java.awt.Component component) {
+        if(component instanceof javax.swing.JTextArea text) {
+            return text.isShowing() && text.getText().equals("Fixture explanation.");
+        }
+        if(component instanceof java.awt.Container container) {
+            for(var child:container.getComponents()) if(showsQuestionExplanation(child)) return true;
+        }
+        return false;
     }
 
     private void question(Difficulty board,AiLevel ai,Difficulty color,boolean correct) {
@@ -235,6 +317,13 @@ public final class AiSpecialFlowTests {
         set(controller,"recorder",new ReplayRecorder(game,roles));
         set(controller,"questions",new QuestionBank(new Random(1),questions));
         frame.setPlayerControls(roles);
+        try {
+            var observe=GameController.class.getDeclaredMethod("observeSession");
+            observe.setAccessible(true);
+            observe.invoke(controller);
+        } catch(ReflectiveOperationException ex) {
+            throw new AssertionError(ex);
+        }
         frame.render(game);
     }
 
