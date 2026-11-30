@@ -27,6 +27,9 @@ final class RulesDialog {
         var watch = Theme.button("Watch Tutorial", true);
         watch.addActionListener(e -> new TutorialWindow(dialog).setVisible(true));
         actions.add(close);
+        var thunder = Theme.button("Watch Thunder Tutorial", false);
+        thunder.addActionListener(e -> new TutorialWindow(dialog, true).setVisible(true));
+        actions.add(thunder);
         actions.add(watch);
         body.add(actions, BorderLayout.SOUTH);
         Messages.bind(body, () -> dialog.setTitle(Messages.get("HOW TO PLAY")));
