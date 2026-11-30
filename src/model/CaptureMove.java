@@ -32,6 +32,10 @@ public record CaptureMove(Piece attacker, List<Board.Position> route, List<Piece
         }
 
         public CaptureMove resolved() {
+            return resolved(false);
+        }
+
+        public CaptureMove resolved(boolean relocation) {
             if (attacker.state() != Piece.State.TRACK || origin < 0) return null;
             String landing = attacker.squareId(board);
             List<Piece> victims = occupied.entrySet().stream()
@@ -39,8 +43,12 @@ public record CaptureMove(Piece attacker, List<Board.Position> route, List<Piece
                     .map(Map.Entry::getKey).sorted(java.util.Comparator.comparing(Piece::id)).toList();
             if (victims.isEmpty()) return null;
             List<Board.Position> route = new ArrayList<>();
-            List<String> path = board.path(attacker.color());
+            List<String> path = attacker.route(board);
             int end = attacker.pathIndex();
+            if (relocation) {
+                return new CaptureMove(attacker, List.of(Board.Position.parse(path.get(origin)),
+                        Board.Position.parse(path.get(end))), victims);
+            }
             for (int i = origin; ; i += Integer.compare(end, origin)) {
                 route.add(Board.Position.parse(path.get(i)));
                 if (i == end) break;
