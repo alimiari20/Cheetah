@@ -17,13 +17,12 @@ import static view.Theme.Tone.*;
 
 /** Dedicated player. The storyboard clock drives every animation and supports exact seeking. */
 final class TutorialWindow extends JDialog {
-    private final TutorialScript script = new TutorialScript();
-    private final TutorialPlayback playback = new TutorialPlayback(script);
+    private final TutorialScript script;
+    private final TutorialPlayback playback;
     private final BoardPanel board = new BoardPanel(false);
     private final Timer timer = new Timer(33, e -> tick());
-    private final JSlider timeline = new JSlider(0, script.duration());
-    private final JComboBox<TutorialScript.Text> chapters =
-            new JComboBox<>(TutorialScript.CHAPTERS.toArray(TutorialScript.Text[]::new));
+    private final JSlider timeline;
+    private final JComboBox<TutorialScript.Text> chapters;
     private final JLabel heading = label(25, TEXT);
     private final JLabel chapterTitle = label(21, TEXT);
     private final JLabel time = label(12, ACCENT);
@@ -45,7 +44,15 @@ final class TutorialWindow extends JDialog {
     private Rectangle normalBounds;
 
     TutorialWindow(Window owner) {
+        this(owner, false);
+    }
+
+    TutorialWindow(Window owner, boolean thunderOnly) {
         super(owner, ModalityType.APPLICATION_MODAL);
+        script = new TutorialScript(thunderOnly);
+        playback = new TutorialPlayback(script);
+        timeline = new JSlider(0, script.duration());
+        chapters = new JComboBox<>(script.chapters().toArray(TutorialScript.Text[]::new));
         setUndecorated(true);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         var root = new UiKit.GradientPage(new BorderLayout(14, 12));
@@ -228,7 +235,7 @@ final class TutorialWindow extends JDialog {
         if (shot != displayed || stage != nextStage) {
             displayed = shot;
             stage = nextStage;
-            chapterTitle.setText(TutorialScript.CHAPTERS.get(shot.chapter()).in(Messages.isHebrew()));
+            chapterTitle.setText(script.chapters().get(shot.chapter()).in(Messages.isHebrew()));
             subtitle.setText(shot.caption().in(Messages.isHebrew()));
             var scene = shot.visual() == TutorialScript.Visual.DIFFICULTY
                     ? script.setupPreview(Difficulty.values()[stage]) : shot.project(stage == 1);
@@ -353,6 +360,12 @@ final class TutorialWindow extends JDialog {
                         stage == 0 ? "3 מתוך 4 בבית" : "4 מתוך 4 בבית   ·   נועה מנצחת!", SUCCESS);
             }
             case AI, DICE, THIRD_SIX -> addDice(stack, shot);
+            case THUNDER, THUNDER_PORTAL -> {
+                tile(stack, "Teleportation portal", "שער מעבר", ACCENT);
+                tile(stack, "Crossroads", "צומת דרכים", TEXT);
+                tile(stack, "Thunder trap", "מלכודת רעם", TEXT);
+                tile(stack, "Energy shield", "מגן אנרגיה", TEXT);
+            }
         }
         demo.add(stack, BorderLayout.NORTH);
         Messages.refresh(demo);
