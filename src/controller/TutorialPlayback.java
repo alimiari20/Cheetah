@@ -59,6 +59,6 @@ public final class TutorialPlayback {
     }
 
     public void chapter(int index, long now) {
-        seek(script.chapterStart(Math.max(0, Math.min(index, TutorialScript.CHAPTERS.size() - 1))), now);
+        seek(script.chapterStart(Math.max(0, Math.min(index, script.chapters().size() - 1))), now);
     }
 }

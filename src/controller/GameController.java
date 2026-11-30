@@ -826,7 +826,7 @@ if (selectingOpponentPiece) {
             CaptureMove.Before before = CaptureMove.observe(session, pieceId);
             GameEngine.MoveFeedback move =
 
-                engine.move(session, pieceId);
+                engine.move(session, pieceId, chooseThunderRoute(pieceId));
 
             refreshCapture(before, Replay.Kind.MOVE, null, null, 0);
 
@@ -921,7 +921,7 @@ private void resolveOpponentSelection(String opponentPieceId) {
             String symbol = landingCell.symbol();
 
             if ("question".equals(symbol)
-                    || "surprise".equals(symbol)) {
+                    || "surprise".equals(symbol) || session.difficulty() == Difficulty.THUNDER) {
 
                 // The opponent's special square must be resolved
                 // before the original player's turn continues.
@@ -943,6 +943,31 @@ private void resolveOpponentSelection(String opponentPieceId) {
 
  refresh();
  postMatchCheck();
+}
+
+private int chooseThunderRoute(String pieceId) {
+    var options = engine.routeOptions(session, pieceId);
+    if (options.size() < 2) return 0;
+    AiLevel level = activeControl();
+    if (level.automated()) {
+        return AiMoveStrategy.chooseThunderRoute(level, engine, session, pieceId, aiRandom);
+    }
+    return chooseThunderRouteInView(options);
+}
+
+private int chooseThunderEffectRoute(Piece piece, int steps, List<List<GameEngine.RouteChoice>> options) {
+    AiLevel level = effectControl(piece.color());
+    if (level.automated()) return AiMoveStrategy.chooseThunderShiftRoute(level, session, piece, steps, aiRandom);
+    return chooseThunderRouteInView(options);
+}
+
+private int chooseThunderRouteInView(List<List<GameEngine.RouteChoice>> options) {
+    resolvingDialog = true;
+    try {
+        return view.chooseThunderRoute(options);
+    } finally {
+        resolvingDialog = false;
+    }
 }
 
 private void resolveSpecial(
@@ -979,6 +1004,18 @@ private void resolveSpecial(
             return;
         
 
+        }
+
+        if (session.difficulty() == Difficulty.THUNDER
+                && Set.of("portal", "trap", "shield").contains(square.symbol())) {
+            var before = CaptureMove.observe(session, pieceId);
+            var teleport = ThunderEffects.land(engine, session, pieceId, random);
+            var capture = before.resolved(teleport != null);
+            recorder.record(teleport == null ? Replay.Kind.THUNDER_LANDING : Replay.Kind.TELEPORT,
+                    capture, null, null, 0);
+            if (!session.publishMovement(before, capture)) refresh();
+            if (teleport != null) view.playTeleport(piece, teleport);
+            return;
         }
 
         if ("question".equals(square.symbol())) {
@@ -1035,14 +1072,14 @@ private void resolveSpecial(
                     session,
                     pieceId,
                     question,
-                    correct
+                    correct, options -> chooseThunderEffectRoute(piece, question.movementReward(), options)
                 );
             } else {
                 engine.resolveQuestion(
                     session,
                     pieceId,
                     question,
-                    correct
+                    correct, options -> chooseThunderEffectRoute(piece, question.movementReward(), options)
                 );
             }
 
