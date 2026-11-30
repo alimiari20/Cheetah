@@ -12,9 +12,9 @@ public final class QuestionBank {
 
     public QuestionBank(Random random) {
         this.random = Objects.requireNonNull(random);
-        for (Difficulty d : Difficulty.values()) bank.put(d, new ArrayList<>());
+        for (Difficulty d : Difficulty.questionLevels()) bank.put(d, new ArrayList<>());
         load();
-        for (Difficulty d : Difficulty.values()) {
+        for (Difficulty d : Difficulty.questionLevels()) {
             if (bank.get(d).isEmpty()) throw new IllegalStateException("Missing questions for " + d);
             remaining.put(d, new ArrayList<>(bank.get(d)));
         }
@@ -23,9 +23,9 @@ public final class QuestionBank {
     /** Alternative bank from the editable local question repository. */
     public QuestionBank(Random random, List<Question> questions) {
         this.random = Objects.requireNonNull(random);
-        for (Difficulty d : Difficulty.values()) bank.put(d, new ArrayList<>());
+        for (Difficulty d : Difficulty.questionLevels()) bank.put(d, new ArrayList<>());
         for (Question question : questions) bank.get(question.difficulty()).add(question);
-        for (Difficulty d : Difficulty.values()) {
+        for (Difficulty d : Difficulty.questionLevels()) {
             if (bank.get(d).isEmpty()) throw new IllegalStateException("Missing questions for " + d);
             remaining.put(d, new ArrayList<>(bank.get(d)));
         }
@@ -33,7 +33,7 @@ public final class QuestionBank {
 
     public List<Question> all() {
         List<Question> result = new ArrayList<>();
-        for (Difficulty difficulty : Difficulty.values()) result.addAll(bank.get(difficulty));
+        for (Difficulty difficulty : Difficulty.questionLevels()) result.addAll(bank.get(difficulty));
         return List.copyOf(result);
     }
 
