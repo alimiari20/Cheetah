@@ -14,7 +14,7 @@ public final class TutorialScript {
 
     public enum Visual {
         MENU, PLAYERS, DIFFICULTY, OPENING, DICE, THIRD_SIX, QUESTIONS, CORRECT, INCORRECT,
-        SURPRISE, CLOCK, AI, WIN, HISTORY, REPLAY
+        SURPRISE, CLOCK, AI, WIN, HISTORY, REPLAY, THUNDER, THUNDER_PORTAL
     }
 
     public record Move(int piece, int destination, int captured) {}
@@ -51,6 +51,7 @@ public final class TutorialScript {
             var path = board.path(color);
             int start = positions.get(piece);
             int end = move.destination();
+            if (visual == Visual.THUNDER_PORTAL) return List.of(path.get(start), path.get(end));
             if (start < 0) return List.of(board.castleSlot(color, piece % 4), path.get(end));
             var route = new ArrayList<String>();
             int direction = Integer.compare(end, start);
@@ -72,7 +73,8 @@ public final class TutorialScript {
             new Text("History and replay", "היסטוריה והילוך חוזר"));
 
     private final List<Shot> shots = new ArrayList<>();
-    private final int[] chapterStarts = new int[CHAPTERS.size()];
+    private final List<Text> chapters;
+    private final int[] chapterStarts;
     private final BoardRepository boards = new BoardRepository();
     private int duration;
     private int chapter;
@@ -80,6 +82,16 @@ public final class TutorialScript {
     private static final List<Integer> CASTLE = positions(-1, -1, -1, -1);
 
     public TutorialScript() {
+        this(false);
+    }
+
+    public TutorialScript(boolean thunderOnly) {
+        chapters = thunderOnly ? List.of(new Text("Thunder Mode", "מצב רעם")) : CHAPTERS;
+        chapterStarts = new int[chapters.size()];
+        if (thunderOnly) {
+            thunderChapter();
+            return;
+        }
         Board easy = boards.load(Difficulty.EASY);
         Board medium = boards.load(Difficulty.MEDIUM);
         Board hard = boards.load(Difficulty.HARD);
@@ -187,10 +199,32 @@ public final class TutorialScript {
     }
 
     public List<Shot> shots() { return List.copyOf(shots); }
+    public List<Text> chapters() { return chapters; }
     public int duration() { return duration; }
     public int chapterStart(int index) { return chapterStarts[index]; }
     public GameSession setupPreview(Difficulty difficulty) {
         return shots.get(0).project(boards.load(difficulty), false);
+    }
+
+    private void thunderChapter() {
+        chapter(boards.createGameBoard(Difficulty.THUNDER, new java.util.Random(42)));
+        add(5, Visual.THUNDER, "Thunder surrounds the Hard board with two extra routes. All four colors use both routes.",
+                "מצב רעם מקיף את הלוח הקשה בשני מסלולים נוספים. כל ארבעת הצבעים עוברים בשניהם.",
+                null, 0, CASTLE, null, "R1-C10", "R2-C10");
+        add(6, Visual.THUNDER_PORTAL, "Land on a portal to jump to a random legal portal. The destination does not trigger another jump.",
+                "נחיתה בשער מעבירה את הכלי לשער חוקי אקראי. שער היעד לא מפעיל מעבר נוסף.",
+                null, 0, positions(at(PlayerColor.RED, "R2-C7"), -1, -1, -1),
+                new Move(0, at(PlayerColor.RED, "R1-C15"), -1), "R2-C7", "R1-C15");
+        add(5, Visual.THUNDER, "At crossroads, choose a safer four-step route or a two-step shortcut past a trap. Your remaining steps carry over.",
+                "בצומת בוחרים במסלול בטוח יותר בן ארבעה צעדים או בקיצור בן שני צעדים דרך מלכודת. יתרת הצעדים נשמרת.",
+                null, 0, positions(at(PlayerColor.RED, "R3-C1"), -1, -1, -1), null,
+                "R3-C1", "R2-C1", "R1-C1", "R1-C2", "R1-C3", "R2-C2");
+        add(5, Visual.THUNDER, "A Thunder trap freezes only the piece that lands on it for its owner's next turn.",
+                "מלכודת רעם מקפיאה רק את הכלי שנחת עליה, למשך התור הבא של בעליו.",
+                null, 0, positions(at(PlayerColor.RED, "R2-C2"), -1, -1, -1), null, "R2-C2");
+        add(5, Visual.THUNDER, "An energy shield stops the next legal capture. The attacker stays where it started and the shield breaks.",
+                "מגן האנרגיה עוצר את הלכידה החוקית הבאה. התוקף נשאר במקומו והמגן נשבר.",
+                null, 0, positions(at(PlayerColor.RED, "R1-C6"), -1, -1, -1), null, "R1-C6");
     }
 
     private void chapter(Board next) {

@@ -72,7 +72,8 @@ public final class HistoryPage extends UiKit.GradientPage {
         model.setRowCount(0);
         for(HistoryRepository.Entry e:records) {
             String date=e.date().length()>19?e.date().substring(0,19).replace('T',' '):e.date();
-            model.addRow(new Object[]{date,e.difficulty(),e.players(),e.winner(),String.format("%02d:%02d:%02d",e.seconds()/3600,(e.seconds()/60)%60,e.seconds()%60)});
+            String difficulty = e.difficulty().equalsIgnoreCase("thunder") ? Messages.get("Thunder") : e.difficulty();
+            model.addRow(new Object[]{date,difficulty,e.players(),e.winner(),String.format("%02d:%02d:%02d",e.seconds()/3600,(e.seconds()/60)%60,e.seconds()%60)});
         }
         if(!records.isEmpty())table.setRowSelectionInterval(0,0);
         else {
