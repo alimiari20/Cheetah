@@ -32,7 +32,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private final JTextField category=UiKit.field("Software Engineering");
     private final JTextArea prompt=UiKit.area("",3),explanation=UiKit.area("",2);
     private final JTextField[] options=new JTextField[4];
-    private final JComboBox<Difficulty> difficulty=new JComboBox<>(Difficulty.values());
+    private final JComboBox<Difficulty> difficulty=new JComboBox<>(Difficulty.questionLevels().toArray(Difficulty[]::new));
     private final JComboBox<String> correct=new JComboBox<>(new String[]{"Option A","Option B","Option C","Option D"});
     private final JLabel total=MenuStyle.label("QUESTION BANK",12,Font.BOLD,ACCENT);
     private final JLabel note=MenuStyle.label("Minimum: 30 questions enforced",11,Font.BOLD,MUTED);
