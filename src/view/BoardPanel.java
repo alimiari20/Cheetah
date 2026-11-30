@@ -591,25 +591,19 @@ private void drawCastles(Graphics2D d, Board board,
         PlayerColor[] goal=goalColors(board.difficulty());
         double[][] side={{0,-1},{1,0},{0,1},{-1,0}};                  // top, right, bottom, left
         for(Player player:session.players()) {
-<<<<<<< HEAD
-            int count=0;
-            for(Piece piece:player.pieces()) if(piece.state()==Piece.State.FINISHED
-                    && !(hopping && piece.id().equals(hopPieceId)) && !hidesTutorialPiece(piece)) {
-                double angle=Math.PI*2*(colorNumber+.25)/4;
-                double cx=centerX+Math.cos(angle)*s*(.55+count*.14);
-                double cy=centerY+Math.sin(angle)*s*(.55+count*.14);
-                paintPiece(d, piece, cx, cy, s * .25, false, false);
-=======
             int k=Arrays.asList(goal).indexOf(player.color());
             if(k<0) continue;
             int count=0, total=0;
-            for(Piece piece:player.pieces()) if(piece.state()==Piece.State.FINISHED && !(hopping && piece.id().equals(hopPieceId))) total++;
-            for(Piece piece:player.pieces()) if(piece.state()==Piece.State.FINISHED && !(hopping && piece.id().equals(hopPieceId))) {
+            for(Piece piece:player.pieces()) {
+                if(piece.state()==Piece.State.FINISHED
+                        && !(hopping && piece.id().equals(hopPieceId)) && !hidesTutorialPiece(piece)) total++;
+            }
+            for(Piece piece:player.pieces()) if(piece.state()==Piece.State.FINISHED
+                    && !(hopping && piece.id().equals(hopPieceId)) && !hidesTutorialPiece(piece)) {
                 double out=s*.85, along=(count-(total-1)/2.0)*s*.32;     // into the triangle, side by side, centred
                 double cx=centerX+side[k][0]*out-side[k][1]*along;
                 double cy=centerY+side[k][1]*out+side[k][0]*along;
                 paintPiece(d, piece, cx, cy, s * .3, false, false);
->>>>>>> main
                 count++;
             }
         }
