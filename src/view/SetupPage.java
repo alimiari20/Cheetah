@@ -18,7 +18,8 @@ public final class SetupPage extends UiKit.GradientPage {
     private int playerCount=4;
     private Difficulty difficulty=Difficulty.MEDIUM;
     private final JButton[] countButtons=new JButton[3];
-    private final JButton[] modeButtons=new JButton[3];
+    private final JButton[] modeButtons=new JButton[4];
+    private final JLabel boardHint=UiKit.sub("★ Safe squares      ? Questions      ◈ Surprises");
     private final JTextField[] names=new JTextField[4];
     private final List<JComboBox<AiLevel>> controls = new ArrayList<>();
     private final JPanel[] playerRows=new JPanel[4];
@@ -93,10 +94,11 @@ public final class SetupPage extends UiKit.GradientPage {
         stack.add(people);stack.add(Box.createVerticalStrut(7));
         JPanel mode=new UiKit.GlassCard(new BorderLayout(0,5));mode.setBorder(new EmptyBorder(9,12,9,12));
         mode.add(UiKit.goldLabel("CHOOSE BOARD & DIFFICULTY"),BorderLayout.NORTH);
-        JPanel modes=UiKit.transparent(new GridLayout(1,3,8,0));
-        String[] texts={"EASY  •  15×15", "MEDIUM  •  17×17", "HARD  •  19×19"};
-        for(int i=0;i<3;i++){final Difficulty diff=Difficulty.values()[i];
-            modeButtons[i]=Theme.button(texts[i],false);modeButtons[i].setFont(Theme.font(11,Font.BOLD));
+        JPanel modes=UiKit.transparent(new GridLayout(1,4,8,0));
+        String[] texts={"EASY  •  15×15", "MEDIUM  •  17×17", "HARD  •  19×19", "THUNDER"};
+        for(int i=0;i<modeButtons.length;i++){final Difficulty diff=Difficulty.values()[i];
+            modeButtons[i]=diff == Difficulty.THUNDER ? thunderButton() : Theme.button(texts[i],false);
+            modeButtons[i].setFont(Theme.font(11,Font.BOLD));
             modeButtons[i].addActionListener(e->chooseDifficulty(diff));modes.add(modeButtons[i]);}
         mode.add(modes,BorderLayout.CENTER);mode.setMaximumSize(new Dimension(Integer.MAX_VALUE,75));
         stack.add(mode);root.add(stack,BorderLayout.CENTER);
@@ -113,8 +115,18 @@ public final class SetupPage extends UiKit.GradientPage {
         preview.setOpaque(false);
         preview.setPreferredSize(new Dimension(330,330));
         card.add(preview,BorderLayout.CENTER);
-        JLabel hint=UiKit.sub("★ Safe squares      ? Questions      ◈ Surprises");card.add(hint,BorderLayout.SOUTH);
+        card.add(boardHint,BorderLayout.SOUTH);
         return card;
+    }
+    private JButton thunderButton() {
+        JButton button = new JButton();
+        button.setBorder(new EmptyBorder(8, 3, 8, 3));
+        button.setOpaque(true);
+        button.setBackground(new Color(60, 40, 112));
+        button.setForeground(ThunderVisuals.BLUE);
+        Messages.bind(button, () -> button.setToolTipText(Messages.get(
+                "Most advanced: two outer routes, portals, crossroads, traps and shields")));
+        return button;
     }
     private void chooseCount(int n) {
         playerCount=n;for(int i=0;i<3;i++)((UiKit.GlowButton)countButtons[i]).setActive(i==n-2);
@@ -137,10 +149,15 @@ public final class SetupPage extends UiKit.GradientPage {
     }
     private void chooseDifficulty(Difficulty d) {
         difficulty=d;
-        for(int i=0;i<3;i++){
-            Messages.set(modeButtons[i],new String[]{"EASY", "MEDIUM", "HARD"}[i]+(d.ordinal()==i?"  ✓":""));
-            ((UiKit.GlowButton)modeButtons[i]).setActive(d.ordinal()==i);
+        for(int i=0;i<modeButtons.length;i++){
+            Messages.set(modeButtons[i],Difficulty.values()[i].name()+(d.ordinal()==i?"  ✓":""));
+            if (modeButtons[i] instanceof UiKit.GlowButton glow) glow.setActive(d.ordinal()==i);
         }
+        modeButtons[Difficulty.THUNDER.ordinal()].setBackground(d == Difficulty.THUNDER
+                ? new Color(87, 52, 150) : new Color(60, 40, 112));
+        Messages.set(boardHint, d == Difficulty.THUNDER
+                ? "Most advanced: two outer routes, portals, crossroads, traps and shields"
+                : "★ Safe squares      ? Questions      ◈ Surprises");
         Messages.set(previewTitle,"LIVE BOARD PREVIEW  •  "+d.name()+"  "+d.boardSize()+" × "+d.boardSize());
         updatePreview();
     }

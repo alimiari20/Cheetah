@@ -238,7 +238,7 @@ public final class QuestionRepository {
                 throw new IllegalArgumentException("Every question needs a category, prompt, explanation and four answers.");
             counts.merge(q.difficulty(),1,Integer::sum);
         }
-        for(Difficulty diff:Difficulty.values()) if(counts.getOrDefault(diff,0)==0)
+        for(Difficulty diff:Difficulty.questionLevels()) if(counts.getOrDefault(diff,0)==0)
             throw new IllegalArgumentException("At least one question is required for "+diff.name()+".");
     }
     private static String enc(String v){return Base64.getEncoder().encodeToString(v.getBytes(StandardCharsets.UTF_8));}

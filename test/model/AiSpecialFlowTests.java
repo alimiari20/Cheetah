@@ -160,7 +160,7 @@ public final class AiSpecialFlowTests {
     private void question(Difficulty board,AiLevel ai,Difficulty color,boolean correct) {
         var fixture = fixture(board);
         var red = fixture.path(PlayerColor.RED);
-        fixture.mark(red.get(10),"question",switch(color){case EASY->"green";case MEDIUM->"yellow";case HARD->"red";});
+        fixture.mark(red.get(10),"question",switch(color){case EASY->"green";case MEDIUM->"yellow";case HARD, THUNDER->"red";});
         begin(fixture,ai,script(board,1), answers(ai,1,correct));
         hero(PlayerColor.RED,0).place(game.board(),9);
         handOff("question "+board+" "+ai+" "+color+" correct="+correct);
@@ -261,7 +261,7 @@ public final class AiSpecialFlowTests {
         var rolls=frames().stream().filter(f->f.kind()==Replay.Kind.ROLL).toList();
         check(rolls.size()==2 && rolls.get(0).extraRolls()==1 && rolls.get(1).dice().regular()==1,"AI takes earned extra roll");
         var first=rolls.get(0).dice();
-        check(first.special()==(board==Difficulty.EASY?1:2) && first.ultraBoost()==(board==Difficulty.HARD),
+        check(first.special()==(board==Difficulty.EASY?1:2) && first.ultraBoost()==(board.specialSides()==6),
                 "Existing regular, Boost, or UltraBoost roll");
         begin(fixture,ai,script(board,6),answers(ai,1,true));
         game.consecutiveSixes(2);
@@ -358,7 +358,7 @@ public final class AiSpecialFlowTests {
     private List<Replay.Frame> frames() {return (List<Replay.Frame>)get(get(controller,"recorder"),"frames");}
 
     private static List<Question> answers(AiLevel ai,int selections,boolean correct) {
-        return Arrays.stream(Difficulty.values()).map(d->{
+        return Difficulty.questionLevels().stream().map(d->{
             var prediction=new Random(SEED);
             if(ai==AiLevel.EASY) for(int i=0;i<selections;i++) prediction.nextInt(1);
             int chosen=AiMoveStrategy.answer(ai,d,PROMPT,CHOICES,prediction);

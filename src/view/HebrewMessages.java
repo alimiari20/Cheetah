@@ -44,6 +44,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Export History=>ייצוא היסטוריה
         Exit=>יציאה
         Rules & Controls=>כללים ומקשי שליטה
+        Watch Tutorial=>צפייה בהדרכה
         Admin Dashboard=>לוח ניהול
         HOW TO PLAY=>איך משחקים
         Exit Cheetah Ludo?=>לצאת מצ׳יטה לודו?
@@ -547,5 +548,31 @@ public final class HebrewMessages extends ListResourceBundle {
         Enter a question, four answers, and select the correct answer.=>יש להזין שאלה וארבע תשובות ולבחור את התשובה הנכונה.
         Offline question analysis is unavailable.=>ניתוח השאלות המקומי אינו זמין.
         The question bank changed during analysis. Please save again.=>מאגר השאלות השתנה במהלך הבדיקה. נסו לשמור שוב.
+        Thunder=>רעם
+        thunder=>רעם
+        THUNDER=>רעם
+        THUNDER  ✓=>רעם  ✓
+        Thunder · Electric=>רעם · חשמלי
+        THUNDER · ELECTRIC=>רעם · חשמלי
+        Most advanced: two outer routes, portals, crossroads, traps and shields=>הרמה המתקדמת ביותר: שני מסלולים חיצוניים, שערים, צמתים, מלכודות ומגנים
+        Teleportation portal=>שער מעבר
+        Crossroads=>צומת דרכים
+        Thunder trap=>מלכודת רעם
+        Energy shield=>מגן אנרגיה
+        Watch Thunder Tutorial=>צפייה בהדרכת מצב רעם
+        Choose a Thunder route=>בחרו מסלול במצב רעם
+        Riskier shortcut ({0} steps)=>קיצור מסוכן יותר ({0} צעדים)
+        Safer route ({0} steps)=>מסלול בטוח יותר ({0} צעדים)
+        Thunder shortcut selected at {0}.=>נבחר קיצור במצב רעם בצומת {0}.
+        Thunder safer route selected at {0}.=>נבחר המסלול הבטוח יותר במצב רעם בצומת {0}.
+        Thunder trap froze the piece for its next turn.=>מלכודת רעם הקפיאה את הכלי למשך תורו הבא.
+        Thunder trap expired.=>השפעת מלכודת הרעם הסתיימה.
+        Thunder energy shield acquired.=>הכלי קיבל מגן אנרגיה.
+        Thunder shield blocked the capture.=>מגן האנרגיה נשבר ועצר את הלכידה.
+        Thunder portal has no legal destination.=>לשער המעבר אין יעד חוקי.
+        Thunder portal captured {0}.=>המעבר בשער לכד את {0t}.
+        Thunder portal: {0} → {1}=>שער מעבר: ⁦{0} → {1}⁩
+        Recorded Thunder landing=>נחיתה מוקלטת במצב רעם
+        Recorded teleportation=>מעבר בשער מוקלט
         """;
 }

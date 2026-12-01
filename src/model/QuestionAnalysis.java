@@ -66,7 +66,7 @@ public final class QuestionAnalysis {
             if(i!=correctIndex) closeness+=Math.max(0,cosine(correct,vector(choices.get(i))))/3;
         }
         var neighbors=new EnumMap<Difficulty,List<Double>>(Difficulty.class);
-        for(Difficulty level:Difficulty.values()) neighbors.put(level,new ArrayList<>());
+        for(Difficulty level:Difficulty.questionLevels()) neighbors.put(level,new ArrayList<>());
         for(Question example:bank) {
             if(example.id().equals(editingId)) continue;
             double similarity=cosine(question,vector(example.text()));
@@ -74,7 +74,7 @@ public final class QuestionAnalysis {
         }
         Difficulty best=Difficulty.EASY;
         double bestScore=Double.NEGATIVE_INFINITY;
-        for(Difficulty level:Difficulty.values()) {
+        for(Difficulty level:Difficulty.questionLevels()) {
             var anchors=new ArrayList<Double>();
             for(String anchor:RUBRIC.get(level.ordinal())) {
                 float[] embedding=vector(anchor);

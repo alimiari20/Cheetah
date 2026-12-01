@@ -223,7 +223,14 @@ public final class GameEngine {
         if (!session.legalPieceIds().contains(piece.id())) {
             throw new IllegalArgumentException("A preview requires a legal move");
         }
-        return piece.state() == Piece.State.CASTLE ? 0 : piece.pathIndex() + unblockedSteps(session, piece);
+        if (piece.state() == Piece.State.CASTLE) return 0;
+        if (session.difficulty() == Difficulty.THUNDER) {
+            var move = thunderMoves(session, piece).get(0);
+            int target = piece.pathIndex() + move.steps();
+            return ThunderEffects.shieldGuard(session, piece, move.path().get(target)) == null
+                    ? target : piece.pathIndex();
+        }
+        return piece.pathIndex() + unblockedSteps(session, piece);
     }
 
     private int unblockedSteps(GameSession session, Piece piece) {
@@ -259,6 +266,8 @@ public final class GameEngine {
         Set<String> truncated = new LinkedHashSet<>();
 
         for (Piece piece : current.pieces()) {
+            if (session.difficulty() == Difficulty.THUNDER && piece.frozenDuring(session.turn())
+                    && session.temporaryEffectDepth() == 0) continue;
 
             if (piece.state() == Piece.State.FINISHED) {
                 continue;
@@ -278,6 +287,13 @@ public final class GameEngine {
             }
 
             int movement = stepsFor(session, piece);
+            if (session.difficulty() == Difficulty.THUNDER) {
+                var alternatives = ThunderRoutes.moves(session.board(), piece, movement, blocked);
+                if (!alternatives.isEmpty()) {
+                    (alternatives.get(0).full() ? full : truncated).add(piece.id());
+                }
+                continue;
+            }
             if (movement <= 0
                     || piece.pathIndex() + movement
                         >= track.size()) {
@@ -302,9 +318,30 @@ public final class GameEngine {
         return full.isEmpty() ? truncated : full;
     }
 
-    public MoveFeedback move(
-            GameSession session,
-            String pieceId) {
+    public record RouteChoice(String crossroad, List<String> squares, boolean risky) {}
+
+    @FunctionalInterface
+    public interface RouteSelector {
+        int choose(List<List<RouteChoice>> options);
+    }
+
+    List<ThunderRoutes.Move> thunderMoves(GameSession session, Piece piece) {
+        return ThunderRoutes.moves(session.board(), piece, stepsFor(session, piece),
+                opponentDoubleBlocks(session, piece.color()));
+    }
+
+    public List<List<RouteChoice>> routeOptions(GameSession session, String pieceId) {
+        Piece piece = session.findPiece(pieceId);
+        if (session.difficulty() != Difficulty.THUNDER || !session.legalPieceIds().contains(pieceId)
+                || piece.state() == Piece.State.CASTLE) return List.of();
+        return thunderMoves(session, piece).stream().map(ThunderRoutes.Move::branches).toList();
+    }
+
+    public MoveFeedback move(GameSession session, String pieceId) {
+        return move(session, pieceId, 0);
+    }
+
+    public MoveFeedback move(GameSession session, String pieceId, int routeOption) {
 
         requirePhase(
             session,
@@ -335,7 +372,18 @@ public final class GameEngine {
         if (wasCastle) {
 
             piece.place(board, 0);
-
+        } else if (session.difficulty() == Difficulty.THUNDER) {
+            var choice = thunderMoves(session, piece).get(routeOption);
+            steps = choice.steps();
+            int destination = piece.pathIndex() + steps;
+            recordThunderChoices(session, choice);
+            if (ThunderEffects.breakShield(session, piece, choice.path().get(destination))) {
+                steps = 0;
+            } else {
+                if (!choice.branches().isEmpty()) piece.route(choice.path());
+                piece.place(board, destination);
+                captures.addAll(captureOpponents(session, piece));
+            }
         } else {
 
             steps = unblockedSteps(session, piece);
@@ -388,7 +436,8 @@ public final class GameEngine {
 
         session.mutableLegalMoves().clear();
 
-        String position = piece.squareId(board);
+        String position = session.difficulty() == Difficulty.THUNDER && !wasCastle && steps == 0
+                ? null : piece.squareId(board);
 
         String action = wasCastle
             ? player.name() + " entered the board with piece "
@@ -426,7 +475,10 @@ public final class GameEngine {
             GameSession session,
             Piece piece,
             int delta) {
+        return shiftPiece(session, piece, delta, options -> 0);
+    }
 
+    private MoveFeedback shiftPiece(GameSession session, Piece piece, int delta, RouteSelector chooser) {
         if (piece == null
                 || piece.state() == Piece.State.CASTLE
                 || piece.state() == Piece.State.FINISHED) {
@@ -444,7 +496,7 @@ public final class GameEngine {
 
         int old = piece.pathIndex();
 
-        List<String> path = board.path(piece.color());
+        List<String> path = piece.route(board);
 
         Set<String> blocked = opponentDoubleBlocks(
             session,
@@ -452,9 +504,18 @@ public final class GameEngine {
         );
 
         int index = old;
+        ThunderRoutes.Move chosen = null;
         int direction = Integer.compare(delta, 0);
-
-        for (int i = 0; i < Math.abs(delta); i++) {
+        if (session.difficulty() == Difficulty.THUNDER && delta > 0) {
+            var moves = ThunderRoutes.moves(board, piece, delta, blocked, true);
+            if (!moves.isEmpty()) {
+                int option = moves.size() > 1 ? chooser.choose(moves.stream().map(ThunderRoutes.Move::branches).toList()) : 0;
+                chosen = moves.get(option);
+                recordThunderChoices(session, chosen);
+                path = chosen.path();
+                index += chosen.steps();
+            }
+        } else for (int i = 0; i < Math.abs(delta); i++) {
 
             int candidate = index + direction;
 
@@ -471,10 +532,15 @@ public final class GameEngine {
             }
         }
 
+        if (session.difficulty() == Difficulty.THUNDER && index != old
+                && ThunderEffects.breakShield(session, piece, path.get(index))) {
+            return new MoveFeedback("Shifted 0 squares", null, 0, List.of(), false);
+        }
+        if (chosen != null && !chosen.branches().isEmpty()) piece.route(chosen.path());
         piece.place(board, index);
 
-        List<String> captures =
-            captureOpponents(session, piece);
+        List<String> captures = session.difficulty() == Difficulty.THUNDER && index == old
+                ? List.of() : captureOpponents(session, piece);
 
         if (!captures.isEmpty()) {
             session.record(
@@ -499,6 +565,13 @@ public final class GameEngine {
         );
     }
 
+    private void recordThunderChoices(GameSession game, ThunderRoutes.Move choice) {
+        for (RouteChoice branch : choice.branches()) {
+            game.record((branch.risky() ? "Thunder shortcut selected at " : "Thunder safer route selected at ")
+                    + branch.crossroad() + ".");
+        }
+    }
+
     public MoveFeedback moveBackward(GameSession session, Piece piece, int steps) {
         if (steps < 0) {
             throw new IllegalArgumentException("Backward steps must be nonnegative");
@@ -510,7 +583,12 @@ public final class GameEngine {
             GameSession session,
             String pieceId,
             Question question,
-            boolean correct)  {
+            boolean correct) {
+        resolveQuestion(session, pieceId, question, correct, options -> 0);
+    }
+
+    public void resolveQuestion(GameSession session, String pieceId, Question question, boolean correct,
+                                RouteSelector chooser) {
     	
     	
     	
@@ -536,7 +614,7 @@ public final class GameEngine {
 
         int steps = question.movementReward();
         MoveFeedback move = correct
-            ? shiftPiece(session, piece, steps)
+            ? shiftPiece(session, piece, steps, chooser)
             : moveBackward(session, piece, steps);
 
         session.record(
@@ -558,7 +636,11 @@ public final class GameEngine {
         String pieceId,
         Question question,
         boolean correct) {
+        return resolveOpponentQuestion(session, pieceId, question, correct, options -> 0);
+    }
 
+    public MoveFeedback resolveOpponentQuestion(GameSession session, String pieceId, Question question,
+                                                boolean correct, RouteSelector chooser) {
     Piece piece = Objects.requireNonNull(
         session.findPiece(pieceId)
     );
@@ -576,7 +658,7 @@ public final class GameEngine {
 
     int steps = question.movementReward();
     MoveFeedback move = correct
-        ? shiftPiece(session, piece, steps)
+        ? shiftPiece(session, piece, steps, chooser)
         : moveBackward(session, piece, steps);
 
     session.record(
@@ -814,7 +896,7 @@ public final class GameEngine {
         session.consecutiveSixes(0);
 
         int count = session.players().size();
-
+        if (session.difficulty() == Difficulty.THUNDER) ThunderEffects.endTurn(session);
         for (int offset = 1; offset <= count * 2; offset++) {
 
             int next =
@@ -838,6 +920,7 @@ public final class GameEngine {
 
             session.currentPlayer(next);
             session.turn(session.turn() + 1);
+            if (session.difficulty() == Difficulty.THUNDER) ThunderEffects.startTurn(session);
             session.phase(GameSession.Phase.ROLL);
 
             session.status(
@@ -856,7 +939,7 @@ public final class GameEngine {
     void finishPieceDirectly(GameSession session, Piece piece) {
         piece.place(
             session.board(),
-            session.board().path(piece.color()).size() - 1
+            piece.route(session.board()).size() - 1
         );
 
         registerFinish(session, session.findPlayer(piece.color()));
@@ -968,7 +1051,7 @@ public final class GameEngine {
         return blocked;
     }
 
-    private List<String> captureOpponents(
+    List<String> captureOpponents(
             GameSession session,
             Piece piece) {
 
