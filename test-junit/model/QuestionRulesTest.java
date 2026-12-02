@@ -1,0 +1,64 @@
+package model;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.Random;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * US9 - Educational questions (Iteration 2) - unit tests.
+ * Written by Raghad Tarabeh as part of the V&V plan (SDP 7.2).
+ * SRS 3.2.5.3.2 - 3.2.5.3.5 and 3.2.9.3.3 - 3.2.9.3.4.
+ */
+class QuestionRulesTest {
+
+    private final GameEngine engine = new GameEngine(new BoardRepository());
+
+    private GameSession game() {
+        return engine.start(Difficulty.EASY, List.of("Player 1", "Player 2"));
+    }
+
+    private static Question question(Difficulty level) {
+        return new Question("q-" + level, level, "Testing", "Question?",
+                List.of("A", "B", "C", "D"), 0, "Explanation");
+    }
+
+    /** SRS 3.2.5.3.4: a correct answer moves forward 1, 2 or 3 squares by question level. */
+    @Test
+    void correctAnswerMovesForwardByQuestionLevel() {
+        int[] steps = {1, 2, 3};
+        Difficulty[] levels = {Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD};
+        for (int i = 0; i < levels.length; i++) {
+            GameSession session = game();
+            Piece piece = session.findPiece("red-0");
+            piece.place(session.board(), 10);
+            engine.resolveQuestion(session, piece.id(), question(levels[i]), true);
+            assertEquals(10 + steps[i], piece.pathIndex(), levels[i] + " correct answer");
+        }
+    }
+
+    /** SRS 3.2.5.3.4: a wrong answer moves backward by the same number of squares. */
+    @Test
+    void wrongAnswerMovesBackwardByQuestionLevel() {
+        int[] steps = {1, 2, 3};
+        Difficulty[] levels = {Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD};
+        for (int i = 0; i < levels.length; i++) {
+            GameSession session = game();
+            Piece piece = session.findPiece("red-0");
+            piece.place(session.board(), 10);
+            engine.resolveQuestion(session, piece.id(), question(levels[i]), false);
+            assertEquals(10 - steps[i], piece.pathIndex(), levels[i] + " wrong answer");
+        }
+    }
+
+
+
+
+}
