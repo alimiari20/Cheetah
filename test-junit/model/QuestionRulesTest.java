@@ -88,5 +88,23 @@ class QuestionRulesTest {
         }
     }
 
+    /** SRS 3.2.9.3.3: every question has four options, exactly one correct answer and a level. */
+    @Test
+    void everyQuestionHasFourOptionsAndOneCorrectAnswer() {
+        for (Question q : new QuestionBank(new Random(1)).all()) {
+            assertEquals(4, q.choices().size(), q.id() + " options");
+            assertTrue(q.correctIndex() >= 0 && q.correctIndex() < 4, q.id() + " correct answer");
+            assertTrue(q.difficulty() != Difficulty.THUNDER, q.id() + " level");
+        }
+    }
 
+    /** SRS 3.2.9.3.4: at least 30 questions across the three levels. */
+    @Test
+    void bankHasAtLeastThirtyQuestionsOnEveryLevel() {
+        QuestionBank bank = new QuestionBank(new Random(1));
+        assertTrue(bank.total() >= 30, "Only " + bank.total() + " questions");
+        Set<Difficulty> levels = new HashSet<>();
+        for (Question q : bank.all()) levels.add(q.difficulty());
+        assertEquals(Set.of(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD), levels);
+    }
 }
