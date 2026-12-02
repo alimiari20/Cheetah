@@ -103,5 +103,35 @@ class SurpriseRulesTest {
         }
     }
 
+    /** SRS 3.2.6.3.6: the player loses exactly one next turn. */
+    @Test
+    void loseNextTurnSkipsExactlyOneTurn() {
+        GameSession session = game();
+        Piece piece = redOnSquare(session, 1);
+        engine.applySurprise(session, piece.id(), SurpriseOutcome.LOSE_NEXT_TURN, new FixedRandom(0));
+        engine.roll(session, new FixedRandom(0));
+        engine.move(session, piece.id());
+        engine.completeMove(session);
+        assertEquals(PlayerColor.GREEN, session.current().color());
 
+        engine.roll(session, new FixedRandom(0));
+        engine.pass(session);
+        assertEquals(PlayerColor.GREEN, session.current().color(), "Red's turn is skipped once");
+
+        engine.roll(session, new FixedRandom(0));
+        engine.pass(session);
+        assertEquals(PlayerColor.RED, session.current().color(), "Red plays again after one skipped turn");
+    }
+
+    /** SRS 3.2.6.3.7: the next roll uses the regular die and the UltraBoost die. */
+    @Test
+    void ultraBoostGivesASpecialRoll() {
+        GameSession session = game();
+        Piece piece = redOnSquare(session, 1);
+        engine.applySurprise(session, piece.id(), SurpriseOutcome.ULTRABOOST, new FixedRandom(0));
+        assertTrue(session.isUltraNextRoll());
+        engine.roll(session, new FixedRandom(1, 5));      // regular 2, UltraBoost 6
+        assertTrue(session.dice().ultraBoost());
+        assertEquals(10, session.dice().movement());       // 2 x (6 - 1)
+    }
 }
