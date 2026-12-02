@@ -69,6 +69,24 @@ class QuestionRulesTest {
         assertEquals(Piece.State.TRACK, piece.state());
     }
 
+    /** SRS 3.2.5.3.2: no question repeats until every question of that level has appeared. */
+    @Test
+    void eachLevelCyclesWithoutRepeats() {
+        QuestionBank bank = new QuestionBank(new Random(7));
+        Map<Difficulty, Integer> poolSize = new EnumMap<>(Difficulty.class);
+        for (Question q : bank.all()) poolSize.merge(q.difficulty(), 1, Integer::sum);
+
+        for (Map.Entry<Difficulty, Integer> level : poolSize.entrySet()) {
+            for (int cycle = 0; cycle < 2; cycle++) {
+                Set<String> seen = new HashSet<>();
+                for (int draw = 0; draw < level.getValue(); draw++) {
+                    Question q = bank.next(level.getKey());
+                    assertEquals(level.getKey(), q.difficulty());
+                    assertTrue(seen.add(q.id()), level.getKey() + " repeated " + q.id() + " in cycle " + (cycle + 1));
+                }
+            }
+        }
+    }
 
 
 }
