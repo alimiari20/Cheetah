@@ -139,6 +139,7 @@ public final class BoardPanel extends JPanel {
             }
         });
     private Consumer<String> onSelect = id -> {};
+    private Consumer<String> onPreview = id -> {};
     private final List<Hit> hitTargets = new ArrayList<>();
     private record Hit(String id, double x, double y, double radius) {
         boolean contains(double px, double py) { return Math.hypot(px - x, py - y) <= radius; }
@@ -157,38 +158,41 @@ public final class BoardPanel extends JPanel {
         setPreferredSize(new Dimension(710,710));
         if (!interactive) return;
         MouseAdapter mouse = new MouseAdapter() {
-        	@Override
-        	public void mouseClicked(MouseEvent e) {
-                if(isCapturePlaying()) return;
-        	    for (int i = hitTargets.size() - 1; i >= 0; i--) {
-        	        if (hitTargets.get(i).contains(e.getX(), e.getY())) {
-
-        	            String selectedId = hitTargets.get(i).id();
-
-        	            if (!opponentSelectionIds.isEmpty()
-        	                    && !opponentSelectionIds.contains(selectedId)) {
-        	                return;
-        	            }
-
-        	            onSelect.accept(selectedId);
-        	            return;
-        	        }
-        	    }
-        	
+            @Override public void mouseClicked(MouseEvent e) {
+                if (isCapturePlaying()) return;
+                String id = pieceAt(e);
+                if (id == null || (!opponentSelectionIds.isEmpty() && !opponentSelectionIds.contains(id))) {
+                    return;
+                }
+                if (opponentSelectionIds.isEmpty()) onPreview.accept(id);
+                onSelect.accept(id);
             }
+
             @Override public void mouseMoved(MouseEvent e) {
-                boolean legal=false;
-                for (Hit h : hitTargets) if (h.contains(e.getX(),e.getY()) &&
-                		session != null &&
-                		(opponentSelectionIds.isEmpty()
-                		    ? session.legalPieceIds().contains(h.id())
-                		    : opponentSelectionIds.contains(h.id()))) { legal=true; break; }
+                String id = isCapturePlaying() ? null : pieceAt(e);
+                boolean legal = id != null && session != null && (opponentSelectionIds.isEmpty()
+                        ? session.legalPieceIds().contains(id) : opponentSelectionIds.contains(id));
                 setCursor(Cursor.getPredefinedCursor(legal ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                onPreview.accept(opponentSelectionIds.isEmpty() ? id : null);
+            }
+
+            @Override public void mouseExited(MouseEvent e) {
+                onPreview.accept(null);
             }
         };
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
     }
+    private String pieceAt(MouseEvent event) {
+        for (int i = hitTargets.size() - 1; i >= 0; i--) {
+            Hit hit = hitTargets.get(i);
+            if (hit.contains(event.getX(), event.getY())) return hit.id();
+        }
+        return null;
+    }
+
+    void setOnPreview(Consumer<String> callback) { onPreview=Objects.requireNonNull(callback); }
+
     public void setOnSelect(Consumer<String> callback) { onSelect=Objects.requireNonNull(callback); }
 
     void setTutorialMotion(Piece actor, Piece victim, List<String> route, List<String> highlights) {

@@ -2,7 +2,7 @@ package view;
 
 import static view.Theme.Tone.*;
 
-import java.util.StringJoiner;
+import java.util.LinkedHashSet;
 import javax.swing.*;
 import javax.swing.border.*;
 
@@ -73,6 +73,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         default void gameAvailabilityChanged() {}
     }
     private Actions actions;
+    private String previewPieceId;
     private java.util.Map<PlayerColor,AiLevel> playerControls = java.util.Map.of();
     private final CardLayout screenLayout=new CardLayout();
     private final JPanel screens=new JPanel(screenLayout);
@@ -164,6 +165,12 @@ public final class GameFrame extends JFrame implements GameObserver {
         JPanel shell=GlobalHeader.wrap(screens,header);
         Messages.bind(shell, () -> setTitle(Messages.get("Cheetah Ludo")));
         setContentPane(shell);
+        boardPanel.setOnPreview(id -> {
+            if (Objects.equals(previewPieceId, id)) return;
+            previewPieceId = id;
+            Messages.refresh(movementValue);
+            Messages.refresh(instruction);
+        });
         boardPanel.setOnSelect(id->{if(actions!=null)actions.selectPiece(id);});
         rollButton.addActionListener(e->{if(actions!=null)actions.roll();});
         bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused)actions.roll();});
@@ -455,6 +462,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
 
     public void render(GameSession session, boolean automated){
+        previewPieceId = null;
         boardPanel.setSession(session);Messages.set(modeLabel,"★  "+session.difficulty().label().toUpperCase()+"  ★");
         boardGuide.setThunder(session.difficulty() == Difficulty.THUNDER);
         Messages.set(turnCounter,"TURN  "+String.format("%02d",session.turn()));
@@ -469,11 +477,14 @@ public final class GameFrame extends JFrame implements GameObserver {
         renderedAutomated=automated;
         rollButton.setEnabled(!automated && session.phase()==GameSession.Phase.ROLL);
         DiceRoll roll=session.dice();regularFace.setValue(roll==null?0:roll.regular());specialFace.setValue(roll==null?0:roll.special());
-        boolean showSpecial=session.difficulty()!=Difficulty.EASY||(roll!=null&&roll.ultraBoost());
+        DiceStrategy nextStrategy = roll == null ? GameEngine.nextDiceStrategy(session) : null;
+        boolean showSpecial = roll == null ? !(nextStrategy instanceof EasyDiceStrategy)
+                : session.difficulty() != Difficulty.EASY || roll.ultraBoost();
         specialDieLabel.setVisible(showSpecial);
         specialFace.setVisible(showSpecial);
 
-        String boost=(roll != null && roll.ultraBoost()) || session.difficulty().specialSides() == 6 ? "ULTRABOOST" : "BOOST";
+        boolean ultra = roll == null ? nextStrategy instanceof UltraBoostDiceStrategy : roll.ultraBoost();
+        String boost = ultra ? "ULTRABOOST" : "BOOST";
         Messages.set(specialDieLabel,showSpecial && roll != null ? boost+"  ×"+roll.multiplier() : boost);   // multiplier shown next to its die
         multiplier.setText(showSpecial && roll != null ? "×" + roll.multiplier() : "");
         Messages.set(diceDetails,roll==null ? "READY TO ROLL" : "SHARED " + roll.movement() + "  |  HOME " + roll.regular());
@@ -489,10 +500,16 @@ public final class GameFrame extends JFrame implements GameObserver {
         else { text = null; color = SUCCESS; }
         Messages.bind(instruction, () -> {
             String moves=availableMovesText(session);
-            instruction.setText(text == null
-                    ? Messages.get("Move "+(Messages.isHebrew()?localizeMoves(moves):moves.toLowerCase(java.util.Locale.ROOT))
-                            +". Pick a glowing hero.")
-                    : Messages.get(text));
+            if (!automated && session.phase() == GameSession.Phase.SELECT_PIECE
+                    && movementPreview(session) != null) {
+                instruction.setText(localizeMoves(moves));
+            } else {
+                instruction.setText(text == null
+                        ? Messages.get("Move " + (Messages.isHebrew()
+                                ? localizeMoves(moves) : moves.toLowerCase(java.util.Locale.ROOT))
+                                + ". Pick a glowing hero.")
+                        : Messages.get(text));
+            }
             wrap(instruction,135);
         });
         Theme.foreground(instruction,color);
@@ -601,25 +618,27 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     private void arenaRepaint(){screens.revalidate();screens.repaint();}
     private String availableMovesText(GameSession session) {
-        if (session.dice() == null) return "-";
-        boolean exit = false, shared = false, home = false;
+        if (session.phase() != GameSession.Phase.SELECT_PIECE || session.dice() == null) return "-";
+        Piece preview = movementPreview(session);
+        if (preview != null) return pieceMovementText(session, preview);
+        Set<String> options = new LinkedHashSet<>();
         for (String id : session.legalPieceIds()) {
-            Piece piece = session.findPiece(id);
-            if (piece == null) continue;
-            switch (piece.state()) {
-                case CASTLE -> exit = true;
-                case TRACK -> shared = true;
-                case HOME -> home = true;
-                default -> { }
-            }
+            options.add(pieceMovementText(session, session.findPiece(id)));
         }
-        StringJoiner options = new StringJoiner(" / ");
-        if (shared) options.add(session.dice().movement() + " TRACK");
-        if (home) options.add(session.dice().regular() + " HOME");
-        if (exit) options.add("EXIT");
-        String result = options.toString();
-        return result.isEmpty() ? "NO LEGAL MOVES" : result;
+        return options.isEmpty() ? "NO LEGAL MOVES" : String.join(" / ", options);
     }
+
+    private Piece movementPreview(GameSession session) {
+        if (previewPieceId == null || selectingOpponent) return null;
+        Piece piece = session.findPiece(previewPieceId);
+        return piece != null && piece.color() == session.current().color() ? piece : null;
+    }
+
+    private String pieceMovementText(GameSession session, Piece piece) {
+        if (piece.state() == Piece.State.CASTLE && session.legalPieceIds().contains(piece.id())) return "EXIT";
+        return GameEngine.legalStepsFor(session, piece) + (piece.state() == Piece.State.HOME ? " HOME" : " TRACK");
+    }
+
     private String localizeMoves(String text) {
         return java.util.Arrays.stream(text.split(" / ")).map(Messages::get)
                 .collect(java.util.stream.Collectors.joining(" / "));
