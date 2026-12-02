@@ -156,10 +156,7 @@ public final class GameEngine {
 
         // An awarded surprise roll is independent of the ordinary six counter.
         boolean surprise = session.isUltraNextRoll();
-        DiceStrategy strategy = surprise
-            ? DiceStrategies.surpriseUltraBoost()
-            : DiceStrategies.forDifficulty(session.difficulty());
-        DiceRoll roll = strategy.roll(random);
+        DiceRoll roll = nextDiceStrategy(session).roll(random);
         session.ultraNextRoll(false);
         session.surpriseRollInProgress(surprise);
         session.dice(roll);
@@ -207,8 +204,19 @@ public final class GameEngine {
         return roll;
     }
 
+    /** Selects the upcoming roll strategy without consuming a pending surprise. */
+    public static DiceStrategy nextDiceStrategy(GameSession session) {
+        return session.isUltraNextRoll()
+                ? DiceStrategies.surpriseUltraBoost()
+                : DiceStrategies.forDifficulty(session.difficulty());
+    }
+
     /** Return the steps applicable to the SPECIFIC piece being considered. */
     public int stepsFor(GameSession session, Piece piece) {
+        return calculatedSteps(session, piece);
+    }
+
+    private static int calculatedSteps(GameSession session, Piece piece) {
         if (session.dice() == null) {
             throw new IllegalStateException("Dice have not been rolled");
         }
@@ -220,12 +228,24 @@ public final class GameEngine {
 
     /** Read-only destination of a currently legal selection, including truncated moves. */
     int previewLandingIndex(GameSession session, Piece piece) {
+        return landingIndex(session, piece);
+    }
+
+    /** Steps available for a piece in the current selection, using the default route. */
+    public static int legalStepsFor(GameSession session, Piece piece) {
+        if (!session.legalPieceIds().contains(piece.id()) || piece.state() == Piece.State.CASTLE) {
+            return 0;
+        }
+        return landingIndex(session, piece) - piece.pathIndex();
+    }
+
+    private static int landingIndex(GameSession session, Piece piece) {
         if (!session.legalPieceIds().contains(piece.id())) {
             throw new IllegalArgumentException("A preview requires a legal move");
         }
         if (piece.state() == Piece.State.CASTLE) return 0;
         if (session.difficulty() == Difficulty.THUNDER) {
-            var move = thunderMoves(session, piece).get(0);
+            var move = availableThunderMoves(session, piece).get(0);
             int target = piece.pathIndex() + move.steps();
             return ThunderEffects.shieldGuard(session, piece, move.path().get(target)) == null
                     ? target : piece.pathIndex();
@@ -233,8 +253,8 @@ public final class GameEngine {
         return piece.pathIndex() + unblockedSteps(session, piece);
     }
 
-    private int unblockedSteps(GameSession session, Piece piece) {
-        int requested = stepsFor(session, piece);
+    private static int unblockedSteps(GameSession session, Piece piece) {
+        int requested = calculatedSteps(session, piece);
         int firstBlocked = firstBlockedStep(session.board().path(piece.color()), piece.pathIndex(),
                 requested, opponentDoubleBlocks(session, piece.color()));
         return firstBlocked > 0 ? firstBlocked - 1 : requested;
@@ -326,7 +346,11 @@ public final class GameEngine {
     }
 
     List<ThunderRoutes.Move> thunderMoves(GameSession session, Piece piece) {
-        return ThunderRoutes.moves(session.board(), piece, stepsFor(session, piece),
+        return availableThunderMoves(session, piece);
+    }
+
+    private static List<ThunderRoutes.Move> availableThunderMoves(GameSession session, Piece piece) {
+        return ThunderRoutes.moves(session.board(), piece, calculatedSteps(session, piece),
                 opponentDoubleBlocks(session, piece.color()));
     }
 
@@ -895,16 +919,12 @@ public final class GameEngine {
         session.mutableLegalMoves().clear();
         session.consecutiveSixes(0);
 
-        int count = session.players().size();
+        PlayerColor[] clockwise = PlayerColor.values();
+        int currentColor = session.current().color().ordinal();
         if (session.difficulty() == Difficulty.THUNDER) ThunderEffects.endTurn(session);
-        for (int offset = 1; offset <= count * 2; offset++) {
-
-            int next =
-                (session.currentIndex() + offset) % count;
-
-            Player player = session.players().get(next);
-
-            if (player.hasFinished()) {
+        for (int offset = 1; offset <= clockwise.length * 2; offset++) {
+            Player player = session.findPlayer(clockwise[(currentColor + offset) % clockwise.length]);
+            if (player == null || player.hasFinished()) {
                 continue;
             }
 
@@ -918,7 +938,7 @@ public final class GameEngine {
                 continue;
             }
 
-            session.currentPlayer(next);
+            session.currentPlayer(session.players().indexOf(player));
             session.turn(session.turn() + 1);
             if (session.difficulty() == Difficulty.THUNDER) ThunderEffects.startTurn(session);
             session.phase(GameSession.Phase.ROLL);

@@ -1,6 +1,6 @@
 package model;
 
-/** Game player identity; GUI styling is deliberately kept out of the model. */
+/** Game player colors in clockwise board order. */
 public enum PlayerColor {
     RED, GREEN, YELLOW, BLUE;
 
