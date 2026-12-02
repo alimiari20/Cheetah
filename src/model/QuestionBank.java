@@ -9,9 +9,11 @@ public final class QuestionBank {
     private final Map<Difficulty, List<Question>> bank = new EnumMap<>(Difficulty.class);
     private final Map<Difficulty, List<Question>> remaining = new EnumMap<>(Difficulty.class);
     private final Random random;
+    private final Random choiceRandom;
 
     public QuestionBank(Random random) {
         this.random = Objects.requireNonNull(random);
+        this.choiceRandom = null;
         for (Difficulty d : Difficulty.questionLevels()) bank.put(d, new ArrayList<>());
         load();
         for (Difficulty d : Difficulty.questionLevels()) {
@@ -22,7 +24,13 @@ public final class QuestionBank {
 
     /** Alternative bank from the editable local question repository. */
     public QuestionBank(Random random, List<Question> questions) {
+        this(random, questions, null);
+    }
+
+    /** Gameplay bank with an independent random source for choice order. */
+    public QuestionBank(Random random, List<Question> questions, Random choiceRandom) {
         this.random = Objects.requireNonNull(random);
+        this.choiceRandom = choiceRandom;
         for (Difficulty d : Difficulty.questionLevels()) bank.put(d, new ArrayList<>());
         for (Question question : questions) bank.get(question.difficulty()).add(question);
         for (Difficulty d : Difficulty.questionLevels()) {
@@ -42,6 +50,30 @@ public final class QuestionBank {
         if (available.isEmpty()) available.addAll(bank.get(difficulty));
         return available.remove(random.nextInt(available.size()));
     }
+    public Presentation nextForPlay(Difficulty difficulty) {
+        Question original = next(difficulty);
+        List<Integer> indices = List.of(0, 1, 2, 3);
+        if (choiceRandom == null) return new Presentation(original, original, indices);
+
+        var order = new ArrayList<>(indices);
+        Collections.shuffle(order, choiceRandom);
+        Question displayed = new Question(original.id(), original.difficulty(), original.category(),
+                original.text(), order.stream().map(original.choices()::get).toList(),
+                order.indexOf(original.correctIndex()), original.explanation());
+        return new Presentation(original, displayed, order);
+    }
+
+    /** The displayed choice indices, in order, refer back to the original question. */
+    public record Presentation(Question original, Question displayed, List<Integer> order) {
+        public Presentation {
+            order = List.copyOf(order);
+        }
+
+        public int displayIndex(int originalIndex) {
+            return order.indexOf(originalIndex);
+        }
+    }
+
     public int total() { return bank.values().stream().mapToInt(List::size).sum(); }
 
     private void load() {

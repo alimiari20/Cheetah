@@ -42,6 +42,7 @@ public final class GameController
 
     private final Random random;
     private final Random aiRandom = new Random();
+    private final Random questionChoiceRandom = new Random();
     private final Map<PlayerColor, AiLevel> playerControls = new EnumMap<>(PlayerColor.class);
     private final Map<Integer, AiLevel> delegatedEffects = new HashMap<>();
     private final javax.swing.Timer aiDelay = new javax.swing.Timer(550, event -> runAiTurn());
@@ -158,7 +159,8 @@ public final class GameController
 
                 random,
 
-                questionRepository.list()
+                questionRepository.list(),
+                questionChoiceRandom
 
             );
 
@@ -1040,9 +1042,8 @@ private void resolveSpecial(
 
                 };
 
-            Question question =
-
-                questions.next(questionDifficulty);
+            var presentation = questions.nextForPlay(questionDifficulty);
+            Question question = presentation.displayed();
 
             resolvingDialog = true;
 
@@ -1052,9 +1053,11 @@ private void resolveSpecial(
 
                 AiLevel level = effectControl(piece.color());
                 if (level.automated()) {
-                    int answer = AiMoveStrategy.answer(level, question.difficulty(), question.text(),
-                            question.choices(), aiRandom);
-                    answerResult = QuestionDialog.askRecorded(view, session, question, answer);
+                    Question original = presentation.original();
+                    int answer = AiMoveStrategy.answer(level, original.difficulty(), original.text(),
+                            original.choices(), aiRandom);
+                    answerResult = QuestionDialog.askRecorded(view, session, question,
+                            presentation.displayIndex(answer));
                 } else {
                     answerResult = QuestionDialog.askRecorded(view, session, question, -1);
                 }
