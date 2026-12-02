@@ -35,6 +35,17 @@ class BoardFactoryTest {
         assertEquals(15, create(Difficulty.EASY, 1).size());
         assertEquals(17, create(Difficulty.MEDIUM, 1).size());
         assertEquals(19, create(Difficulty.HARD, 1).size());
+        assertEquals(23, create(Difficulty.THUNDER, 1).size());
+    }
+
+    /** Factory Method: every difficulty has its own concrete factory class. */
+    @Test
+    void everyDifficultyHasItsOwnFactory() {
+        java.util.Set<Class<?>> factories = new java.util.HashSet<>();
+        for (Difficulty d : Difficulty.values()) {
+            factories.add(BoardFactory.forDifficulty(d, repository).getClass());
+        }
+        assertEquals(Difficulty.values().length, factories.size());
     }
 
     /** SRS 3.2.2.3.2 */
