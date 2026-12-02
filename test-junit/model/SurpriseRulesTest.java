@@ -89,6 +89,19 @@ class SurpriseRulesTest {
         assertEquals(Piece.State.TRACK, piece.state());
     }
 
+    /** SRS 3.2.6.3.3: the opponent piece moves back half the die result, rounded up. */
+    @Test
+    void opponentMovesBackHalfTheDieRoundedUp() {
+        int[][] dieAndSteps = {{1, 1}, {2, 1}, {3, 2}, {4, 2}, {5, 3}, {6, 3}};
+        for (int[] pair : dieAndSteps) {
+            GameSession session = game();
+            Piece green = session.findPiece("green-0");
+            green.place(session.board(), 20);
+            OpponentBackwardCommand command = new OpponentBackwardCommand(engine, session, green, pair[0]);
+            command.execute();
+            assertEquals(20 - pair[1], green.pathIndex(), "die " + pair[0]);
+        }
+    }
 
 
 }
