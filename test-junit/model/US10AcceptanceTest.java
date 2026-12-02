@@ -40,5 +40,25 @@ class US10AcceptanceTest {
         }
     }
 
+    @Test
+    void playerChoosesAnOpponentPieceThatMovesBack() {
+        GameSession session = game();
+        Piece opponent = session.findPiece("green-0");
+        opponent.place(session.board(), 15);
+        new OpponentBackwardCommand(engine, session, opponent, 5).execute();   // die 5 -> 3 squares
+        assertEquals(12, opponent.pathIndex());
+    }
 
+    @Test
+    void returnToCastleAndDirectFinishChangeThePieceState() {
+        GameSession session = game();
+        Piece first = session.findPiece("red-0");
+        Piece second = session.findPiece("red-1");
+        first.place(session.board(), 8);
+        second.place(session.board(), 9);
+        engine.applySurprise(session, first.id(), SurpriseOutcome.RETURN_TO_CASTLE, new Fixed(0));
+        engine.applySurprise(session, second.id(), SurpriseOutcome.DIRECT_FINISH, new Fixed(0));
+        assertEquals(Piece.State.CASTLE, first.state());
+        assertEquals(Piece.State.FINISHED, second.state());
+    }
 }
