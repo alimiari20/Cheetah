@@ -1,0 +1,61 @@
+package model;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * US10 - Surprise events (Iteration 2) - unit tests.
+ * Written by Raghad Tarabeh as part of the V&V plan (SDP 7.2).
+ * SRS 3.2.6.3.1 - 3.2.6.3.7.
+ */
+class SurpriseRulesTest {
+
+    private final GameEngine engine = new GameEngine(new BoardRepository());
+
+    /** A Random that returns fixed values, so every test can be repeated exactly. */
+    private static final class FixedRandom extends Random {
+        private final int[] values;
+        private int index;
+        FixedRandom(int... values) { this.values = values; }
+        @Override public int nextInt(int bound) { return Math.floorMod(values[index++ % values.length], bound); }
+    }
+
+    private GameSession game() {
+        return engine.start(Difficulty.EASY, List.of("Player 1", "Player 2"));
+    }
+
+    private Piece redOnSquare(GameSession session, int index) {
+        Piece piece = session.findPiece("red-0");
+        piece.place(session.board(), index);
+        return piece;
+    }
+
+    /** SRS 3.2.6.3.1: the six outcomes have probabilities 10%, 10%, 10%, 30%, 30% and 10%. */
+    @Test
+    void outcomesFollowTheRequiredProbabilities() {
+        Map<SurpriseOutcome, Integer> count = new EnumMap<>(SurpriseOutcome.class);
+        for (int value = 0; value < 100; value++) {
+            count.merge(SurpriseOutcome.draw(new FixedRandom(value)), 1, Integer::sum);
+        }
+        assertEquals(10, count.get(SurpriseOutcome.DIRECT_FINISH));
+        assertEquals(10, count.get(SurpriseOutcome.OPPONENT_BACKWARD));
+        assertEquals(10, count.get(SurpriseOutcome.RETURN_TO_CASTLE));
+        assertEquals(30, count.get(SurpriseOutcome.BACKWARD_THREE));
+        assertEquals(30, count.get(SurpriseOutcome.LOSE_NEXT_TURN));
+        assertEquals(10, count.get(SurpriseOutcome.ULTRABOOST));
+    }
+
+
+
+
+
+
+
+}
