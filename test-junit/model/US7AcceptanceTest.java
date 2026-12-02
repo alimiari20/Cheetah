@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * US7 acceptance test (Iteration 2) - reviewed by the Product Owner (Raghad K).
+ * US7 acceptance test (Iteration 2) - for Product Owner review.
  * "As a player, I want Medium and Hard boards with their required configurations
  *  so that I can experience different challenges."
  * Acceptance criteria: SRS 3.2.2.3.3, 3.2.2.3.4 and 3.2.2.3.6.
@@ -54,5 +54,26 @@ class US7AcceptanceTest {
         assertEquals(4L, counts.get("start"), "starting squares");
     }
 
+    @Test
+    void everyQuestionLevelAppearsOnTheBoard() {
+        // SRS 3.2.2.3.9: green = Easy, yellow = Medium, red = Hard question squares.
+        for (Difficulty difficulty : List.of(Difficulty.MEDIUM, Difficulty.HARD)) {
+            Map<String, Long> colours = newGame(difficulty).board().cells().stream()
+                    .filter(cell -> "question".equals(cell.symbol()))
+                    .collect(Collectors.groupingBy(Board.Cell::specialColor, Collectors.counting()));
+            long perLevel = difficulty == Difficulty.MEDIUM ? 2 : 3;
+            assertEquals(Map.of("green", perLevel, "yellow", perLevel, "red", perLevel), colours, difficulty.name());
+        }
+    }
 
+    @Test
+    void twoGamesInARowHaveDifferentLayouts() {
+        // SRS 3.2.2.3.6: special squares are placed randomly at the start of each game.
+        boolean different = false;
+        Board first = newGame(Difficulty.HARD).board();
+        for (int i = 0; i < 5 && !different; i++) {
+            different = !first.cells().equals(newGame(Difficulty.HARD).board().cells());
+        }
+        assertTrue(different, "five new games all had the same layout");
+    }
 }
