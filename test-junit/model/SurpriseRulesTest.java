@@ -52,7 +52,23 @@ class SurpriseRulesTest {
         assertEquals(10, count.get(SurpriseOutcome.ULTRABOOST));
     }
 
+    /** SRS 3.2.6.3.2: direct finish sends the piece straight to its final home square. */
+    @Test
+    void directFinishFinishesThePiece() {
+        GameSession session = game();
+        Piece piece = redOnSquare(session, 5);
+        engine.applySurprise(session, piece.id(), SurpriseOutcome.DIRECT_FINISH, new FixedRandom(0));
+        assertEquals(Piece.State.FINISHED, piece.state());
+    }
 
+    /** SRS 3.2.6.3.4: the piece returns to its castle. */
+    @Test
+    void returnToCastleSendsThePieceHome() {
+        GameSession session = game();
+        Piece piece = redOnSquare(session, 5);
+        engine.applySurprise(session, piece.id(), SurpriseOutcome.RETURN_TO_CASTLE, new FixedRandom(0));
+        assertEquals(Piece.State.CASTLE, piece.state());
+    }
 
 
 
