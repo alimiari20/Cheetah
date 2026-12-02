@@ -51,5 +51,19 @@ class US8AcceptanceTest {
         assertEquals(8, session.dice().movement());          // 2 x (5 - 1)
     }
 
+    @Test
+    void boostOfOneGivesNoTrackMovement() {
+        GameSession session = gameWithRedOnTrack(Difficulty.MEDIUM);
+        engine.roll(session, new FixedDice(3, 0));           // regular 4, Boost 1
+        assertEquals(0, session.dice().movement());
+        assertFalse(session.legalPieceIds().contains("red-0"), "a zero multiplier must not move a track piece");
+    }
 
+    @Test
+    void easyPlayerUsesOnlyTheRegularDie() {
+        GameSession session = gameWithRedOnTrack(Difficulty.EASY);
+        engine.roll(session, new FixedDice(3));
+        assertEquals(4, session.dice().movement());
+        assertFalse(session.dice().ultraBoost());
+    }
 }
