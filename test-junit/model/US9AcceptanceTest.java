@@ -42,5 +42,20 @@ class US9AcceptanceTest {
         assertEquals(7, piece.pathIndex());
     }
 
+    @Test
+    void theNextQuestionOfTheSameLevelIsADifferentQuestion() {
+        Question first = bank.next(Difficulty.MEDIUM);
+        Question second = bank.next(Difficulty.MEDIUM);
+        assertEquals(Difficulty.MEDIUM, second.difficulty());
+        assertNotEquals(first.id(), second.id());
+    }
 
+    @Test
+    void aWrongAnswerNearTheStartLeavesThePieceOnItsStartSquare() {
+        GameSession session = game();
+        Piece piece = session.findPiece("red-0");
+        piece.place(session.board(), 1);
+        engine.resolveQuestion(session, piece.id(), bank.next(Difficulty.HARD), false);
+        assertEquals(session.board().start(PlayerColor.RED), piece.squareId(session.board()));
+    }
 }
