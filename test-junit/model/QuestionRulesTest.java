@@ -58,6 +58,16 @@ class QuestionRulesTest {
         }
     }
 
+    /** SRS 3.2.5.3.5: a wrong answer never moves a piece past its own start square or back to the castle. */
+    @Test
+    void wrongAnswerStopsOnTheStartSquare() {
+        GameSession session = game();
+        Piece piece = session.findPiece("red-0");
+        piece.place(session.board(), 1);
+        engine.resolveQuestion(session, piece.id(), question(Difficulty.HARD), false);
+        assertEquals(0, piece.pathIndex());
+        assertEquals(Piece.State.TRACK, piece.state());
+    }
 
 
 
