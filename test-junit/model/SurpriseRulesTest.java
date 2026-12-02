@@ -70,7 +70,24 @@ class SurpriseRulesTest {
         assertEquals(Piece.State.CASTLE, piece.state());
     }
 
+    /** SRS 3.2.6.3.5: the piece moves back three squares. */
+    @Test
+    void backwardThreeMovesThreeSquaresBack() {
+        GameSession session = game();
+        Piece piece = redOnSquare(session, 9);
+        engine.applySurprise(session, piece.id(), SurpriseOutcome.BACKWARD_THREE, new FixedRandom(0));
+        assertEquals(6, piece.pathIndex());
+    }
 
+    /** SRS 3.2.5.3.5: backward movement from a surprise stops on the start square. */
+    @Test
+    void backwardThreeStopsOnTheStartSquare() {
+        GameSession session = game();
+        Piece piece = redOnSquare(session, 2);
+        engine.applySurprise(session, piece.id(), SurpriseOutcome.BACKWARD_THREE, new FixedRandom(0));
+        assertEquals(0, piece.pathIndex());
+        assertEquals(Piece.State.TRACK, piece.state());
+    }
 
 
 
