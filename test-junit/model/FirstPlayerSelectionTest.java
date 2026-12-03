@@ -70,4 +70,15 @@ class FirstPlayerSelectionTest {
         assertEquals(1, selection.winner());
     }
 
+    @Test
+    void invalidInputIsRejected() {
+        assertThrows(IllegalArgumentException.class, () -> new FirstPlayerSelection(1));
+        assertThrows(IllegalArgumentException.class, () -> new FirstPlayerSelection(5));
+        FirstPlayerSelection selection = new FirstPlayerSelection(2);
+        assertThrows(IllegalArgumentException.class, () -> selection.roll(0));
+        assertThrows(IllegalArgumentException.class, () -> selection.roll(7));
+        selection.roll(4);
+        selection.roll(1);
+        assertThrows(IllegalStateException.class, () -> selection.roll(3));
+    }
 }
