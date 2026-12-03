@@ -36,6 +36,38 @@ class FirstPlayerSelectionTest {
         assertEquals(3, selection.winner());
     }
 
+    @Test
+    void onlyTiedPlayersRollAgain() {
+        FirstPlayerSelection selection = new FirstPlayerSelection(4);
+        selection.roll(5);
+        selection.roll(3);
+        selection.roll(5);
+        assertEquals(FirstPlayerSelection.Result.TIE, selection.roll(1));
 
+        assertTrue(selection.tieRound());
+        assertEquals(2, selection.round());
+        assertEquals(List.of(0, 2), selection.contenders());
+        assertFalse(selection.isContender(1));
+        assertEquals(0, selection.rollOf(0), "tied players start the new round without a die");
+        assertEquals(0, selection.currentRoller());
+
+        selection.roll(2);
+        assertEquals(2, selection.currentRoller());
+        assertEquals(FirstPlayerSelection.Result.WINNER, selection.roll(4));
+        assertEquals(2, selection.winner());
+    }
+
+    @Test
+    void tieRoundsRepeatUntilOnePlayerIsLeft() {
+        FirstPlayerSelection selection = new FirstPlayerSelection(2);
+        selection.roll(6);
+        assertEquals(FirstPlayerSelection.Result.TIE, selection.roll(6));
+        selection.roll(3);
+        assertEquals(FirstPlayerSelection.Result.TIE, selection.roll(3));
+        assertEquals(3, selection.round());
+        selection.roll(1);
+        assertEquals(FirstPlayerSelection.Result.WINNER, selection.roll(2));
+        assertEquals(1, selection.winner());
+    }
 
 }
