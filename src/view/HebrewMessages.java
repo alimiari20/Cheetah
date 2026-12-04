@@ -561,6 +561,11 @@ public final class HebrewMessages extends ListResourceBundle {
         Energy shield=>מגן אנרגיה
         Watch Thunder Tutorial=>צפייה בהדרכת מצב רעם
         Choose a Thunder route=>בחרו מסלול במצב רעם
+        Destination: {0}=>יעד: {0}
+        Normal landing=>נחיתה רגילה
+        Portal: random teleport destination=>שער מעבר: יעד המעבר אקראי
+        Opponent shield blocks the move=>מגן היריב חוסם את המהלך
+        Capture: {0}=>לכידה: {0}
         Riskier shortcut ({0} steps)=>קיצור מסוכן יותר ({0} צעדים)
         Safer route ({0} steps)=>מסלול בטוח יותר ({0} צעדים)
         Thunder shortcut selected at {0}.=>נבחר קיצור במצב רעם בצומת {0}.
