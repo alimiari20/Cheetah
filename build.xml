@@ -181,7 +181,13 @@
         </java>
     </target>
 
-    <target name="test-all" depends="test-thunder-desktop,test-tutorial-desktop,test-ai-desktop,test-semantic-desktop"/>
+    <target name="test-all" depends="test-thunder-desktop,test-tutorial-desktop,test-ai-desktop,test-semantic-desktop,test-admin-setup-desktop"/>
+
+    <target name="test-admin-setup-desktop" depends="test">
+        <java classname="view.AdminSetupWorkflowTests" fork="true" failonerror="true">
+            <classpath><pathelement location="${build.dir}"/></classpath>
+        </java>
+    </target>
 
     <target name="test-semantic" depends="test">
         <java classname="model.QuestionAnalysisTests" fork="true" failonerror="true">

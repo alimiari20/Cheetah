@@ -409,11 +409,7 @@ view.setOpponentSelectionIds(Set.of());
     private boolean loginAdmin() {
         try {
             if (!adminAuthService.isProvisioned()) {
-                Dialogs.showMessageDialog(view,
-                        "No local administrator account exists. Run the following command in a terminal:\n"
-                                + "java -jar CheetahLudo.jar --setup-admin",
-                        "Admin Setup", JOptionPane.INFORMATION_MESSAGE);
-                return false;
+                adminAuthService.importEvaluationBundle(com.cheetahludo.Main.evaluationBundlePath());
             }
 
             boolean passwordAccepted = verifyAdminFactor(view, Factor.PASSWORD, true);
@@ -1415,11 +1411,23 @@ private void resolveSpecial(
             requireAdmin();
             try {
                 new AdminAccountDialog(view, loadAdminProfileEmail(),
-                        adminAuthService.codeVersion() != null, this::updateAdminCode).setVisible(true);
+                        adminAuthService.codeVersion() != null, this::updateAdminProfileEmail,
+                        this::updateAdminCode).setVisible(true);
             } catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
         });
+    }
+
+    private String updateAdminProfileEmail(String email) {
+        requireAdmin();
+        try {
+            String saved = adminEmailRepository.updateEmail(email);
+            view.showAdminEmail(saved);
+            return saved;
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
     }
 
     private boolean updateAdminCode(Component parent, boolean generate) {
