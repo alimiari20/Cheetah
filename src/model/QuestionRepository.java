@@ -3,30 +3,137 @@ package model;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.zip.GZIPInputStream;
 
 
-/** Local question editing. Bundled 32 questions remain an immutable fallback. */
+/** Local question editing and validation for production question banks. */
 public final class QuestionRepository {
     public static final int MINIMUM_QUESTIONS=30;
+    private static final String CHECKSUM_HEADER = "# SHA-256: ";
+    private static final String BUNDLED_TSV = "/com/cheetahludo/model/data/questions.tsv";
+    private static final String BUNDLED_WORKBOOK = "/data/questions_Cheetah.xlsx";
     private final Path file;
     public QuestionRepository(){this(Path.of(System.getProperty("user.home"),".cheetah-ludo","questions.tsv"));}
     public QuestionRepository(Path file){this.file=Objects.requireNonNull(file);}
     public List<Question> list() throws IOException {
-    	if (!Files.exists(file)) return readExcel();
-        List<Question> result=new ArrayList<>();
-        try(BufferedReader r=Files.newBufferedReader(file,StandardCharsets.UTF_8)){
-            String line;
-            while((line=r.readLine())!=null){
-                if(line.isBlank()||line.startsWith("#"))continue;
-                String[] f=line.split("\t",-1);
-                if(f.length!=11||!f[0].equals("QUESTION"))throw new IOException("Malformed question record");
-                List<String> choices=new ArrayList<>();for(int i=7;i<11;i++)choices.add(dec(f[i]));
-                result.add(new Question(f[1],Difficulty.valueOf(f[2].toUpperCase(Locale.ROOT)),dec(f[4]),dec(f[5]),
-                     choices,Integer.parseInt(f[3]),dec(f[6])));
+        try {
+            return readLocal();
+        } catch (NoSuchFileException missing) {
+            return readExcel();
+        }
+    }
+
+    public record GameplayQuestions(List<Question> questions, boolean recovered) {}
+
+    /** Recovery is for gameplay only. Loading never rewrites the question data. */
+    public GameplayQuestions loadForPlay() throws IOException {
+        IOException localFailure = null;
+        try {
+            return new GameplayQuestions(readLocal(), false);
+        } catch (NoSuchFileException missing) {
+            if (QuestionFileProtection.hasKey(file)) localFailure = missing;
+        } catch (IOException invalid) {
+            localFailure = invalid;
+        }
+        try {
+            return new GameplayQuestions(readExcel(), localFailure != null);
+        } catch (IOException workbook) {
+            try {
+                return new GameplayQuestions(readBundledTsv(), true);
+            } catch (IOException bundledTsv) {
+                IOException failure = new IOException("No valid question bank is available.",
+                        localFailure == null ? workbook : localFailure);
+                if (localFailure != null) failure.addSuppressed(workbook);
+                failure.addSuppressed(bundledTsv);
+                throw failure;
             }
-        }catch(IllegalArgumentException e){throw new IOException("Invalid question record: "+e.getMessage(),e);}
-        validate(result);return List.copyOf(result);
+        }
+    }
+
+    private List<Question> readLocal() throws IOException {
+        QuestionFileProtection.protectExistingBank(file);
+        String content = Files.readString(file, StandardCharsets.UTF_8);
+        if (content.startsWith(CHECKSUM_HEADER)) {
+            int end = content.indexOf('\n');
+            if (end < 0) throw new IOException("Question bank checksum does not match.");
+            String[] proof = content.substring(CHECKSUM_HEADER.length(), end).stripTrailing().split(" ", -1);
+            content = content.substring(end + 1);
+            if (!proof[0].equals(checksum(content))) {
+                throw new IOException("Question bank checksum does not match.");
+            }
+            if (proof.length > 1 || QuestionFileProtection.hasKey(file)) {
+                if (proof.length != 2 || !proof[1].startsWith("HMAC=")) {
+                    throw new IOException("Question bank authentication failed.");
+                }
+                QuestionFileProtection.verify(file, content, proof[1].substring("HMAC=".length()));
+            }
+        } else if (QuestionFileProtection.hasKey(file)) {
+            throw new IOException("Question bank authentication failed.");
+        }
+        try (var reader = new BufferedReader(new StringReader(content))) {
+            return readTsv(reader);
+        }
+    }
+
+    static List<Question> readBundledTsv() throws IOException {
+        try (var input = openBundledResource(BUNDLED_TSV)) {
+            try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
+                return readTsv(reader);
+            }
+        }
+    }
+
+    private static InputStream openBundledResource(String path) throws IOException {
+        InputStream packed = QuestionRepository.class.getResourceAsStream(path + ".gz");
+        if (packed != null) {
+            try {
+                return new GZIPInputStream(packed);
+            } catch (IOException invalid) {
+                try {
+                    packed.close();
+                } catch (IOException closeFailure) {
+                    invalid.addSuppressed(closeFailure);
+                }
+                throw invalid;
+            }
+        }
+        InputStream source = QuestionRepository.class.getResourceAsStream(path);
+        if (source == null) throw new IOException("Missing question resource " + path);
+        return source;
+    }
+
+    static List<Question> readTsv(BufferedReader reader) throws IOException {
+        List<Question> questions = new ArrayList<>();
+        String line;
+        int row = 0;
+        while ((line = reader.readLine()) != null) {
+            row++;
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] fields = line.split("\t", -1);
+            if (fields.length != 11 || !fields[0].equals("QUESTION")) {
+                throw new IOException("Malformed question record at row " + row);
+            }
+            try {
+                var choices = List.of(dec(fields[7]), dec(fields[8]), dec(fields[9]), dec(fields[10]));
+                questions.add(new Question(fields[1], Difficulty.valueOf(fields[2].toUpperCase(Locale.ROOT)),
+                        dec(fields[4]), dec(fields[5]), choices, Integer.parseInt(fields[3]), dec(fields[6])));
+            } catch (IllegalArgumentException | java.nio.charset.CharacterCodingException invalid) {
+                throw new IOException("Invalid question record at row " + row, invalid);
+            }
+        }
+        return validatedOnRead(questions);
+    }
+
+    private static List<Question> validatedOnRead(List<Question> questions) throws IOException {
+        try {
+            validate(questions);
+            return List.copyOf(questions);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException(invalid.getMessage(), invalid);
+        }
     }
     /**
      * Reads the bundled Excel question bank (/data/questions_Cheetah.xlsx, sheet "Questions").
@@ -36,13 +143,12 @@ public final class QuestionRepository {
      *          I=Correct answer (A-D), J=Explanation. Row 1 is the header.
      */
     public List<Question> readExcel() throws IOException {
+        return readBundledWorkbook();
+    }
+
+    static List<Question> readBundledWorkbook() throws IOException {
         List<Question> result = new ArrayList<>();
-        try (InputStream input = QuestionRepository.class
-                .getResourceAsStream("/data/questions_Cheetah.xlsx")) {
-
-            if (input == null)
-                throw new IOException("Excel file not found");
-
+        try (InputStream input = openBundledResource(BUNDLED_WORKBOOK)) {
             SortedMap<Integer, Map<Integer, String>> rows = readSheet(input, "Questions");
 
             for (Map.Entry<Integer, Map<Integer, String>> entry : rows.entrySet()) {
@@ -51,7 +157,7 @@ public final class QuestionRepository {
                 Map<Integer, String> row = entry.getValue();
 
                 String id = cell(row, 0);
-                if (id.isBlank()) continue;
+                if (row.values().stream().allMatch(String::isBlank)) continue;
 
                 Difficulty difficulty = Difficulty.valueOf(
                         cell(row, 1).toUpperCase(Locale.ROOT));
@@ -77,8 +183,7 @@ public final class QuestionRepository {
             throw new IOException("Could not read Excel questions", ex);
         }
 
-        validate(result);
-        return List.copyOf(result);
+        return validatedOnRead(result);
     }
 
     private static String cell(Map<Integer, String> row, int column) {
@@ -213,6 +318,7 @@ public final class QuestionRepository {
         Path parent=file.toAbsolutePath().getParent();if(parent!=null)Files.createDirectories(parent);
         Path temp=Files.createTempFile(parent,"cheetah-questions-",".tmp");
         try{
+            QuestionFileProtection.restrictToOwner(temp);
             StringBuilder lines=new StringBuilder("# Cheetah Ludo locally edited questions\n");
             for(Question q:questions){
                 lines.append("QUESTION\t").append(q.id()).append('\t')
@@ -222,9 +328,18 @@ public final class QuestionRepository {
                 for(String answer:q.choices())lines.append('\t').append(enc(answer));
                 lines.append('\n');
             }
-            Files.writeString(temp,lines,StandardCharsets.UTF_8);
+            String content = lines.toString();
+            try {
+                readLocal();
+            } catch (NoSuchFileException missing) {
+                // First save creates the local bank.
+            }
+            String tag = QuestionFileProtection.authenticate(file, content);
+            Files.writeString(temp, CHECKSUM_HEADER + checksum(content) + " HMAC=" + tag + "\n" + content,
+                    StandardCharsets.UTF_8);
             try{Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
             catch(AtomicMoveNotSupportedException ex){Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING);}
+            QuestionFileProtection.commitAuthentication(file);
         }finally{Files.deleteIfExists(temp);}
     }
     public static void validate(List<Question> questions){
@@ -232,15 +347,42 @@ public final class QuestionRepository {
         EnumMap<Difficulty,Integer> counts=new EnumMap<>(Difficulty.class);
         Set<String> ids=new HashSet<>();
         for(Question q:questions){
-            if(q.id().isBlank()||q.id().contains("\t")||!ids.add(q.id()))throw new IllegalArgumentException("Question ID is missing or duplicated.");
-            if(q.category().isBlank()||q.text().isBlank()||q.explanation().isBlank()||q.choices().size()!=4 ||
+            if (q == null || q.difficulty() == null || !Difficulty.questionLevels().contains(q.difficulty())) {
+                throw new IllegalArgumentException("Invalid question difficulty.");
+            }
+            if (blank(q.id()) || q.id().indexOf('\t') >= 0 || q.id().indexOf('\r') >= 0
+                    || q.id().indexOf('\n') >= 0 || !ids.add(q.id())) {
+                throw new IllegalArgumentException("Question ID is missing, invalid, or duplicated.");
+            }
+            if(blank(q.category())||blank(q.text())||blank(q.explanation())||q.choices().size()!=4 ||
                   q.choices().stream().anyMatch(String::isBlank))
                 throw new IllegalArgumentException("Every question needs a category, prompt, explanation and four answers.");
+            if (q.choices().stream().map(String::strip).map(answer -> answer.toLowerCase(Locale.ROOT))
+                    .distinct().count() != 4) {
+                throw new IllegalArgumentException("Question " + q.id()
+                        + " must have four distinct answers (ignoring case and surrounding whitespace).");
+            }
             counts.merge(q.difficulty(),1,Integer::sum);
         }
         for(Difficulty diff:Difficulty.questionLevels()) if(counts.getOrDefault(diff,0)==0)
             throw new IllegalArgumentException("At least one question is required for "+diff.name()+".");
     }
     private static String enc(String v){return Base64.getEncoder().encodeToString(v.getBytes(StandardCharsets.UTF_8));}
-    private static String dec(String v){return new String(Base64.getDecoder().decode(v),StandardCharsets.UTF_8);}
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String dec(String value) throws java.nio.charset.CharacterCodingException {
+        var bytes = java.nio.ByteBuffer.wrap(Base64.getDecoder().decode(value));
+        return StandardCharsets.UTF_8.newDecoder().decode(bytes).toString();
+    }
+
+    private static String checksum(String content) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(content.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
+    }
 }
