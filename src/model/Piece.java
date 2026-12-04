@@ -17,7 +17,7 @@ public final class Piece {
     Piece(PlayerColor color, int number) { this.color = color; this.number = number; }
     public PlayerColor color() { return color; }
     public int number() { return number; }
-    public String id() { return color.name().toLowerCase() + "-" + number; }
+    public String id() { return color.name().toLowerCase(java.util.Locale.ROOT) + "-" + number; }
     public State state() { return state; }
     public int pathIndex() { return pathIndex; }
     public List<String> route(Board board) {
