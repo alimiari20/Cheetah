@@ -53,7 +53,15 @@
         <delete dir="build"/>
     </target>
 
-    <target name="compile">
+    <target name="bundle-questions">
+        <mkdir dir="${build.dir}/com/cheetahludo/model/data"/>
+        <mkdir dir="${build.dir}/data"/>
+        <gzip src="src/com/cheetahludo/model/data/questions.tsv"
+              destfile="${build.dir}/com/cheetahludo/model/data/questions.tsv.gz"/>
+        <gzip src="src/data/questions_Cheetah.xlsx" destfile="${build.dir}/data/questions_Cheetah.xlsx.gz"/>
+    </target>
+
+    <target name="compile" depends="bundle-questions">
         <mkdir dir="${build.dir}"/>
         <javac srcdir="src"
                destdir="${build.dir}"
@@ -63,7 +71,7 @@
                classpathref="semantic.libraries"
                debug="true"/>
         <copy todir="${build.dir}">
-            <fileset dir="src" excludes="**/*.java"/>
+            <fileset dir="src" excludes="**/*.java,com/cheetahludo/model/data/questions.tsv,data/questions_Cheetah.xlsx"/>
         </copy>
     </target>
 
@@ -219,7 +227,7 @@
         </manifestclasspath>
         <jar destfile="${dist.dir}/CheetahLudo.jar"
              basedir="${build.dir}"
-             excludes="**/*Tests*.class">
+             excludes="**/*Tests*.class,com/cheetahludo/model/data/questions.tsv,data/questions_Cheetah.xlsx">
             <manifest>
                 <attribute name="Main-Class" value="com.cheetahludo.Main"/>
                 <attribute name="Class-Path" value="${semantic.manifest.classpath}"/>

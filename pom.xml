@@ -26,7 +26,11 @@
   <build>
     <sourceDirectory>src</sourceDirectory>
     <testSourceDirectory>test-junit</testSourceDirectory>
-    <resources><resource><directory>src</directory><excludes><exclude>**/*.java</exclude></excludes></resource></resources>
+    <resources><resource><directory>src</directory><excludes>
+      <exclude>**/*.java</exclude>
+      <exclude>com/cheetahludo/model/data/questions.tsv</exclude>
+      <exclude>data/questions_Cheetah.xlsx</exclude>
+    </excludes></resource></resources>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId>
@@ -38,9 +42,28 @@
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.1</version>
+        <configuration><excludes>
+          <exclude>com/cheetahludo/model/data/questions.tsv</exclude>
+          <exclude>data/questions_Cheetah.xlsx</exclude>
+        </excludes></configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-antrun-plugin</artifactId>
         <version>3.1.0</version>
         <executions>
+          <execution>
+            <id>bundle-questions</id>
+            <phase>process-resources</phase>
+            <goals><goal>run</goal></goals>
+            <configuration><target>
+              <ant antfile="build.xml" target="bundle-questions" inheritAll="false">
+                <property name="build.dir" location="${project.build.outputDirectory}"/>
+              </ant>
+            </target></configuration>
+          </execution>
           <execution>
             <id>standalone-test-suites</id>
             <phase>test</phase>

@@ -648,7 +648,51 @@ public final class GameEngine {
         return shiftPiece(session, piece, -steps);
     }
 
-    public void resolveQuestion(
+    public Difficulty questionLandingDifficulty(GameSession session, String pieceId) {
+        Piece piece = Objects.requireNonNull(session.findPiece(pieceId));
+        if (session.phase() == GameSession.Phase.FINISHED
+                || piece.state() == Piece.State.CASTLE || piece.state() == Piece.State.FINISHED) {
+            throw new IllegalStateException("The piece is not on a question square.");
+        }
+        if (!canResolveQuestion(session, piece)) throw new IllegalArgumentException("Wrong player");
+        var cell = session.board().cell(piece.squareId(session.board()));
+        if (cell == null || !"question".equals(cell.symbol())) {
+            throw new IllegalStateException("The piece is not on a question square.");
+        }
+        return switch (cell.specialColor()) {
+            case "green" -> Difficulty.EASY;
+            case "yellow" -> Difficulty.MEDIUM;
+            case "red" -> Difficulty.HARD;
+            default -> throw new IllegalStateException("Unknown question square color: " + cell.specialColor());
+        };
+    }
+
+    public GameSession.PendingQuestion beginQuestion(GameSession session, String pieceId, Question question) {
+        if (question.difficulty() != questionLandingDifficulty(session, pieceId)) {
+            throw new IllegalArgumentException("Question difficulty does not match the square.");
+        }
+        if (question.choices().size() != 4) throw new IllegalArgumentException("A question requires four answers.");
+        return session.openQuestion(session.findPiece(pieceId), question);
+    }
+
+    public GameEvent.QuestionAnswered applyPendingQuestion(GameSession session, String pieceId,
+            GameSession.PendingQuestion pending, RouteSelector chooser) {
+        if (pending == null) throw new IllegalStateException("No active question for this submission.");
+        if (questionLandingDifficulty(session, pieceId) != pending.question().difficulty()) {
+            throw new IllegalArgumentException("Question difficulty does not match the square.");
+        }
+        var answer = session.consumeAnswer(pending, session.findPiece(pieceId));
+        resolveQuestion(session, pieceId, answer.question(), answer.correct(), chooser);
+        return answer;
+    }
+
+    private static boolean canResolveQuestion(GameSession session, Piece piece) {
+        Integer effectPlayer = session.effectPlayerIndex();
+        Player owner = effectPlayer == null ? session.current() : session.players().get(effectPlayer);
+        return owner.color() == piece.color();
+    }
+
+    void resolveQuestion(
             GameSession session,
             String pieceId,
             Question question,
@@ -656,7 +700,7 @@ public final class GameEngine {
         resolveQuestion(session, pieceId, question, correct, options -> 0);
     }
 
-    public void resolveQuestion(GameSession session, String pieceId, Question question, boolean correct,
+    void resolveQuestion(GameSession session, String pieceId, Question question, boolean correct,
                                 RouteSelector chooser) {
     	
     	
@@ -700,7 +744,7 @@ public final class GameEngine {
 
 
 
-    public MoveFeedback resolveOpponentQuestion(
+    MoveFeedback resolveOpponentQuestion(
         GameSession session,
         String pieceId,
         Question question,
@@ -708,7 +752,7 @@ public final class GameEngine {
         return resolveOpponentQuestion(session, pieceId, question, correct, options -> 0);
     }
 
-    public MoveFeedback resolveOpponentQuestion(GameSession session, String pieceId, Question question,
+    MoveFeedback resolveOpponentQuestion(GameSession session, String pieceId, Question question,
                                                 boolean correct, RouteSelector chooser) {
     Piece piece = Objects.requireNonNull(
         session.findPiece(pieceId)
