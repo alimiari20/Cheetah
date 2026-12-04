@@ -2,25 +2,36 @@ package security;
 
 import java.io.Console;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Arrays;
 
 public final class AdminSetup {
     private AdminSetup() {}
 
     public static void main(String[] args) {
+        run(null);
+    }
+
+    public static void createEvaluationBundle(Path destination) {
+        run(destination);
+    }
+
+    private static void run(Path destination) {
         Console console = System.console();
         if (console == null) {
-            System.err.println("Run java -jar CheetahLudo.jar --setup-admin in an interactive terminal.");
+            System.err.println("Administrator credential setup requires an interactive terminal.");
             return;
         }
 
         AdminAuthService auth = new AdminAuthService();
-        if (auth.isProvisioned()) {
+        if (destination == null && auth.isProvisioned()) {
             console.printf("An administrator account already exists.%n");
             return;
         }
 
-        console.printf("Set up administrator access for this operating-system account.%n");
+        console.printf("%s%n", destination == null
+                ? "Set up administrator access for this operating-system account."
+                : "Enter dedicated evaluation credentials. Use different, randomly generated secrets.");
         char[] password = readConfirmed(console, "Administrator password (12+ characters): ", "Confirm password: ");
         if (password == null) {
             return;
@@ -32,8 +43,13 @@ public final class AdminSetup {
                 return;
             }
             try {
-                auth.provision(password, code);
-                console.printf("Administrator account created. Open the JAR and select Admin Login.%n");
+                if (destination == null) {
+                    auth.provision(password, code);
+                    console.printf("Administrator account created. Open the JAR and select Admin Login.%n");
+                } else {
+                    auth.writeEvaluationBundle(destination, password, code);
+                    console.printf("Evaluation verifier bundle created.%n");
+                }
             } finally {
                 Arrays.fill(code, '\0');
             }

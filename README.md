@@ -63,18 +63,15 @@ The PDF is a visual prototype with many demonstrations of specific SRS test scen
 
 ## Offline administrator access
 
-### Prepare the teaching assistant's credentials
+### Sign in to an evaluation installation
 
-1. Choose a unique evaluation password of at least 12 characters and a different random Authentication Code of 16 to 128 characters. Use a password manager to generate and store both values. Keep these credentials separate from your personal administrator credentials.
-2. Deliver **CheetahLudo.jar** with its sibling `lib/` and `model/` directories through the submission channel. Share the two evaluation credentials privately with the teaching assistant, separately from the submission. The same pair is entered during local setup and subsequent sign-ins.
-3. The teaching assistant needs Java 17 or later and a graphical desktop. In a terminal in the folder containing the submitted JAR, run:
+The complete evaluation package includes `dist/admin-evaluation.verifiers` beside `dist/CheetahLudo.jar`. Select **Admin Login** and enter the dedicated evaluation password and Authentication Code provided separately. The first login imports the two salted verifiers only if the OS profile has no account. Sign-in works offline.
 
-   ```bash
-   java -jar CheetahLudo.jar --setup-admin
-   ```
+The administrator account belongs to the operating-system profile. Use separate OS accounts when players and administrators need separate trust boundaries. If this profile already has a Cheetah Ludo administrator, use the existing account or use a fresh OS profile for independent evaluation.
 
-   Enter and confirm the supplied password, then enter and confirm the supplied Authentication Code. The terminal hides what you type. Run setup once under the same operating-system account that will run the game. An existing administrator account is protected from being overwritten. If that account is for another Cheetah Ludo installation, use a fresh operating-system user profile for evaluation.
-4. Run `java -jar CheetahLudo.jar`, select **Admin Login**, enter the password, and then enter the Authentication Code. **Question Management** and the other administrator tools are available from the dashboard. Setup and sign-in both work offline.
+To prepare a dedicated evaluation bundle, run `java -jar dist/CheetahLudo.jar --create-evaluation-verifiers dist/admin-evaluation.verifiers` in an interactive terminal. Enter two unique, high-entropy evaluation secrets at the masked prompts. Keep the bundle out of version control and distribute it only in the intended evaluation package. Anyone holding the bundle can attempt offline guesses. Do not reuse personal credentials or copy a personal credential file.
+
+For a separate local installation without an evaluation bundle, the authorized owner can run `java -jar CheetahLudo.jar --setup-admin` from an interactive terminal.
 
 ### Existing installations
 
@@ -132,6 +129,7 @@ ant clean jar
 The preparation target downloads the pinned libraries and verifies the model and tokenizer checksums.
 After preparation, the build, gameplay, and question analysis can run offline.
 Distribute `dist/CheetahLudo.jar` with its sibling `dist/lib/` and `dist/model/` directories.
+Include both companion directories in the delivered package. Git ignores these generated assets.
 Ant runs the standalone regression and question-model tests before packaging. Run
 `ant test-semantic-desktop` on a graphical desktop to also exercise the real editor buttons.
 To run the JUnit board-generation and existing standalone tests together, use `mvn test`.

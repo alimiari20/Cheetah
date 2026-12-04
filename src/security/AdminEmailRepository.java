@@ -4,10 +4,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.StandardCopyOption;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -58,10 +60,7 @@ public final class AdminEmailRepository {
     }
 
     public String saveFirstEmail(String input) throws IOException {
-        String email = input.strip();
-        if (!isValid(email)) {
-            throw new IllegalArgumentException("Enter a valid email address.");
-        }
+        String email = validated(input);
 
         Files.createDirectories(file.getParent());
         OutputStream output = Files.newOutputStream(
@@ -75,6 +74,31 @@ public final class AdminEmailRepository {
                 ex.addSuppressed(cleanupError);
             }
             throw ex;
+        }
+        return email;
+    }
+
+    public String updateEmail(String input) throws IOException {
+        String email = validated(input);
+        Files.createDirectories(file.getParent());
+        Path temporary = Files.createTempFile(file.getParent(), "admin-email-", ".tmp");
+        try {
+            Files.writeString(temporary, email, StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return email;
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private static String validated(String input) {
+        String email = input.strip();
+        if (!isValid(email)) {
+            throw new IllegalArgumentException("Enter a valid email address.");
         }
         return email;
     }

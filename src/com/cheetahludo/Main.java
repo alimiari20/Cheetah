@@ -13,6 +13,10 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import view.Theme;
 import java.awt.GraphicsEnvironment;
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Random;
 
 /** Entry point for the Java Swing version of Cheetah Ludo. */
@@ -23,6 +27,10 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        if (args.length == 2 && "--create-evaluation-verifiers".equals(args[0])) {
+            AdminSetup.createEvaluationBundle(Path.of(args[1]));
+            return;
+        }
         if (args.length == 1 && "--setup-admin".equals(args[0])) {
             AdminSetup.main(new String[0]);
             return;
@@ -62,6 +70,16 @@ public final class Main {
                         "Startup Error", JOptionPane.ERROR_MESSAGE);
             }
         });
+    }
+
+    public static Path evaluationBundlePath() throws IOException {
+        try {
+            Path application = Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path directory = Files.isDirectory(application) ? application : application.getParent();
+            return directory.resolve("admin-evaluation.verifiers");
+        } catch (URISyntaxException | IllegalArgumentException ex) {
+            throw new IOException("Unable to locate the evaluation credential bundle.", ex);
+        }
     }
 
     /** Optional command-line diagnostic: java -jar CheetahLudo.jar --check */

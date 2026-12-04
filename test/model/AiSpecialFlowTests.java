@@ -199,6 +199,15 @@ public final class AiSpecialFlowTests {
                 controller.pass();
                 check(game.current().color()==PlayerColor.BLUE && game.events().stream()
                         .anyMatch(s->s.contains("forfeits their turn")),"Skip used exactly at next turn");
+                int previousFrames = frames().size();
+                dice.set(script(board, 1, script(board, 1)));
+                controller.roll();
+                controller.pass();
+                check(game.current().color() == PlayerColor.RED, "AI returns after one skipped turn");
+                handOff("AI resumed after Lose Next Turn");
+                check(frames().subList(previousFrames, frames().size()).stream()
+                        .anyMatch(f -> f.kind() == Replay.Kind.ROLL && f.currentPlayer() == 0),
+                        "Resumed AI actually rolled");
             }
         }
     }
