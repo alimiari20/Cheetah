@@ -114,6 +114,10 @@ Game history: `${user.home}/.cheetah-ludo/history.csv`
 
 Edited questions: `${user.home}/.cheetah-ludo/questions.tsv`
 
+Local question files and their authentication keys use owner-only file permissions on supported file systems. An HMAC-SHA-256 tag authenticates saved question data. Gameplay can fall back to bundled questions when the local bank is damaged or missing. Legacy unsigned banks remain readable and gain authentication when saved.
+
+Release JARs contain gzip-wrapped question resources to reduce direct exposure of the answer columns when browsing or extracting the JAR. The original source assets and editable local format are preserved. Anyone with the offline executable can decompress the resources, and anyone with access to the operating-system owner account can read the local bank and key.
+
 `user.home` means your Windows/Mac home folder, **not** the project folder. Edits persist on the current computer; copying the project alone doesn't copy another PC's saved history or edited questions. The bundled question bank remains inside the source/JAR as a fallback.
 
 ## Build and tests
