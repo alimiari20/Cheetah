@@ -103,8 +103,6 @@ public final class GameController
         this.random = Objects.requireNonNull(random);
         aiDelay.setRepeats(false);
 
-        this.questions = new QuestionBank(random);
-
         view.setActions(this);
 
     }
@@ -139,42 +137,18 @@ public final class GameController
 
             int firstPlayer, List<String> openingRolls) {
 
-        session = engine.startNewGame(
-
-            config.difficulty(),
-
-            config.players(),
-
-            firstPlayer,
-
-            config.colors(),
-
-            random
-
-        );
-
+        QuestionRepository.GameplayQuestions bank;
         try {
-
-            questions = new QuestionBank(
-
-                random,
-
-                questionRepository.list(),
-                questionChoiceRandom
-
-            );
-
+            bank = questionRepository.loadForPlay();
         } catch (IOException ex) {
-
-            throw new IllegalStateException(
-
-                "Unable to load local questions",
-
-                ex
-
-            );
-
+            throw new IllegalStateException("No valid question bank is available.", ex);
         }
+        if (bank.recovered()) {
+            Dialogs.showMessageDialog(view, "The usual question bank could not be loaded. This match will use bundled questions.",
+                    "Question bank", JOptionPane.WARNING_MESSAGE);
+        }
+        questions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
+        session = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
 
         matchSaved = false;
         playerControls.clear();
@@ -909,7 +883,7 @@ private void resolveOpponentSelection(String opponentPieceId) {
                     || "surprise".equals(landing.symbol()))) {
             engine.beginOpponentEffect(session, opponentPieceId);
             if (initiator.automated()) {
-                // A forced chain belongs to the AI that triggered it, even on a human's piece.
+                // Delegate forced moves and surprise choices. Questions belong to the piece owner.
                 delegatedEffects.put(session.temporaryEffectDepth(), initiator);
             }
             recorder.record(Replay.Kind.TURN);
@@ -1035,72 +1009,35 @@ private void resolveSpecial(
 
         if ("question".equals(square.symbol())) {
 
-            Difficulty questionDifficulty =
-
-                switch (square.specialColor()) {
-
-                    case "green" -> Difficulty.EASY;
-
-                    case "yellow" -> Difficulty.MEDIUM;
-
-                    case "red" -> Difficulty.HARD;
-
-                    default -> throw new IllegalStateException(
-
-                        "Unknown question square color: "
-
-                        + square.specialColor()
-
-                    );
-
-                };
-
-            var presentation = questions.nextForPlay(questionDifficulty);
+            var presentation = questions.nextForPlay(engine.questionLandingDifficulty(session, pieceId));
             Question question = presentation.displayed();
-
-            resolvingDialog = true;
-
-            QuestionDialog.Result answerResult;
-
+            var pending = engine.beginQuestion(session, pieceId, question);
             try {
-
-                AiLevel level = effectControl(piece.color());
-                if (level.automated()) {
-                    Question original = presentation.original();
-                    int answer = AiMoveStrategy.answer(level, original.difficulty(), original.text(),
-                            original.choices(), aiRandom);
-                    answerResult = QuestionDialog.askRecorded(view, session, question,
-                            presentation.displayIndex(answer));
-                } else {
-                    answerResult = QuestionDialog.askRecorded(view, session, question, -1);
+                QuestionDialog.Result result;
+                resolvingDialog = true;
+                try {
+                    AiLevel level = control(piece.color());
+                    int displayedAnswer = -1;
+                    if (level.automated()) {
+                        Question original = presentation.original();
+                        int answer = AiMoveStrategy.answer(level, original.difficulty(), original.text(),
+                                original.choices(), aiRandom);
+                        displayedAnswer = presentation.displayIndex(answer);
+                    }
+                    result = QuestionDialog.askRecorded(view, session, pending, displayedAnswer);
+                } finally {
+                    resolvingDialog = false;
                 }
+                if (result.selected() < 0) return;
 
+                CaptureMove.Before before = CaptureMove.observe(session, pieceId);
+                var accepted = engine.applyPendingQuestion(session, pieceId, pending,
+                        thunderEffectRouteSelector(piece, question.movementReward()));
+                refreshCapture(before, Replay.Kind.QUESTION,
+                        new Replay.Answer(accepted.question(), accepted.selected(), accepted.correct()), null, 0);
             } finally {
-
-                resolvingDialog = false;
-
+                session.cancelQuestion(pending);
             }
-            boolean correct = answerResult.correct();
-
-            CaptureMove.Before before = CaptureMove.observe(session, pieceId);
-            if (piece.color() != session.current().color()) {
-                engine.resolveOpponentQuestion(
-                    session,
-                    pieceId,
-                    question,
-                    correct, thunderEffectRouteSelector(piece, question.movementReward())
-                );
-            } else {
-                engine.resolveQuestion(
-                    session,
-                    pieceId,
-                    question,
-                    correct, thunderEffectRouteSelector(piece, question.movementReward())
-                );
-            }
-
-            refreshCapture(before, Replay.Kind.QUESTION,
-                    new Replay.Answer(question, answerResult.selected(), correct), null, 0);
 
             Piece updated = session.findPiece(pieceId);
             if (updated != null
