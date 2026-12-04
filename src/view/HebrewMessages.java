@@ -558,6 +558,8 @@ public final class HebrewMessages extends ListResourceBundle {
         Teleportation portal=>שער מעבר
         Crossroads=>צומת דרכים
         Thunder trap=>מלכודת רעם
+        Frozen next turn=>יקפא בתור הבא
+        Frozen this turn=>קפוא בתור הנוכחי
         Energy shield=>מגן אנרגיה
         Watch Thunder Tutorial=>צפייה בהדרכת מצב רעם
         Choose a Thunder route=>בחרו מסלול במצב רעם
