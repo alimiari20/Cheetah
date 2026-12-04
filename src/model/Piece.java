@@ -29,7 +29,8 @@ public final class Piece {
     void shielded(boolean value) { shielded = value; }
     public int frozenTurn() { return frozenTurn; }
     void frozenTurn(int value) { frozenTurn = value; }
-    boolean frozenDuring(int turn) { return frozenTurn == turn || frozenTurn == -turn - 1; }
+    /** Indicates whether the freeze applies during the given match turn. */
+    public boolean frozenDuring(int turn) { return frozenTurn == turn || frozenTurn == -turn - 1; }
     public String squareId(Board board) {
         return switch (state) {
             case CASTLE -> board.castleSlot(color, number);

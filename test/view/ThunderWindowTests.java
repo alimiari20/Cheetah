@@ -80,6 +80,36 @@ public final class ThunderWindowTests {
             });
             int selected = frame.chooseThunderRoute(List.of(List.of(longBranch), List.of(shortBranch)));
             check(failure.get() == null && selected == 1, "Human route selection");
+            var previews = List.of(
+                    new GameEngine.RoutePreview(List.of(longBranch), "R3-C1",
+                            GameEngine.LandingEffect.SHIELD_BLOCKED, 0),
+                    new GameEngine.RoutePreview(List.of(shortBranch), "R1-C3", GameEngine.LandingEffect.PORTAL, 0));
+            for (boolean rtl : new boolean[]{false, true}) {
+                Messages.apply(rtl);
+                SwingUtilities.invokeLater(() -> {
+                    JDialog dialog = visibleDialog(frame);
+                    try {
+                        check(dialog != null, "Preview dialog opens");
+                        String blocked = rtl ? "מגן היריב חוסם את המהלך" : "Opponent shield blocks the move";
+                        check(button(dialog, "<html>1. " + Messages.get("Safer route (4 steps)") + "<br>"
+                                + (rtl ? "יעד: " : "Destination: ") + "R3-C1<br>" + blocked + "</html>") != null,
+                                "Shield-blocked destination is shown");
+                        String portal = rtl ? "שער מעבר: יעד המעבר אקראי" : "Portal: random teleport destination";
+                        var shortcut = button(dialog, "<html>2. " + Messages.get("Riskier shortcut (2 steps)") + "<br>"
+                                + (rtl ? "יעד: " : "Destination: ") + "R1-C3<br>" + portal + "</html>");
+                        check(shortcut != null, "Portal destination and random jump are shown");
+                        shortcut.doClick(0);
+                    } catch (Throwable error) {
+                        failure.set(error);
+                        if (dialog != null) dialog.dispose();
+                    }
+                });
+                selected = frame.chooseThunderRoute(previews.stream().map(GameEngine.RoutePreview::branches).toList(),
+                        previews);
+                if (failure.get() != null) throw new AssertionError("Localized preview", failure.get());
+                check(selected == 1, "Preview preserves the selected route index");
+            }
+            Messages.apply(false);
             var before = List.copyOf(game.events());
             SwingUtilities.invokeLater(() -> {
                 JDialog rules = visibleDialog(frame);

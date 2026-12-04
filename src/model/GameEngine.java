@@ -340,9 +340,19 @@ public final class GameEngine {
 
     public record RouteChoice(String crossroad, List<String> squares, boolean risky) {}
 
+    public enum LandingEffect { NORMAL, TRAP, SHIELD, PORTAL, QUESTION, SURPRISE, SHIELD_BLOCKED }
+
+    public record RoutePreview(List<RouteChoice> branches, String destination, LandingEffect effect,
+                               int captures) {}
+
     @FunctionalInterface
     public interface RouteSelector {
         int choose(List<List<RouteChoice>> options);
+
+        default int choose(List<List<RouteChoice>> options,
+                           java.util.function.Supplier<List<RoutePreview>> previews) {
+            return choose(options);
+        }
     }
 
     List<ThunderRoutes.Move> thunderMoves(GameSession session, Piece piece) {
@@ -359,6 +369,38 @@ public final class GameEngine {
         if (session.difficulty() != Difficulty.THUNDER || !session.legalPieceIds().contains(pieceId)
                 || piece.state() == Piece.State.CASTLE) return List.of();
         return thunderMoves(session, piece).stream().map(ThunderRoutes.Move::branches).toList();
+    }
+
+    public List<RoutePreview> routePreviews(GameSession session, String pieceId) {
+        if (session.difficulty() != Difficulty.THUNDER || !session.legalPieceIds().contains(pieceId)) return List.of();
+        Piece piece = session.findPiece(pieceId);
+        if (piece.state() == Piece.State.CASTLE) return List.of();
+        return previewRoutes(session, piece, thunderMoves(session, piece));
+    }
+
+    private static List<RoutePreview> previewRoutes(GameSession session, Piece piece, List<ThunderRoutes.Move> moves) {
+        Board board = session.board();
+        return moves.stream().map(move -> {
+            int index = piece.pathIndex() + move.steps();
+            String destination = move.path().get(index);
+            if (ThunderEffects.shieldGuard(session, piece, destination) != null) {
+                return new RoutePreview(move.branches(), piece.squareId(board), LandingEffect.SHIELD_BLOCKED, 0);
+            }
+            if (index == move.path().size() - 1) {
+                return new RoutePreview(move.branches(), destination, LandingEffect.NORMAL, 0);
+            }
+            boolean home = board.isHome(piece.color(), destination);
+            LandingEffect effect = switch (board.cell(destination).symbol()) {
+                case "trap" -> home ? LandingEffect.NORMAL : LandingEffect.TRAP;
+                case "shield" -> home ? LandingEffect.NORMAL : LandingEffect.SHIELD;
+                case "portal" -> home ? LandingEffect.NORMAL : LandingEffect.PORTAL;
+                case "question" -> LandingEffect.QUESTION;
+                case "surprise" -> LandingEffect.SURPRISE;
+                default -> LandingEffect.NORMAL;
+            };
+            return new RoutePreview(move.branches(), destination, effect,
+                    captureTargets(session, piece, destination).size());
+        }).toList();
     }
 
     public MoveFeedback move(GameSession session, String pieceId) {
@@ -533,7 +575,10 @@ public final class GameEngine {
         if (session.difficulty() == Difficulty.THUNDER && delta > 0) {
             var moves = ThunderRoutes.moves(board, piece, delta, blocked, true);
             if (!moves.isEmpty()) {
-                int option = moves.size() > 1 ? chooser.choose(moves.stream().map(ThunderRoutes.Move::branches).toList()) : 0;
+                int option = moves.size() > 1
+                        ? chooser.choose(moves.stream().map(ThunderRoutes.Move::branches).toList(),
+                                () -> previewRoutes(session, piece, moves))
+                        : 0;
                 chosen = moves.get(option);
                 recordThunderChoices(session, chosen);
                 path = chosen.path();
@@ -1082,9 +1127,16 @@ public final class GameEngine {
             return captures;
         }
 
-        Board board = session.board();
-        String square = piece.squareId(board);
+        for (Piece captured : captureTargets(session, piece, piece.squareId(session.board()))) {
+            captured.returnCastle();
+            captures.add(session.findPlayer(captured.color()).name() + "'s " + (captured.number() + 1));
+        }
+        return captures;
+    }
 
+    private static List<Piece> captureTargets(GameSession session, Piece piece, String square) {
+        List<Piece> captures = new ArrayList<>();
+        Board board = session.board();
         if (board.isSafe(square)) {
             return captures;
         }
@@ -1111,13 +1163,7 @@ public final class GameEngine {
 
             if (occupying.size() == 1) {
 
-                Piece captured = occupying.get(0);
-                captured.returnCastle();
-
-                captures.add(
-                    opponent.name() + "'s "
-                    + (captured.number() + 1)
-                );
+                captures.add(occupying.get(0));
             }
         }
 
