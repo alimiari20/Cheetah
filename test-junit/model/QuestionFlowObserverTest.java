@@ -11,10 +11,14 @@ import view.Messages;
 import view.Theme;
 
 import javax.swing.JDialog;
+import javax.swing.JButton;
+import javax.swing.JRadioButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
+import java.awt.Component;
+import java.awt.Container;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -201,6 +205,98 @@ class QuestionFlowObserverTest {
                     new GameEvent.QuestionAnswered(fixture.easyQuestion, fixture.easyQuestion.correctIndex(), true),
                     new GameEvent.TokenMoved("red-0", target, target + 1, List.of())), fixture.events);
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,false,32000", "false,false,0", "true,true,0", "false,true,0"})
+    void forcedQuestionUsesTheOwnersControlAndHumansCanWait(
+            boolean initiatorAi, boolean ownerAi, long waitMillis, @TempDir Path directory) throws Exception {
+        onDesktop(directory, 0, fixture -> {
+            int landing = 21;
+            String square = fixture.board.path(PlayerColor.BLUE).get(landing);
+            fixture.cells.put(square, withSpecial(fixture.cells.get(square), "question", "green"));
+            fixture.start(9, landing);
+            Piece affected = fixture.game.findPiece("blue-0");
+            fixture.game.pendingExtraRolls(1);
+            engine.beginOpponentEffect(fixture.game, affected.id());
+            try {
+                @SuppressWarnings("unchecked")
+                var roles = (Map<PlayerColor, AiLevel>) field("playerControls").get(fixture.controller);
+                roles.put(PlayerColor.RED, initiatorAi ? AiLevel.EASY : AiLevel.HUMAN);
+                roles.put(PlayerColor.BLUE, ownerAi ? AiLevel.HARD : AiLevel.HUMAN);
+                @SuppressWarnings("unchecked")
+                var delegates = (Map<Integer, AiLevel>) field("delegatedEffects").get(fixture.controller);
+                if (initiatorAi) delegates.put(fixture.game.temporaryEffectDepth(), AiLevel.EASY);
+
+                long[] openedAt = {0};
+                long deadline = System.nanoTime() + (waitMillis + 7000) * 1_000_000L;
+                boolean[] answeredManually = {false};
+                var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+                Timer poll = new Timer(20, event -> {
+                    for (var window : fixture.frame.getOwnedWindows()) {
+                        if (!(window instanceof JDialog dialog) || !dialog.isShowing()
+                                || !dialog.getTitle().equals(Messages.get("QUESTION SQUARE"))) continue;
+                        try {
+                            if (System.nanoTime() > deadline) fail("Question dialog did not complete");
+                            var choices = components(dialog, JRadioButton.class);
+                            assertEquals(4, choices.size());
+                            if (openedAt[0] == 0) {
+                                openedAt[0] = System.nanoTime();
+                                assertEquals(ownerAi ? 0 : 4, choices.stream().filter(Component::isEnabled).count());
+                            }
+                            if (ownerAi || answeredManually[0]) return;
+                            assertTrue(fixture.events.isEmpty(), "An unanswered question emitted an event");
+                            assertEquals(landing, affected.pathIndex(), "An unanswered question moved the piece");
+                            assertTrue(choices.stream().noneMatch(JRadioButton::isSelected));
+                            if (System.nanoTime() - openedAt[0] < waitMillis * 1_000_000L) return;
+                            var submit = components(dialog, JButton.class).stream()
+                                    .filter(button -> button.getText().equals(Messages.get("CHECK ANSWER")))
+                                    .findFirst().orElseThrow();
+                            choices.get(fixture.easyQuestion.correctIndex()).doClick(0);
+                            submit.doClick(0);
+                            answeredManually[0] = true;
+                            submit.doClick(0);
+                        } catch (Throwable error) {
+                            failure.set(error);
+                            dialog.dispose();
+                        }
+                    }
+                });
+                var resolve = GameController.class.getDeclaredMethod("resolveSpecial", String.class, String.class);
+                resolve.setAccessible(true);
+                poll.start();
+                try {
+                    resolve.invoke(fixture.controller, affected.id(), square);
+                } finally {
+                    poll.stop();
+                }
+                if (failure.get() != null) throw new AssertionError(failure.get());
+                assertTrue(openedAt[0] != 0, "Question dialog never opened");
+                assertEquals(!ownerAi, answeredManually[0]);
+                assertEquals(2, fixture.events.size());
+                var answer = assertInstanceOf(GameEvent.QuestionAnswered.class, fixture.events.get(0));
+                if (!ownerAi) assertTrue(answer.correct());
+                var captured = answer.correct() ? List.of("red-0") : List.<String>of();
+                assertEquals(new GameEvent.TokenMoved(affected.id(), landing,
+                        landing + (answer.correct() ? 1 : -1), captured), fixture.events.get(1));
+                assertEquals(landing + (answer.correct() ? 1 : -1), affected.pathIndex());
+                assertEquals(answer.correct() ? Piece.State.CASTLE : Piece.State.TRACK, fixture.attacker().state());
+                engine.completeMove(fixture.game);
+                assertFalse(fixture.game.hasTemporaryEffectPlayer());
+                assertEquals(PlayerColor.RED, fixture.game.current().color());
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+        });
+    }
+
+    private static <T extends Component> List<T> components(Component root, Class<T> type) {
+        var result = new ArrayList<T>();
+        if (type.isInstance(root)) result.add(type.cast(root));
+        if (root instanceof Container container) {
+            for (var child : container.getComponents()) result.addAll(components(child, type));
+        }
+        return result;
     }
 
     private GameSession newGame() {
