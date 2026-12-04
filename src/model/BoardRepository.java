@@ -40,7 +40,7 @@ public final class BoardRepository {
 
         String path =
             "/com/cheetahludo/model/data/"
-            + difficulty.name().toLowerCase()
+            + difficulty.name().toLowerCase(Locale.ROOT)   // not the computer's language: in Turkish "MEDIUM" would become "medıum"
             + ".tsv";
 
         InputStream input =
