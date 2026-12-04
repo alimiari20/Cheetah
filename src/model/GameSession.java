@@ -121,11 +121,73 @@ public final class GameSession implements GameSubject {
         for (GameObserver observer : List.copyOf(observers)) observer.update(event);
     }
 
-    public void submitAnswer(Question question, int selected) {
+    private PendingQuestion pendingQuestion;
+
+    /** An issued challenge is bound to this match, piece, and turn. */
+    public static final class PendingQuestion {
+        private final Question question;
+        private final Piece piece;
+        private final int turn;
+        private final String square;
+        private final int currentPlayer;
+        private final Integer effectPlayer;
+        private GameEvent.QuestionAnswered answer;
+
+        private PendingQuestion(GameSession session, Piece piece, Question question) {
+            this.question = question;
+            this.piece = piece;
+            this.turn = session.turn;
+            this.square = piece.squareId(session.board);
+            this.currentPlayer = session.currentPlayer;
+            this.effectPlayer = session.effectPlayerIndex();
+        }
+
+        public Question question() { return question; }
+    }
+
+    PendingQuestion openQuestion(Piece piece, Question question) {
+        if (pendingQuestion != null) throw new IllegalStateException("A question is already active.");
+        return pendingQuestion = new PendingQuestion(this, piece, question);
+    }
+
+    public void submitAnswer(PendingQuestion pending, int selected) {
+        requireActiveQuestion(pending);
+        if (pending.answer != null) throw new IllegalStateException("This question has already been answered.");
+        pending.answer = gradeAnswer(pending.question, selected);
+        notifyObservers(pending.answer);
+    }
+
+    public void cancelQuestion(PendingQuestion pending) {
+        if (pendingQuestion == pending) pendingQuestion = null;
+    }
+
+    GameEvent.QuestionAnswered consumeAnswer(PendingQuestion pending, Piece piece) {
+        requireActiveQuestion(pending);
+        if (pending.piece != piece) throw new IllegalArgumentException("Wrong piece for this question.");
+        if (pending.answer == null) throw new IllegalStateException("This question has not been answered.");
+        pendingQuestion = null;
+        return pending.answer;
+    }
+
+    private void requireActiveQuestion(PendingQuestion pending) {
+        if (pending == null || pendingQuestion != pending || pending.turn != turn
+                || pending.currentPlayer != currentPlayer || phase == Phase.FINISHED
+                || !pending.square.equals(pending.piece.squareId(board))
+                || !Objects.equals(pending.effectPlayer, effectPlayerIndex())) {
+            throw new IllegalStateException("No active question for this submission.");
+        }
+    }
+
+    // Package-local event fixture. Gameplay requires an issued PendingQuestion.
+    void submitAnswer(Question question, int selected) {
+        notifyObservers(gradeAnswer(question, selected));
+    }
+
+    private static GameEvent.QuestionAnswered gradeAnswer(Question question, int selected) {
         if (selected < 0 || selected >= question.choices().size()) {
             throw new IllegalArgumentException("Invalid answer index");
         }
-        notifyObservers(new GameEvent.QuestionAnswered(question, selected, selected == question.correctIndex()));
+        return new GameEvent.QuestionAnswered(question, selected, selected == question.correctIndex());
     }
 
     /** Publishes the committed movement at the boundary before capture playback. */

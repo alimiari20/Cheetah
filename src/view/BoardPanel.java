@@ -156,6 +156,7 @@ public final class BoardPanel extends JPanel {
         setOpaque(false);
         setBackground(new Color(21, 49, 116));
         setPreferredSize(new Dimension(710,710));
+        ToolTipManager.sharedInstance().registerComponent(this);
         if (!interactive) return;
         MouseAdapter mouse = new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
@@ -189,6 +190,14 @@ public final class BoardPanel extends JPanel {
             if (hit.contains(event.getX(), event.getY())) return hit.id();
         }
         return null;
+    }
+
+    @Override public String getToolTipText(MouseEvent event) {
+        if (session == null) return null;
+        String id = pieceAt(event);
+        Piece piece = id == null ? null : session.findPiece(id);
+        if (piece == null || piece.frozenTurn() == 0) return null;
+        return Messages.get(piece.frozenDuring(session.turn()) ? "Frozen this turn" : "Frozen next turn");
     }
 
     void setOnPreview(Consumer<String> callback) { onPreview=Objects.requireNonNull(callback); }
@@ -975,20 +984,20 @@ private void drawCastles(Graphics2D d, Board board,
          "........................................",
          "..................................OO....",
          ".................................OOOO...",
-         ".............OOOOOOOO............OTTO...",
-         "...........OOOOOOOOOOOO.........OOTTOO..",
-         "...........OOMMMMMMMMOO.........OOSSOO..",
-         "..........OOMMMMMMMMMMOO.........OSSO...",
-         "..........OOXXXXXXXXXXOO..........WW....",
-         "..........OOXXXXXXXXXXOO..........WW....",
-         "..........OOKKEEKKEEKKOO..........WW....",
-         "..........OOKKEEKKEEKKOO..........WW....",
-         "..........OOKKKKRRKKKKOO..........WW....",
-         "...........OOKKKRRKKKOO...........WW....",
-         "...........OOKKKKKKKKO............WW....",
-         ".............OOKKKKOOO............WW....",
-         "..............OOOOOOOOO...........WW....",
-         "..............OOOOOOOOOO..........WW....",
+         "................OOOOOOOO.........OTTO...",
+         "..............OOOOOOOOOOOO......OOTTOO..",
+         "..............OOMMMMMMMMOO......OOSSOO..",
+         ".............OOMMMMMMMMMMOO......OSSO...",
+         ".............OOXXXXXXXXXXOO.......WW....",
+         ".............OOXXXXXXXXXXOO.......WW....",
+         ".............OOKKEEKKEEKKOO.......WW....",
+         ".............OOKKEEKKEEKKOO.......WW....",
+         ".............OOKKKKRRKKKKOO.......WW....",
+         "..............OOKKKRRKKKOO........WW....",
+         "..............OOKKKKKKKKO.........WW....",
+         "................OOKKKKOOO.........WW....",
+         "...............OOOOOOOOO..........WW....",
+         "...............OOOOOOOOOO.........WW....",
          "...........OOOOXXXXXXXXXXXOOO.....WW....",
          ".........OOOOOXXXXXXXXXXXXOOOOO...WW....",
          ".........OSSOOXXHHXXXXXXXDOOSSO...WW....",
@@ -1067,42 +1076,88 @@ private void drawCastles(Graphics2D d, Board board,
                           boolean blink, boolean restingWeapon) {
         int who=Math.floorMod(number,HEROES.length);
         String[] art=HEROES[who];
-        Color ink=new Color(14,18,40), skin=new Color(246,200,156);
+        Color ink=new Color(14,18,40);
         double u=diameter*1.3/38.0;                        // size of one "pixel"
         double ox=cx-HERO_CENTRE[who]*u, oy=cy-art.length*u*.55;
         Object aa=d.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        Paint paint=d.getPaint();
+        d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+        double shadowY=oy+(art.length-1)*u;                // soft round ground shadow
+        d.setPaint(new RadialGradientPaint(new Point2D.Double(cx,shadowY),(float)Math.max(1,13*u),
+                new float[]{0f,1f},new Color[]{new Color(10,15,40,110),new Color(10,15,40,0)}));
+        d.fill(new Ellipse2D.Double(cx-13*u,shadowY-2.2*u,26*u,4.4*u));
+        d.setPaint(paint);
         d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
-        d.setColor(new Color(10,20,50,70));                 // soft ground shadow
-        d.fill(new Ellipse2D.Double(cx-12*u,oy+(art.length-2.8)*u,24*u,3.6*u));
         for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
             if (!restingWeapon && col >= WEAPON_COLUMN[who]) continue;
-            Color c=switch(art[row].charAt(col)) {
-                case 'O' -> ink;
-                case 'E' -> blink && row+1<art.length && art[row+1].charAt(col)=='E' ? skin : ink;
-                case 'X' -> outfit;
-                case 'H' -> Theme.blend(outfit,Color.WHITE,.45f);
-                case 'D' -> Theme.blend(outfit,ink,.35f);
-                case 'S' -> new Color(54,58,78);
-                case 'T' -> new Color(160,170,200);
-                case 's' -> new Color(32,34,48);
-                case 'K' -> skin;
-                case 'k' -> new Color(214,160,120);
-                case 'M' -> new Color(96,58,32);
-                case 'G' -> new Color(255,196,40);
-                case 'B' -> new Color(96,62,38);
-                case 'W' -> new Color(150,100,56);
-                case 'N' -> new Color(44,46,68);
-                case 'n' -> new Color(80,84,110);
-                case 'L' -> new Color(248,248,252);
-                case 'P' -> Theme.blend(outfit,Color.WHITE,.6f);
-                case 'R' -> new Color(200,90,90);
-                default -> null;
-            };
+            char ch=art[row].charAt(col);
+            Color c=heroColor(ch,outfit,ink);
             if(c==null) continue;
-            d.setColor(c);
-            d.fill(new Rectangle2D.Double(Math.floor(ox+col*u),Math.floor(oy+row*u),Math.ceil(u)+.5,Math.ceil(u)+.5));
+            if(ch=='E') {
+                if(blink && row+1<art.length && art[row+1].charAt(col)=='E') c=heroColor('K',outfit,ink);
+            } else if(ch=='O') {
+                c=innerOutline(art,row,col,outfit,ink);          // softer lines inside the hero
+            } else if(!isSkin(ch)) {
+                boolean top=!isFill(at(art,row-1,col)), left=!isFill(at(art,row,col-1));
+                boolean bottom=!isFill(at(art,row+1,col)), right=!isFill(at(art,row,col+1));
+                if(top||left) c=Theme.blend(c,new Color(255,250,235),top&&left?.30f:.16f);   // light from the top-left
+                if(bottom||right) c=Theme.blend(c,ink,bottom&&right?.28f:.15f);              // shade at the bottom-right
+            }
+            fillPixel(d,c,ox,oy,col,row,u);
+            if(ch=='E' && !blink && at(art,row-1,col)!='E' && at(art,row,col-1)!='E') {      // a little shine in each eye
+                d.setColor(Color.WHITE);
+                d.fill(new Rectangle2D.Double(Math.floor(ox+col*u),Math.floor(oy+row*u),Math.ceil(u*.55),Math.ceil(u*.55)));
+            }
+        }
+        d.setColor(new Color(255,255,255,60));             // rim light along the top-left of the outline
+        for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
+            if (!restingWeapon && col >= WEAPON_COLUMN[who]) continue;
+            if(art[row].charAt(col)=='O' && (at(art,row-1,col)=='.'||at(art,row,col-1)=='.') && isFill(at(art,row+1,col+1)))
+                d.fill(new Rectangle2D.Double(Math.floor(ox+col*u),Math.floor(oy+row*u),Math.ceil(u)+.5,Math.ceil(u*.5)));
         }
         d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,aa);
+    }
+    /** Base colour of one letter of the hero art (see HEROES). */
+    private static Color heroColor(char ch,Color outfit,Color ink) {
+        return switch(ch) {
+            case 'O', 'E' -> ink;
+            case 'X' -> outfit;
+            case 'H' -> Theme.blend(outfit,Color.WHITE,.45f);
+            case 'D' -> Theme.blend(outfit,ink,.35f);
+            case 'S' -> new Color(54,58,78);
+            case 'T' -> new Color(160,170,200);
+            case 's' -> new Color(32,34,48);
+            case 'K' -> new Color(246,200,156);
+            case 'k' -> new Color(214,160,120);
+            case 'M' -> new Color(96,58,32);
+            case 'G' -> new Color(255,196,40);
+            case 'B' -> new Color(96,62,38);
+            case 'W' -> new Color(150,100,56);
+            case 'N' -> new Color(44,46,68);
+            case 'n' -> new Color(80,84,110);
+            case 'L' -> new Color(248,248,252);
+            case 'P' -> Theme.blend(outfit,Color.WHITE,.6f);
+            case 'R' -> new Color(200,90,90);
+            default -> null;
+        };
+    }
+    /** Outline pixels inside the hero take a dark tint of their neighbour; the outer edge and the face stay dark. */
+    private static Color innerOutline(String[] art,int row,int col,Color outfit,Color ink) {
+        char up=at(art,row-1,col), down=at(art,row+1,col), left=at(art,row,col-1), right=at(art,row,col+1);
+        if(up=='.'||down=='.'||left=='.'||right=='.') return ink;
+        if(isSkin(up)||isSkin(down)||isSkin(left)||isSkin(right)) return ink;
+        char n=isFill(up)?up:isFill(down)?down:isFill(left)?left:isFill(right)?right:'.';
+        Color near=heroColor(n,outfit,ink);
+        return near==null?ink:Theme.blend(near,ink,.72f);
+    }
+    private static char at(String[] art,int row,int col) {
+        return row<0||row>=art.length||col<0||col>=art[row].length()?'.':art[row].charAt(col);
+    }
+    private static boolean isFill(char ch) { return ch!='.' && ch!='O' && ch!='E'; }
+    private static boolean isSkin(char ch) { return ch=='K' || ch=='k' || ch=='R'; }
+    private static void fillPixel(Graphics2D d,Color c,double ox,double oy,int col,int row,double u) {
+        d.setColor(c);
+        d.fill(new Rectangle2D.Double(Math.floor(ox+col*u),Math.floor(oy+row*u),Math.ceil(u)+.5,Math.ceil(u)+.5));
     }
     private void paintPiece(Graphics2D d, Piece p,
             double cx, double cy, double diameter,
@@ -1154,6 +1209,10 @@ private void drawCastles(Graphics2D d, Board board,
             ));
         }
         drawHero(d,p,cx,cy,diameter);
+        if (p.frozenTurn() != 0) {
+            paintTrapBadge(d, cx + r * .8, cy - r * .8, Math.max(9, diameter * .46),
+                    session != null && p.frozenDuring(session.turn()));
+        }
         if (legal && !opponentTarget) {                      // bouncing arrow: "move me!"
             double a=diameter*.22, ay=cy-diameter*1.02-Math.abs(Math.sin(lifeTick*.5))*diameter*.12;
             Path2D arrow=new Path2D.Double();
@@ -1162,6 +1221,38 @@ private void drawCastles(Graphics2D d, Board board,
             d.setColor(new Color(14,18,40)); d.setStroke(new BasicStroke(1.2f)); d.draw(arrow);
         }
     }
+    private static void paintTrapBadge(Graphics2D graphics, double x, double y, double size, boolean active) {
+        Graphics2D badge = (Graphics2D) graphics.create();
+        try {
+            badge.translate(x, y);
+            double radius = size / 2;
+            var circle = new Ellipse2D.Double(-radius, -radius, size, size);
+            badge.setColor(new Color(43, 23, 70));
+            badge.fill(circle);
+            badge.setColor(ThunderVisuals.VIOLET);
+            badge.setStroke(new BasicStroke(Math.max(1f, (float) (size * .08)),
+                    BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            badge.draw(circle);
+            double mark = size * .28;
+            if (active) {
+                // The three crossing strokes remain distinct at small token sizes.
+                badge.draw(new Line2D.Double(-mark, 0, mark, 0));
+                double dx = mark / 2;
+                double dy = mark * .866;
+                badge.draw(new Line2D.Double(-dx, -dy, dx, dy));
+                badge.draw(new Line2D.Double(-dx, dy, dx, -dy));
+            } else {
+                var hands = new Path2D.Double();
+                hands.moveTo(0, -mark);
+                hands.lineTo(0, 0);
+                hands.lineTo(mark, mark / 2);
+                badge.draw(hands);
+            }
+        } finally {
+            badge.dispose();
+        }
+    }
+
     private static void centerText(Graphics2D d,String text,double cx,double baseline) {
         FontMetrics m=d.getFontMetrics();
         d.drawString(text,(float)(cx-m.stringWidth(text)/2.0),(float)baseline);

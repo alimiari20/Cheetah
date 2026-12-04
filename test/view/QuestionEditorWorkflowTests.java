@@ -56,6 +56,9 @@ public final class QuestionEditorWorkflowTests {
         for(int i=0;i<4;i++)choices[i].setText("Option "+i);
         Path local=root.resolve(".cheetah-ludo/questions.tsv");
         JButton save=(JButton)get(page,"save");
+        prompt.setText("How should a gardener prune dormant rose bushes in winter?");
+        rejectDuplicateChoices(frame, save, choices);
+        check(!Files.exists(local),"A new question with duplicate choices does not write");
         prompt.setText(QuestionAnalysisTests.EXISTING.toUpperCase(java.util.Locale.ROOT));
         clickAndObserve(frame,save,"Duplicate question review",dialog->{
             check(button(dialog,"SAVE AS INTENTIONALLY DIFFERENT")==null,"Exact duplicates cannot be saved");
@@ -93,6 +96,9 @@ public final class QuestionEditorWorkflowTests {
         check(edited.difficulty()==Difficulty.HARD,"Explicit save preserves the administrator's override");
         var list=(JList<?>)get(page,"list");
         list.setSelectedValue(edited,true);
+        String saved=Files.readString(local);
+        rejectDuplicateChoices(frame, save, choices);
+        check(saved.equals(Files.readString(local)),"An edit with duplicate choices does not change the bank");
         clickAndObserve(frame,suggest,"Difficulty recommendation",dialog->
                 button(dialog,"CANCEL").doClick(0));
         check(difficulty.getSelectedItem()==Difficulty.HARD,"Dismissing a suggestion leaves the edited difficulty");
@@ -129,6 +135,20 @@ public final class QuestionEditorWorkflowTests {
                     "Original Excel question still participates after local deletion");
             button(dialog,"CANCEL").doClick(0);
         });
+    }
+
+    private static void rejectDuplicateChoices(GameFrame frame,JButton save,JTextField[] choices) {
+        String original=choices[1].getText();
+        choices[1].setText(" "+choices[0].getText().toUpperCase(java.util.Locale.ROOT)+" ");
+        try {
+            clickAndObserve(frame,save,"CHEETAH LUDO  •  ERROR",dialog->{
+                check(find(dialog,JTextArea.class).stream().anyMatch(area->area.getText().contains("four distinct answers")),
+                        "The validation dialog explains how to correct duplicate choices");
+                dialog.dispose();
+            });
+        } finally {
+            choices[1].setText(original);
+        }
     }
 
     static void clickAndObserve(GameFrame frame,JButton trigger,String title,Consumer<JDialog> inspect) {

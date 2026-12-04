@@ -103,8 +103,6 @@ public final class GameController
         this.random = Objects.requireNonNull(random);
         aiDelay.setRepeats(false);
 
-        this.questions = new QuestionBank(random);
-
         view.setActions(this);
 
     }
@@ -139,42 +137,18 @@ public final class GameController
 
             int firstPlayer, List<String> openingRolls) {
 
-        session = engine.startNewGame(
-
-            config.difficulty(),
-
-            config.players(),
-
-            firstPlayer,
-
-            config.colors(),
-
-            random
-
-        );
-
+        QuestionRepository.GameplayQuestions bank;
         try {
-
-            questions = new QuestionBank(
-
-                random,
-
-                questionRepository.list(),
-                questionChoiceRandom
-
-            );
-
+            bank = questionRepository.loadForPlay();
         } catch (IOException ex) {
-
-            throw new IllegalStateException(
-
-                "Unable to load local questions",
-
-                ex
-
-            );
-
+            throw new IllegalStateException("No valid question bank is available.", ex);
         }
+        if (bank.recovered()) {
+            Dialogs.showMessageDialog(view, "The usual question bank could not be loaded. This match will use bundled questions.",
+                    "Question bank", JOptionPane.WARNING_MESSAGE);
+        }
+        questions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
+        session = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
 
         matchSaved = false;
         playerControls.clear();
@@ -409,11 +383,7 @@ view.setOpponentSelectionIds(Set.of());
     private boolean loginAdmin() {
         try {
             if (!adminAuthService.isProvisioned()) {
-                Dialogs.showMessageDialog(view,
-                        "No local administrator account exists. Run the following command in a terminal:\n"
-                                + "java -jar CheetahLudo.jar --setup-admin",
-                        "Admin Setup", JOptionPane.INFORMATION_MESSAGE);
-                return false;
+                adminAuthService.importEvaluationBundle(com.cheetahludo.Main.evaluationBundlePath());
             }
 
             boolean passwordAccepted = verifyAdminFactor(view, Factor.PASSWORD, true);
@@ -782,6 +752,16 @@ view.setOpponentSelectionIds(Set.of());
     @Override
     public void timeOut() {
         if (!canRunHumanTimerAction()) return;
+        // SRS 3.2.4.3.3 and 3.2.6.3.8: a legal move may not be skipped by waiting.
+        // When the time runs out during a compulsory move, the game makes that move for the player.
+        if (session.isUltraNextRoll() && session.phase() == GameSession.Phase.ROLL) {
+            performRoll();                              // the surprise UltraBoost roll is compulsory too;
+            return;                                     // the timer then asks for the move on its next tick
+        }
+        if (session.phase() == GameSession.Phase.SELECT_PIECE && !session.legalPieceIds().isEmpty()) {
+            performSelection(AiMoveStrategy.forLevel(AiLevel.EASY).choose(engine, session, aiRandom));
+            return;
+        }
         tryAction(() -> {
             engine.timeOut(session);
             delegatedEffects.keySet().removeIf(depth -> depth > session.temporaryEffectDepth());
@@ -909,7 +889,7 @@ private void resolveOpponentSelection(String opponentPieceId) {
                     || "surprise".equals(landing.symbol()))) {
             engine.beginOpponentEffect(session, opponentPieceId);
             if (initiator.automated()) {
-                // A forced chain belongs to the AI that triggered it, even on a human's piece.
+                // Delegate forced moves and surprise choices. Questions belong to the piece owner.
                 delegatedEffects.put(session.temporaryEffectDepth(), initiator);
             }
             recorder.record(Replay.Kind.TURN);
@@ -948,25 +928,38 @@ private void resolveOpponentSelection(String opponentPieceId) {
 }
 
 private int chooseThunderRoute(String pieceId) {
-    var options = engine.routeOptions(session, pieceId);
-    if (options.size() < 2) return 0;
     AiLevel level = activeControl();
     if (level.automated()) {
+        if (engine.routeOptions(session, pieceId).size() < 2) return 0;
         return AiMoveStrategy.chooseThunderRoute(level, engine, session, pieceId, aiRandom);
     }
-    return chooseThunderRouteInView(options);
+    var previews = engine.routePreviews(session, pieceId);
+    return previews.size() < 2 ? 0 : chooseThunderRouteInView(
+            previews.stream().map(GameEngine.RoutePreview::branches).toList(), previews);
 }
 
-private int chooseThunderEffectRoute(Piece piece, int steps, List<List<GameEngine.RouteChoice>> options) {
-    AiLevel level = effectControl(piece.color());
-    if (level.automated()) return AiMoveStrategy.chooseThunderShiftRoute(level, session, piece, steps, aiRandom);
-    return chooseThunderRouteInView(options);
+private GameEngine.RouteSelector thunderEffectRouteSelector(Piece piece, int steps) {
+    return new GameEngine.RouteSelector() {
+        @Override public int choose(List<List<GameEngine.RouteChoice>> options) {
+            return choose(options, List::of);
+        }
+
+        @Override public int choose(List<List<GameEngine.RouteChoice>> options,
+                                    java.util.function.Supplier<List<GameEngine.RoutePreview>> previews) {
+            AiLevel level = effectControl(piece.color());
+            if (level.automated()) {
+                return AiMoveStrategy.chooseThunderShiftRoute(level, session, piece, steps, aiRandom);
+            }
+            return chooseThunderRouteInView(options, previews.get());
+        }
+    };
 }
 
-private int chooseThunderRouteInView(List<List<GameEngine.RouteChoice>> options) {
+private int chooseThunderRouteInView(List<List<GameEngine.RouteChoice>> options,
+                                     List<GameEngine.RoutePreview> previews) {
     resolvingDialog = true;
     try {
-        return view.chooseThunderRoute(options);
+        return view.chooseThunderRoute(options, previews);
     } finally {
         resolvingDialog = false;
     }
@@ -1022,72 +1015,35 @@ private void resolveSpecial(
 
         if ("question".equals(square.symbol())) {
 
-            Difficulty questionDifficulty =
-
-                switch (square.specialColor()) {
-
-                    case "green" -> Difficulty.EASY;
-
-                    case "yellow" -> Difficulty.MEDIUM;
-
-                    case "red" -> Difficulty.HARD;
-
-                    default -> throw new IllegalStateException(
-
-                        "Unknown question square color: "
-
-                        + square.specialColor()
-
-                    );
-
-                };
-
-            var presentation = questions.nextForPlay(questionDifficulty);
+            var presentation = questions.nextForPlay(engine.questionLandingDifficulty(session, pieceId));
             Question question = presentation.displayed();
-
-            resolvingDialog = true;
-
-            QuestionDialog.Result answerResult;
-
+            var pending = engine.beginQuestion(session, pieceId, question);
             try {
-
-                AiLevel level = effectControl(piece.color());
-                if (level.automated()) {
-                    Question original = presentation.original();
-                    int answer = AiMoveStrategy.answer(level, original.difficulty(), original.text(),
-                            original.choices(), aiRandom);
-                    answerResult = QuestionDialog.askRecorded(view, session, question,
-                            presentation.displayIndex(answer));
-                } else {
-                    answerResult = QuestionDialog.askRecorded(view, session, question, -1);
+                QuestionDialog.Result result;
+                resolvingDialog = true;
+                try {
+                    AiLevel level = control(piece.color());
+                    int displayedAnswer = -1;
+                    if (level.automated()) {
+                        Question original = presentation.original();
+                        int answer = AiMoveStrategy.answer(level, original.difficulty(), original.text(),
+                                original.choices(), aiRandom);
+                        displayedAnswer = presentation.displayIndex(answer);
+                    }
+                    result = QuestionDialog.askRecorded(view, session, pending, displayedAnswer);
+                } finally {
+                    resolvingDialog = false;
                 }
+                if (result.selected() < 0) return;
 
+                CaptureMove.Before before = CaptureMove.observe(session, pieceId);
+                var accepted = engine.applyPendingQuestion(session, pieceId, pending,
+                        thunderEffectRouteSelector(piece, question.movementReward()));
+                refreshCapture(before, Replay.Kind.QUESTION,
+                        new Replay.Answer(accepted.question(), accepted.selected(), accepted.correct()), null, 0);
             } finally {
-
-                resolvingDialog = false;
-
+                session.cancelQuestion(pending);
             }
-            boolean correct = answerResult.correct();
-
-            CaptureMove.Before before = CaptureMove.observe(session, pieceId);
-            if (piece.color() != session.current().color()) {
-                engine.resolveOpponentQuestion(
-                    session,
-                    pieceId,
-                    question,
-                    correct, options -> chooseThunderEffectRoute(piece, question.movementReward(), options)
-                );
-            } else {
-                engine.resolveQuestion(
-                    session,
-                    pieceId,
-                    question,
-                    correct, options -> chooseThunderEffectRoute(piece, question.movementReward(), options)
-                );
-            }
-
-            refreshCapture(before, Replay.Kind.QUESTION,
-                    new Replay.Answer(question, answerResult.selected(), correct), null, 0);
 
             Piece updated = session.findPiece(pieceId);
             if (updated != null
@@ -1402,11 +1358,23 @@ private void resolveSpecial(
             requireAdmin();
             try {
                 new AdminAccountDialog(view, loadAdminProfileEmail(),
-                        adminAuthService.codeVersion() != null, this::updateAdminCode).setVisible(true);
+                        adminAuthService.codeVersion() != null, this::updateAdminProfileEmail,
+                        this::updateAdminCode).setVisible(true);
             } catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
         });
+    }
+
+    private String updateAdminProfileEmail(String email) {
+        requireAdmin();
+        try {
+            String saved = adminEmailRepository.updateEmail(email);
+            view.showAdminEmail(saved);
+            return saved;
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
     }
 
     private boolean updateAdminCode(Component parent, boolean generate) {

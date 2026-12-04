@@ -199,6 +199,15 @@ public final class AiSpecialFlowTests {
                 controller.pass();
                 check(game.current().color()==PlayerColor.BLUE && game.events().stream()
                         .anyMatch(s->s.contains("forfeits their turn")),"Skip used exactly at next turn");
+                int previousFrames = frames().size();
+                dice.set(script(board, 1, script(board, 1)));
+                controller.roll();
+                controller.pass();
+                check(game.current().color() == PlayerColor.RED, "AI returns after one skipped turn");
+                handOff("AI resumed after Lose Next Turn");
+                check(frames().subList(previousFrames, frames().size()).stream()
+                        .anyMatch(f -> f.kind() == Replay.Kind.ROLL && f.currentPlayer() == 0),
+                        "Resumed AI actually rolled");
             }
         }
     }
@@ -229,12 +238,44 @@ public final class AiSpecialFlowTests {
         begin(fixture,ai,script(board,1,10,0,90,0,1),answers(ai,2,true));
         hero(PlayerColor.RED,0).place(game.board(),9);
         hero(PlayerColor.BLUE,0).place(game.board(),22);
-        handOff("AI forced chain affecting human "+(bonus?"UltraBoost":"question"));
+        boolean[] answeredByHuman={false};
+        var answerPoll=new javax.swing.Timer(15,event->{
+            for(var window:frame.getOwnedWindows()) {
+                if(!(window instanceof JDialog dialog) || !dialog.isShowing()
+                        || !dialog.getTitle().equals(view.Messages.get("QUESTION SQUARE"))) continue;
+                var options=components(dialog,javax.swing.JRadioButton.class);
+                var buttons=components(dialog,javax.swing.JButton.class);
+                if(options.size()!=4 || options.stream().anyMatch(option->!option.isEnabled())) continue;
+                var submit=buttons.stream().filter(button->button.getText().equals(view.Messages.get("CHECK ANSWER")))
+                        .findFirst().orElse(null);
+                if(submit==null || !submit.isEnabled()) continue;
+                options.get(answers(ai,2,true).get(0).correctIndex()).doClick(0);
+                submit.doClick(0);
+                answeredByHuman[0]=true;
+                submit.doClick(0);
+            }
+        });
+        if(!bonus) answerPoll.start();
+        try {
+            handOff("AI forced chain affecting human "+(bonus?"UltraBoost":"question"));
+        } finally {
+            answerPoll.stop();
+        }
+        check(bonus || answeredByHuman[0],"Human owner answered the forced question");
         check(!game.hasTemporaryEffectPlayer() && hero(PlayerColor.BLUE,0).pathIndex()==22,
                 "Forced move resolved and human control handed back");
         check(frames().stream().anyMatch(f->bonus ? f.kind()==Replay.Kind.ROLL && f.dice().ultraBoost()
                 && f.currentPlayer()==1 : f.answer()!=null && f.currentPlayer()==1 && f.answer().correct()),
-                "AI resolves the human piece's temporary effect");
+                "Temporary effect is recorded for the affected player");
+    }
+
+    private static <T extends java.awt.Component> List<T> components(java.awt.Component root,Class<T> type) {
+        var result=new ArrayList<T>();
+        if(type.isInstance(root)) result.add(type.cast(root));
+        if(root instanceof java.awt.Container container) {
+            for(var child:container.getComponents()) result.addAll(components(child,type));
+        }
+        return result;
     }
 
     private void captureOrBlock(Difficulty board,AiLevel ai,boolean block) {

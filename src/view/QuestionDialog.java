@@ -24,12 +24,14 @@ public final class QuestionDialog {
         return askRecorded(owner,question,automaticAnswer).correct();
     }
     public static Result askRecorded(JFrame owner,Question question,int automaticAnswer){
-        return askRecorded(owner,question,automaticAnswer,null);
+        return askRecorded(owner, question, automaticAnswer, null, null);
     }
-    public static Result askRecorded(GameFrame owner,GameSession session,Question question,int automaticAnswer){
-        return askRecorded(owner,question,automaticAnswer,session);
+    public static Result askRecorded(GameFrame owner, GameSession session,
+                                     GameSession.PendingQuestion pending, int automaticAnswer) {
+        return askRecorded(owner, pending.question(), automaticAnswer, session, pending);
     }
-    private static Result askRecorded(JFrame owner,Question question,int automaticAnswer,GameSession session){
+    private static Result askRecorded(JFrame owner, Question question, int automaticAnswer,
+                                      GameSession session, GameSession.PendingQuestion pending) {
         JDialog dialog=new JDialog(owner,"QUESTION SQUARE",true);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,13));
@@ -88,7 +90,7 @@ public final class QuestionDialog {
             if(answered.get()){dialog.dispose();return;}
             int selected=-1;for(int i=0;i<4;i++)if(radio[i].isSelected()){selected=i;break;}
             if(selected<0){Messages.set(feedback,"Please select A, B, C or D.");return;}
-            if(session!=null) session.submitAnswer(question,selected);
+            if(session!=null) session.submitAnswer(pending, selected);
             else showFeedback.accept(new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex()));
         };
         apply.addActionListener(e->submit.run());

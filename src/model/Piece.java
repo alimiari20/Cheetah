@@ -17,7 +17,7 @@ public final class Piece {
     Piece(PlayerColor color, int number) { this.color = color; this.number = number; }
     public PlayerColor color() { return color; }
     public int number() { return number; }
-    public String id() { return color.name().toLowerCase() + "-" + number; }
+    public String id() { return color.name().toLowerCase(java.util.Locale.ROOT) + "-" + number; }
     public State state() { return state; }
     public int pathIndex() { return pathIndex; }
     public List<String> route(Board board) {
@@ -29,7 +29,8 @@ public final class Piece {
     void shielded(boolean value) { shielded = value; }
     public int frozenTurn() { return frozenTurn; }
     void frozenTurn(int value) { frozenTurn = value; }
-    boolean frozenDuring(int turn) { return frozenTurn == turn || frozenTurn == -turn - 1; }
+    /** Indicates whether the freeze applies during the given match turn. */
+    public boolean frozenDuring(int turn) { return frozenTurn == turn || frozenTurn == -turn - 1; }
     public String squareId(Board board) {
         return switch (state) {
             case CASTLE -> board.castleSlot(color, number);

@@ -6,15 +6,23 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import view.GameFrame;
+import view.BoardPanel;
 import view.Messages;
 import view.Theme;
 
 import javax.swing.JDialog;
+import javax.swing.JButton;
+import javax.swing.JRadioButton;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -169,6 +177,332 @@ class QuestionFlowObserverTest {
     }
 
     @Test
+    void opponentBackwardWithoutEligibleTargetContinuesOriginalTurn(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100}, new int[]{0, 10}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.start(9, -1);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(10, fixture.attacker().pathIndex());
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+            assertFalse(fixture.game.hasTemporaryEffectPlayer());
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
+    void loseNextTurnLandingPreservesTheCurrentSixBonus(Difficulty difficulty, @TempDir Path directory)
+            throws Exception {
+        int special = difficulty.specialSides();
+        onDesktop(directory, difficulty, scriptedDraws(
+                new int[]{6, special, 100, 6, special, 6, special, 6, special},
+                new int[]{5, 1, 60, 0, 0, 0, 0, 0, 0}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.start(4, -1);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(10, fixture.attacker().pathIndex());
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+            fixture.controller.roll();
+            fixture.controller.pass();
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            fixture.controller.roll();
+            fixture.controller.pass();
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color(), "Red loses only the next regular turn");
+            fixture.controller.roll();
+            fixture.controller.pass();
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertEquals(1, fixture.game.events().stream().filter(event -> event.contains("forfeits their turn")).count());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void humanOpponentSelectionHighlightsOnlyEligibleTrackPieces(boolean greenEligible, @TempDir Path directory)
+            throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 6}, new int[]{0, 10, 4}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.start(9, 22, List.of(new Player("Red", PlayerColor.RED),
+                    new Player("Blue", PlayerColor.BLUE), new Player("Green", PlayerColor.GREEN)));
+            fixture.useHumanControls();
+            Piece target = fixture.game.findPiece("blue-0");
+            Piece alternative = fixture.game.findPiece("blue-1");
+            alternative.place(fixture.game.board(), 30);
+            var home = fixture.game.board().home(PlayerColor.BLUE);
+            var path = fixture.game.board().path(PlayerColor.BLUE);
+            fixture.game.findPiece("blue-2").place(fixture.game.board(), path.indexOf(home.get(0)));
+            fixture.game.findPiece("blue-3").place(fixture.game.board(), path.size() - 1);
+            var green = fixture.game.findPiece("green-0");
+            if (greenEligible) green.place(fixture.game.board(), 35);
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            var expectedTargets = new HashSet<>(List.of(target.id(), alternative.id()));
+            if (greenEligible) expectedTargets.add(green.id());
+            assertEquals(expectedTargets, fixture.opponentSelection());
+            fixture.controller.roll();
+            fixture.clickPiece(fixture.attacker());
+            assertEquals(22, target.pathIndex());
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            fixture.dismissSurprise(() -> fixture.clickPiece(target));
+            assertEquals(19, target.pathIndex(), "Opponent die five moves three squares");
+            assertEquals(30, alternative.pathIndex());
+            assertEquals(greenEligible ? 35 : -1, green.pathIndex());
+            assertTrue(fixture.opponentSelection().isEmpty());
+            assertEquals(PlayerColor.GREEN, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+        });
+    }
+
+    @Test
+    void specialSquareReactivatesWhenThePieceReturnsToIt(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 100}, new int[]{0, 30, 20}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.mark(7, "question", "red");
+            fixture.start(9, -1);
+            var prediction = new Random(AI_SEED);
+            prediction.nextInt(1);
+            Question sample = question(Difficulty.HARD, 0);
+            Question hard = question(Difficulty.HARD, AiMoveStrategy.answer(AiLevel.EASY, Difficulty.HARD,
+                    sample.text(), sample.choices(), prediction));
+            try {
+                field("questions").set(fixture.controller, new QuestionBank(new Random(1),
+                        List.of(fixture.easyQuestion, question(Difficulty.MEDIUM, 0), hard)));
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
+            fixture.playUntilHumanTurn(() -> {});
+            assertEquals(Piece.State.CASTLE, fixture.attacker().state());
+            assertEquals(1, fixture.events.stream().filter(GameEvent.QuestionAnswered.class::isInstance).count());
+            var movements = fixture.events.stream().filter(GameEvent.TokenMoved.class::isInstance)
+                    .map(GameEvent.TokenMoved.class::cast).toList();
+            assertEquals(List.of(
+                    new GameEvent.TokenMoved("red-0", 9, 10, List.of()),
+                    new GameEvent.TokenMoved("red-0", 10, 7, List.of()),
+                    new GameEvent.TokenMoved("red-0", 7, 10, List.of()),
+                    new GameEvent.TokenMoved("red-0", 10, -1, List.of())), movements);
+        });
+    }
+
+    private static Random scriptedDraws(int[] bounds, int[] results) {
+        return new Random() {
+            private int draw;
+
+            @Override public int nextInt(int bound) {
+                assertTrue(draw < bounds.length, "Unexpected dice or surprise draw");
+                assertEquals(bounds[draw], bound);
+                return results[draw++];
+            }
+        };
+    }
+
+    @Test
+    void questionToQuestionPublishesBothAnswersBeforeTurnCompletes(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6}, new int[]{0}), fixture -> {
+            fixture.mark(10, "question", "green");
+            fixture.mark(11, "question", "red");
+            fixture.start(9, -1);
+            var prediction = new Random(AI_SEED);
+            prediction.nextInt(1);
+            Question easy = predictedQuestion(Difficulty.EASY, prediction);
+            Question hard = predictedQuestion(Difficulty.HARD, prediction);
+            fixture.useQuestions(easy, hard);
+            fixture.playUntilHumanTurn(() -> {});
+            assertEquals(List.of(
+                    new GameEvent.TokenMoved("red-0", 9, 10, List.of()),
+                    new GameEvent.QuestionAnswered(easy, easy.correctIndex(), true),
+                    new GameEvent.TokenMoved("red-0", 10, 11, List.of()),
+                    new GameEvent.QuestionAnswered(hard, hard.correctIndex(), true),
+                    new GameEvent.TokenMoved("red-0", 11, 14, List.of())), fixture.events);
+            assertEquals(14, fixture.attacker().pathIndex());
+        });
+    }
+
+    @Test
+    void backwardThreeLandingOnAnotherSurpriseResolvesBothEffects(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 100}, new int[]{0, 30, 20}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.mark(7, "surprise", "");
+            fixture.start(9, -1);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissDialogs(() -> fixture.controller.selectPiece("red-0"), "SURPRISE EFFECT", 2);
+            assertEquals(List.of(
+                    new GameEvent.TokenMoved("red-0", 9, 10, List.of()),
+                    new GameEvent.TokenMoved("red-0", 10, 7, List.of()),
+                    new GameEvent.TokenMoved("red-0", 7, -1, List.of())), fixture.events);
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+        });
+    }
+
+    @Test
+    void zeroBackwardThreeDisplacementDoesNotReactivateTheArrival(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100}, new int[]{5, 30}), fixture -> {
+            // Synthetic marker isolates the start-boundary case without changing any shipped board.
+            fixture.mark(0, "surprise", "");
+            fixture.start(1, -1);
+            fixture.attacker().returnCastle();
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(List.of(new GameEvent.TokenMoved("red-0", -1, 0, List.of())), fixture.events);
+            assertEquals(0, fixture.attacker().pathIndex());
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MEDIUM, false", "MEDIUM, true", "HARD, false", "HARD, true"})
+    void ultraBoostMovementTriggersTheNextSpecialArrival(Difficulty difficulty, boolean questionLanding,
+                                                          @TempDir Path directory) throws Exception {
+        int special = difficulty.specialSides();
+        int[] bounds = questionLanding ? new int[]{6, special, 100, 6, 6} : new int[]{6, special, 100, 6, 6, 100};
+        int[] draws = questionLanding ? new int[]{0, 1, 90, 0, 1} : new int[]{0, 1, 90, 0, 1, 20};
+        onDesktop(directory, difficulty, scriptedDraws(bounds, draws), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.mark(11, questionLanding ? "question" : "surprise", questionLanding ? "green" : "");
+            fixture.start(9, -1);
+            var prediction = new Random(AI_SEED);
+            prediction.nextInt(1);
+            prediction.nextInt(1);
+            Question easy = predictedQuestion(Difficulty.EASY, prediction);
+            fixture.useQuestions(easy, question(Difficulty.HARD, 0));
+            fixture.playUntilHumanTurn(() -> {});
+            var expected = new ArrayList<GameEvent>(List.of(
+                    new GameEvent.TokenMoved("red-0", 9, 10, List.of()),
+                    new GameEvent.TokenMoved("red-0", 10, 11, List.of())));
+            if (questionLanding) expected.add(new GameEvent.QuestionAnswered(easy, easy.correctIndex(), true));
+            expected.add(new GameEvent.TokenMoved("red-0", 11, questionLanding ? 12 : -1, List.of()));
+            assertEquals(expected, fixture.events);
+            assertEquals(questionLanding ? 12 : -1, fixture.attacker().pathIndex());
+            assertEquals(0, fixture.game.pendingExtraRolls());
+        });
+    }
+
+    @Test
+    void zeroOpponentDisplacementDoesNotReactivateTheOccupiedSquare(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 6}, new int[]{0, 10, 5}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.mark(PlayerColor.BLUE, 0, "surprise", "");
+            fixture.start(9, 0);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissSurprise(() -> fixture.clickPiece(fixture.game.findPiece("blue-0")));
+            assertEquals(List.of(new GameEvent.TokenMoved("red-0", 9, 10, List.of())), fixture.events);
+            assertEquals(0, fixture.game.findPiece("blue-0").pathIndex());
+            assertFalse(fixture.game.hasTemporaryEffectPlayer());
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+        });
+    }
+
+    @Test
+    void nestedOpponentSelectionsUnwindBothTemporaryOwners(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 6, 100, 6, 100},
+                new int[]{0, 10, 0, 10, 0, 20}), fixture -> {
+            fixture.mark(9, "surprise", "");
+            fixture.mark(10, "surprise", "");
+            fixture.mark(PlayerColor.BLUE, 21, "surprise", "");
+            fixture.start(9, 22);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissDialogs(() -> fixture.clickPiece(fixture.game.findPiece("blue-0")), "SURPRISE EFFECT", 2);
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(1, fixture.game.temporaryEffectDepth());
+            assertEquals(java.util.Set.of("red-0"), fixture.opponentSelection());
+            fixture.dismissDialogs(() -> fixture.clickPiece(fixture.attacker()), "SURPRISE EFFECT", 2);
+            assertEquals(List.of(
+                    new GameEvent.TokenMoved("red-0", 9, 10, List.of()),
+                    new GameEvent.TokenMoved("blue-0", 22, 21, List.of()),
+                    new GameEvent.TokenMoved("red-0", 10, 9, List.of()),
+                    new GameEvent.TokenMoved("red-0", 9, -1, List.of())), fixture.events);
+            assertEquals(0, fixture.game.temporaryEffectDepth());
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+        });
+    }
+
+    private static Question predictedQuestion(Difficulty difficulty, Random prediction) {
+        Question sample = question(difficulty, 0);
+        return question(difficulty, AiMoveStrategy.answer(AiLevel.EASY, difficulty,
+                sample.text(), sample.choices(), prediction));
+    }
+
+    @Test
+    void controllerRecordsAndReloadsNestedSurpriseSequence(@TempDir Path directory) throws Exception {
+        onDesktop(directory, Difficulty.MEDIUM, scriptedDraws(
+                new int[]{6, 3, 100, 6, 100, 6, 3, 100},
+                new int[]{5, 1, 10, 0, 60, 0, 1, 0}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.mark(11, "surprise", "");
+            fixture.mark(PlayerColor.BLUE, 21, "surprise", "");
+            fixture.start(4, 22);
+            fixture.useHumanControls();
+            var game = fixture.game;
+            var redRoute = game.board().path(PlayerColor.RED);
+            var blueRoute = game.board().path(PlayerColor.BLUE);
+            game.current().pieces().subList(1, 4).forEach(piece -> piece.place(game.board(), redRoute.size() - 1));
+            fixture.restartReplayRecording();
+            fixture.frame.showGame();
+
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(1, game.pendingExtraRolls());
+            fixture.dismissDialogs(() -> fixture.clickPiece(game.findPiece("blue-0")), "SURPRISE EFFECT", 2);
+            assertEquals(21, game.findPiece("blue-0").pathIndex());
+            assertEquals(PlayerColor.RED, game.current().color());
+            assertEquals(GameSession.Phase.ROLL, game.phase());
+            assertEquals(0, game.pendingExtraRolls(), "The saved extra roll is now active");
+            assertEquals(1, game.consecutiveSixes());
+
+            fixture.controller.roll();
+            fixture.dismissDialogs(() -> fixture.controller.selectPiece("red-0"), "SURPRISE EFFECT", 1);
+            assertEquals(GameSession.Phase.FINISHED, game.phase());
+            Replay replay = fixture.loadSavedReplay();
+            var frames = replay.frames();
+            assertEquals(List.of(Replay.Kind.START, Replay.Kind.ROLL, Replay.Kind.MOVE,
+                    Replay.Kind.SURPRISE, Replay.Kind.OPPONENT, Replay.Kind.TURN, Replay.Kind.SURPRISE,
+                    Replay.Kind.TURN, Replay.Kind.ROLL, Replay.Kind.MOVE, Replay.Kind.SURPRISE,
+                    Replay.Kind.TURN, Replay.Kind.FINISH), frames.stream().map(Replay.Frame::kind).toList());
+            assertEquals(List.of(PlayerColor.RED, PlayerColor.BLUE), replay.players().stream()
+                    .map(Replay.Participant::color).toList());
+            assertEquals(SurpriseOutcome.OPPONENT_BACKWARD, frames.get(3).surprise());
+            var opponentMove = frames.get(4);
+            assertEquals(0, opponentMove.currentPlayer(), "Opponent move belongs to the initiator's action");
+            assertEquals(1, opponentMove.opponentDie());
+            assertEquals(1, opponentMove.extraRolls());
+            assertEquals(List.of(new Replay.Motion(4, List.of(blueRoute.get(22), blueRoute.get(21)), false)),
+                    opponentMove.motions());
+            assertEquals(21, opponentMove.positions().get(4));
+            assertEquals(1, frames.get(5).currentPlayer());
+            assertEquals(1, frames.get(6).currentPlayer());
+            assertEquals(SurpriseOutcome.LOSE_NEXT_TURN, frames.get(6).surprise());
+            assertEquals(0, frames.get(7).currentPlayer());
+            assertEquals(GameSession.Phase.ROLL, frames.get(7).phase());
+            assertEquals(0, frames.get(7).extraRolls());
+            assertEquals(1, frames.get(7).sixes());
+            assertEquals(0, frames.get(8).currentPlayer());
+            assertEquals(1, frames.get(8).dice().regular());
+            assertEquals(SurpriseOutcome.DIRECT_FINISH, frames.get(10).surprise());
+            assertEquals(List.of(PlayerColor.RED, PlayerColor.BLUE), frames.get(12).ranking());
+        });
+    }
+
+    @Test
     void captureAnimationFinishesBeforeQuestionDialogOpens(@TempDir Path directory) throws Exception {
         onDesktop(directory, 0, fixture -> {
             var red = fixture.board.path(PlayerColor.RED);
@@ -203,6 +537,98 @@ class QuestionFlowObserverTest {
         });
     }
 
+    @ParameterizedTest
+    @CsvSource({"true,false,32000", "false,false,0", "true,true,0", "false,true,0"})
+    void forcedQuestionUsesTheOwnersControlAndHumansCanWait(
+            boolean initiatorAi, boolean ownerAi, long waitMillis, @TempDir Path directory) throws Exception {
+        onDesktop(directory, 0, fixture -> {
+            int landing = 21;
+            String square = fixture.board.path(PlayerColor.BLUE).get(landing);
+            fixture.cells.put(square, withSpecial(fixture.cells.get(square), "question", "green"));
+            fixture.start(9, landing);
+            Piece affected = fixture.game.findPiece("blue-0");
+            fixture.game.pendingExtraRolls(1);
+            engine.beginOpponentEffect(fixture.game, affected.id());
+            try {
+                @SuppressWarnings("unchecked")
+                var roles = (Map<PlayerColor, AiLevel>) field("playerControls").get(fixture.controller);
+                roles.put(PlayerColor.RED, initiatorAi ? AiLevel.EASY : AiLevel.HUMAN);
+                roles.put(PlayerColor.BLUE, ownerAi ? AiLevel.HARD : AiLevel.HUMAN);
+                @SuppressWarnings("unchecked")
+                var delegates = (Map<Integer, AiLevel>) field("delegatedEffects").get(fixture.controller);
+                if (initiatorAi) delegates.put(fixture.game.temporaryEffectDepth(), AiLevel.EASY);
+
+                long[] openedAt = {0};
+                long deadline = System.nanoTime() + (waitMillis + 7000) * 1_000_000L;
+                boolean[] answeredManually = {false};
+                var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+                Timer poll = new Timer(20, event -> {
+                    for (var window : fixture.frame.getOwnedWindows()) {
+                        if (!(window instanceof JDialog dialog) || !dialog.isShowing()
+                                || !dialog.getTitle().equals(Messages.get("QUESTION SQUARE"))) continue;
+                        try {
+                            if (System.nanoTime() > deadline) fail("Question dialog did not complete");
+                            var choices = components(dialog, JRadioButton.class);
+                            assertEquals(4, choices.size());
+                            if (openedAt[0] == 0) {
+                                openedAt[0] = System.nanoTime();
+                                assertEquals(ownerAi ? 0 : 4, choices.stream().filter(Component::isEnabled).count());
+                            }
+                            if (ownerAi || answeredManually[0]) return;
+                            assertTrue(fixture.events.isEmpty(), "An unanswered question emitted an event");
+                            assertEquals(landing, affected.pathIndex(), "An unanswered question moved the piece");
+                            assertTrue(choices.stream().noneMatch(JRadioButton::isSelected));
+                            if (System.nanoTime() - openedAt[0] < waitMillis * 1_000_000L) return;
+                            var submit = components(dialog, JButton.class).stream()
+                                    .filter(button -> button.getText().equals(Messages.get("CHECK ANSWER")))
+                                    .findFirst().orElseThrow();
+                            choices.get(fixture.easyQuestion.correctIndex()).doClick(0);
+                            submit.doClick(0);
+                            answeredManually[0] = true;
+                            submit.doClick(0);
+                        } catch (Throwable error) {
+                            failure.set(error);
+                            dialog.dispose();
+                        }
+                    }
+                });
+                var resolve = GameController.class.getDeclaredMethod("resolveSpecial", String.class, String.class);
+                resolve.setAccessible(true);
+                poll.start();
+                try {
+                    resolve.invoke(fixture.controller, affected.id(), square);
+                } finally {
+                    poll.stop();
+                }
+                if (failure.get() != null) throw new AssertionError(failure.get());
+                assertTrue(openedAt[0] != 0, "Question dialog never opened");
+                assertEquals(!ownerAi, answeredManually[0]);
+                assertEquals(2, fixture.events.size());
+                var answer = assertInstanceOf(GameEvent.QuestionAnswered.class, fixture.events.get(0));
+                if (!ownerAi) assertTrue(answer.correct());
+                var captured = answer.correct() ? List.of("red-0") : List.<String>of();
+                assertEquals(new GameEvent.TokenMoved(affected.id(), landing,
+                        landing + (answer.correct() ? 1 : -1), captured), fixture.events.get(1));
+                assertEquals(landing + (answer.correct() ? 1 : -1), affected.pathIndex());
+                assertEquals(answer.correct() ? Piece.State.CASTLE : Piece.State.TRACK, fixture.attacker().state());
+                engine.completeMove(fixture.game);
+                assertFalse(fixture.game.hasTemporaryEffectPlayer());
+                assertEquals(PlayerColor.RED, fixture.game.current().color());
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+        });
+    }
+
+    private static <T extends Component> List<T> components(Component root, Class<T> type) {
+        var result = new ArrayList<T>();
+        if (type.isInstance(root)) result.add(type.cast(root));
+        if (root instanceof Container container) {
+            for (var child : container.getComponents()) result.addAll(components(child, type));
+        }
+        return result;
+    }
+
     private GameSession newGame() {
         return engine.start(Difficulty.EASY, List.of("Red", "Blue"), 0,
                 List.of(PlayerColor.RED, PlayerColor.BLUE));
@@ -217,12 +643,28 @@ class QuestionFlowObserverTest {
 
     private void onDesktop(Path directory, int draw, java.util.function.Consumer<DesktopFixture> test)
             throws Exception {
+        onDesktop(directory, new Random() {
+            private int rolls;
+
+            @Override public int nextInt(int bound) {
+                return rolls++ == 0 ? 0 : draw;
+            }
+        }, test);
+    }
+
+    private void onDesktop(Path directory, Random dice, java.util.function.Consumer<DesktopFixture> test)
+            throws Exception {
+        onDesktop(directory, Difficulty.EASY, dice, test);
+    }
+
+    private void onDesktop(Path directory, Difficulty difficulty, Random dice,
+                           java.util.function.Consumer<DesktopFixture> test) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Swing dialogs and capture animation");
         SwingUtilities.invokeAndWait(() -> {
             Theme.install();
             var frame = new GameFrame();
             try {
-                test.accept(new DesktopFixture(frame, directory, draw));
+                test.accept(new DesktopFixture(frame, directory, difficulty, dice));
             } finally {
                 frame.showMainMenu();
                 frame.dispose();
@@ -233,22 +675,18 @@ class QuestionFlowObserverTest {
     private final class DesktopFixture {
         final GameFrame frame;
         final GameController controller;
-        final Board board = newGame().board();
+        final Board board;
+        final HistoryRepository history;
         final Map<String, Board.Cell> cells = new HashMap<>();
         final List<GameEvent> events = new ArrayList<>();
         GameSession game;
         Question easyQuestion;
 
-        DesktopFixture(GameFrame frame, Path directory, int surpriseDraw) {
+        DesktopFixture(GameFrame frame, Path directory, Difficulty difficulty, Random dice) {
             this.frame = frame;
-            var dice = new Random() {
-                private int rolls;
-
-                @Override public int nextInt(int bound) {
-                    return rolls++ == 0 ? 0 : surpriseDraw;
-                }
-            };
-            controller = new GameController(frame, engine, new HistoryRepository(directory.resolve("history.csv")), dice);
+            board = engine.start(difficulty, List.of("Computer", "Human")).board();
+            history = new HistoryRepository(directory.resolve("history.csv"));
+            controller = new GameController(frame, engine, history, dice);
             frame.addNotify();
             for (var cell : board.cells()) {
                 boolean special = cell.symbol().equals("question") || cell.symbol().equals("surprise");
@@ -257,13 +695,21 @@ class QuestionFlowObserverTest {
         }
 
         void mark(int position, String symbol, String color) {
-            String square = board.path(PlayerColor.RED).get(position);
+            mark(PlayerColor.RED, position, symbol, color);
+        }
+
+        void mark(PlayerColor player, int position, String symbol, String color) {
+            String square = board.path(player).get(position);
             cells.put(square, withSpecial(cells.get(square), symbol, color));
         }
 
         void start(int attackerIndex, int victimIndex) {
-            game = new GameSession(board.withCells(cells),
+            start(attackerIndex, victimIndex,
                     List.of(new Player("Computer", PlayerColor.RED), new Player("Human", PlayerColor.BLUE)));
+        }
+
+        void start(int attackerIndex, int victimIndex, List<Player> players) {
+            game = new GameSession(board.withCells(cells), players);
             attacker().place(game.board(), attackerIndex);
             if (victimIndex >= 0) game.findPiece("blue-0").place(game.board(), victimIndex);
 
@@ -294,6 +740,105 @@ class QuestionFlowObserverTest {
 
         Piece attacker() {
             return game.findPiece("red-0");
+        }
+
+        void useHumanControls() {
+            try {
+                @SuppressWarnings("unchecked")
+                var roles = (Map<PlayerColor, AiLevel>) field("playerControls").get(controller);
+                roles.put(PlayerColor.RED, AiLevel.HUMAN);
+                frame.setPlayerControls(roles);
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
+        }
+
+        java.util.Set<?> opponentSelection() {
+            try {
+                var selection = BoardPanel.class.getDeclaredField("opponentSelectionIds");
+                selection.setAccessible(true);
+                return (java.util.Set<?>) selection.get(boardPanel());
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
+        }
+
+        void dismissSurprise(Runnable action) {
+            dismissDialogs(action, "SURPRISE EFFECT", 1);
+        }
+
+        void dismissDialogs(Runnable action, String title, int expectedCount) {
+            var titles = new ArrayList<String>();
+            var timer = new Timer(15, event -> {
+                for (var window : frame.getOwnedWindows()) {
+                    if (window instanceof JDialog dialog && dialog.isShowing()) {
+                        titles.add(dialog.getTitle());
+                        dialog.dispose();
+                    }
+                }
+            });
+            timer.start();
+            try {
+                action.run();
+            } finally {
+                timer.stop();
+            }
+            var expected = new ArrayList<>(java.util.Collections.nCopies(expectedCount, Messages.get(title)));
+            if (game.phase() == GameSession.Phase.FINISHED) expected.add(Messages.get("CHEETAH LUDO  •  FINAL RANKINGS"));
+            assertEquals(expected, titles, "Dialog order");
+        }
+
+        void useQuestions(Question easy, Question hard) {
+            try {
+                field("questions").set(controller, new QuestionBank(new Random(1),
+                        List.of(easy, question(Difficulty.MEDIUM, 0), hard)));
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
+        }
+
+        void restartReplayRecording() {
+            try {
+                field("recorder").set(controller, new ReplayRecorder(game, Map.of()));
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
+        }
+
+        Replay loadSavedReplay() {
+            try {
+                var entries = history.readEntries();
+                assertEquals(1, entries.size());
+                return new ReplayRepository(history).load(entries.get(0)).orElseThrow();
+            } catch (java.io.IOException ex) {
+                throw new AssertionError(ex);
+            }
+        }
+
+        void clickPiece(Piece piece) {
+            try {
+                var panel = boardPanel();
+                int pixels = 22 + 40 * board.size();
+                panel.setSize(pixels, pixels);
+                var graphics = new BufferedImage(pixels, pixels, BufferedImage.TYPE_INT_ARGB).createGraphics();
+                try {
+                    panel.paint(graphics);
+                } finally {
+                    graphics.dispose();
+                }
+                var position = Board.Position.parse(piece.squareId(game.board()));
+                int x = 11 + 40 * (position.column() - 1) + 20;
+                int y = 11 + 40 * (position.row() - 1) + 20;
+                panel.dispatchEvent(new MouseEvent(panel, MouseEvent.MOUSE_CLICKED, 0, 0, x, y, 1, false));
+            } catch (ReflectiveOperationException ex) {
+                throw new AssertionError(ex);
+            }
+        }
+
+        private BoardPanel boardPanel() throws ReflectiveOperationException {
+            var boardField = GameFrame.class.getDeclaredField("boardPanel");
+            boardField.setAccessible(true);
+            return (BoardPanel) boardField.get(frame);
         }
 
         void playUntilHumanTurn(Runnable observe) {
