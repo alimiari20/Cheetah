@@ -735,7 +735,7 @@ public final class GameEngine {
         	    + " answered "
             + (correct ? "correctly" : "incorrectly")
             + " ("
-            + question.difficulty().name().toLowerCase()
+            + question.difficulty().name().toLowerCase(java.util.Locale.ROOT)
             + "). "
             + move.message()
             + "."
@@ -779,7 +779,7 @@ public final class GameEngine {
         + " answered "
         + (correct ? "correctly" : "incorrectly")
         + " ("
-        + question.difficulty().name().toLowerCase()
+        + question.difficulty().name().toLowerCase(java.util.Locale.ROOT)
         + "). "
         + move.message()
         + "."

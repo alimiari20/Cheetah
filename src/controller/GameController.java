@@ -752,6 +752,16 @@ view.setOpponentSelectionIds(Set.of());
     @Override
     public void timeOut() {
         if (!canRunHumanTimerAction()) return;
+        // SRS 3.2.4.3.3 and 3.2.6.3.8: a legal move may not be skipped by waiting.
+        // When the time runs out during a compulsory move, the game makes that move for the player.
+        if (session.isUltraNextRoll() && session.phase() == GameSession.Phase.ROLL) {
+            performRoll();                              // the surprise UltraBoost roll is compulsory too;
+            return;                                     // the timer then asks for the move on its next tick
+        }
+        if (session.phase() == GameSession.Phase.SELECT_PIECE && !session.legalPieceIds().isEmpty()) {
+            performSelection(AiMoveStrategy.forLevel(AiLevel.EASY).choose(engine, session, aiRandom));
+            return;
+        }
         tryAction(() -> {
             engine.timeOut(session);
             delegatedEffects.keySet().removeIf(depth -> depth > session.temporaryEffectDepth());
