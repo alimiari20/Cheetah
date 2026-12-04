@@ -16,6 +16,7 @@ public final class AdminAuthServiceTests {
         try {
             checkProvisioning(directory.resolve("fresh"));
             checkLegacyEnrollment(directory.resolve("legacy"));
+            checkEvaluationImport(directory);
         } finally {
             try (var paths = Files.walk(directory)) {
                 for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
@@ -24,6 +25,33 @@ public final class AdminAuthServiceTests {
             }
         }
         System.out.println("AdminAuthServiceTests passed");
+    }
+
+    private static void checkEvaluationImport(Path directory) throws IOException {
+        Path bundle = directory.resolve("evaluation.verifiers");
+        Path home = directory.resolve("evaluation-profile");
+        var auth = new AdminAuthService(new AdminCredentialRepository(home));
+        expectIOException(() -> auth.importEvaluationBundle(bundle));
+        Files.writeString(bundle, "invalid bundle");
+        expectIOException(() -> auth.importEvaluationBundle(bundle));
+        check(!auth.isProvisioned(), "Invalid bundle created an account");
+        Files.delete(bundle);
+        char[] password = auth.generateCode();
+        char[] code = auth.generateCode();
+        try {
+            auth.writeEvaluationBundle(bundle, password, code);
+            expectIOException(() -> auth.writeEvaluationBundle(bundle, password, code));
+            auth.importEvaluationBundle(bundle);
+            check(auth.verify(PASSWORD, password) && auth.verify(CODE, code), "Evaluation sign-in failed");
+            byte[] original = Files.readAllBytes(home.resolve("admin.credentials"));
+            Files.writeString(bundle, "different bundle");
+            auth.importEvaluationBundle(bundle);
+            check(Arrays.equals(original, Files.readAllBytes(home.resolve("admin.credentials"))),
+                    "Existing evaluation account was overwritten");
+        } finally {
+            Arrays.fill(password, '\0');
+            Arrays.fill(code, '\0');
+        }
     }
 
     private static void checkProvisioning(Path home) throws IOException {
