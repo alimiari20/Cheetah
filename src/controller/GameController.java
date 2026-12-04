@@ -409,11 +409,7 @@ view.setOpponentSelectionIds(Set.of());
     private boolean loginAdmin() {
         try {
             if (!adminAuthService.isProvisioned()) {
-                Dialogs.showMessageDialog(view,
-                        "No local administrator account exists. Run the following command in a terminal:\n"
-                                + "java -jar CheetahLudo.jar --setup-admin",
-                        "Admin Setup", JOptionPane.INFORMATION_MESSAGE);
-                return false;
+                adminAuthService.importEvaluationBundle(com.cheetahludo.Main.evaluationBundlePath());
             }
 
             boolean passwordAccepted = verifyAdminFactor(view, Factor.PASSWORD, true);
@@ -948,25 +944,38 @@ private void resolveOpponentSelection(String opponentPieceId) {
 }
 
 private int chooseThunderRoute(String pieceId) {
-    var options = engine.routeOptions(session, pieceId);
-    if (options.size() < 2) return 0;
     AiLevel level = activeControl();
     if (level.automated()) {
+        if (engine.routeOptions(session, pieceId).size() < 2) return 0;
         return AiMoveStrategy.chooseThunderRoute(level, engine, session, pieceId, aiRandom);
     }
-    return chooseThunderRouteInView(options);
+    var previews = engine.routePreviews(session, pieceId);
+    return previews.size() < 2 ? 0 : chooseThunderRouteInView(
+            previews.stream().map(GameEngine.RoutePreview::branches).toList(), previews);
 }
 
-private int chooseThunderEffectRoute(Piece piece, int steps, List<List<GameEngine.RouteChoice>> options) {
-    AiLevel level = effectControl(piece.color());
-    if (level.automated()) return AiMoveStrategy.chooseThunderShiftRoute(level, session, piece, steps, aiRandom);
-    return chooseThunderRouteInView(options);
+private GameEngine.RouteSelector thunderEffectRouteSelector(Piece piece, int steps) {
+    return new GameEngine.RouteSelector() {
+        @Override public int choose(List<List<GameEngine.RouteChoice>> options) {
+            return choose(options, List::of);
+        }
+
+        @Override public int choose(List<List<GameEngine.RouteChoice>> options,
+                                    java.util.function.Supplier<List<GameEngine.RoutePreview>> previews) {
+            AiLevel level = effectControl(piece.color());
+            if (level.automated()) {
+                return AiMoveStrategy.chooseThunderShiftRoute(level, session, piece, steps, aiRandom);
+            }
+            return chooseThunderRouteInView(options, previews.get());
+        }
+    };
 }
 
-private int chooseThunderRouteInView(List<List<GameEngine.RouteChoice>> options) {
+private int chooseThunderRouteInView(List<List<GameEngine.RouteChoice>> options,
+                                     List<GameEngine.RoutePreview> previews) {
     resolvingDialog = true;
     try {
-        return view.chooseThunderRoute(options);
+        return view.chooseThunderRoute(options, previews);
     } finally {
         resolvingDialog = false;
     }
@@ -1075,14 +1084,14 @@ private void resolveSpecial(
                     session,
                     pieceId,
                     question,
-                    correct, options -> chooseThunderEffectRoute(piece, question.movementReward(), options)
+                    correct, thunderEffectRouteSelector(piece, question.movementReward())
                 );
             } else {
                 engine.resolveQuestion(
                     session,
                     pieceId,
                     question,
-                    correct, options -> chooseThunderEffectRoute(piece, question.movementReward(), options)
+                    correct, thunderEffectRouteSelector(piece, question.movementReward())
                 );
             }
 
@@ -1402,11 +1411,23 @@ private void resolveSpecial(
             requireAdmin();
             try {
                 new AdminAccountDialog(view, loadAdminProfileEmail(),
-                        adminAuthService.codeVersion() != null, this::updateAdminCode).setVisible(true);
+                        adminAuthService.codeVersion() != null, this::updateAdminProfileEmail,
+                        this::updateAdminCode).setVisible(true);
             } catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
         });
+    }
+
+    private String updateAdminProfileEmail(String email) {
+        requireAdmin();
+        try {
+            String saved = adminEmailRepository.updateEmail(email);
+            view.showAdminEmail(saved);
+            return saved;
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
     }
 
     private boolean updateAdminCode(Component parent, boolean generate) {

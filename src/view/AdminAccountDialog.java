@@ -10,6 +10,7 @@ public final class AdminAccountDialog extends JDialog {
     private final JLabel emailLabel = MenuStyle.label("ACCOUNT EMAIL", 13, Font.BOLD, ACCENT);
     private final JTextField emailField = new JTextField(32);
     public AdminAccountDialog(JFrame parent, String currentEmail, boolean configured,
+                              java.util.function.UnaryOperator<String> saveEmail,
                               java.util.function.BiPredicate<Component, Boolean> updateCode) {
         super(parent, "Cheetah Ludo — Account Settings", true);
         JPanel content = dialogContent("Account Settings");
@@ -21,11 +22,20 @@ public final class AdminAccountDialog extends JDialog {
         emailLabel.setLabelFor(emailField);
         MenuStyle.addLine(details, emailLabel, 17);
         MenuStyle.field(emailField);
-        emailField.setEditable(false);
         emailField.setMaximumSize(new Dimension(Integer.MAX_VALUE, emailField.getPreferredSize().height));
         MenuStyle.addLine(details, emailField, 4);
-        MenuStyle.addLine(details, MenuStyle.label("Email changes are unavailable.",
-                13, Font.PLAIN, MUTED), 10);
+        JLabel emailStatus = MenuStyle.label(" ", 13, Font.PLAIN, TEXT);
+        MenuStyle.addLine(details, MenuStyle.button("Save profile email", false, () -> {
+            try {
+                emailField.setText(saveEmail.apply(emailField.getText()));
+                Messages.set(emailStatus, "Profile email saved.");
+            } catch (IllegalArgumentException ex) {
+                Messages.set(emailStatus, ex.getMessage());
+            } catch (java.io.UncheckedIOException ex) {
+                Messages.set(emailStatus, "Unable to save profile email.");
+            }
+        }), 8);
+        MenuStyle.addLine(details, emailStatus, 4);
         MenuStyle.addLine(details, MenuStyle.label("Authentication Code", 20, Font.BOLD, TEXT), 20);
         JLabel status = MenuStyle.label(configured ? "Configured" : "Not Configured",
                 13, Font.BOLD, ACCENT);

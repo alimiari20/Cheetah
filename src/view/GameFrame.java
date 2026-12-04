@@ -541,11 +541,19 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
 
     public int chooseThunderRoute(List<List<GameEngine.RouteChoice>> options) {
+        return chooseThunderRoute(options, List.of());
+    }
+
+    public int chooseThunderRoute(List<List<GameEngine.RouteChoice>> options,
+                                  List<GameEngine.RoutePreview> previews) {
         boardPanel.setThunderChoices(options);
         try {
             String[] labels = options.stream().map(plan -> plan.stream().map(branch -> Messages.get(
                     (branch.risky() ? "Riskier shortcut" : "Safer route") + " (" + branch.squares().size()
                             + " steps)")).collect(java.util.stream.Collectors.joining(" / "))).toArray(String[]::new);
+            for (int i = 0; i < previews.size(); i++) {
+                labels[i] = routePreviewLabel(i, labels[i], previews.get(i));
+            }
             JOptionPane pane = new JOptionPane(Messages.get("Choose a Thunder route"),
                     JOptionPane.QUESTION_MESSAGE, JOptionPane.DEFAULT_OPTION, null, labels, labels[0]);
             pane.applyComponentOrientation(getComponentOrientation());
@@ -561,6 +569,24 @@ public final class GameFrame extends JFrame implements GameObserver {
             boardPanel.setThunderChoices(List.of());
         }
     }
+    private static String routePreviewLabel(int index, String branch, GameEngine.RoutePreview preview) {
+        String effect = switch (preview.effect()) {
+            case NORMAL -> preview.captures() == 0 ? Messages.get("Normal landing") : "";
+            case TRAP -> Messages.get("Thunder trap");
+            case SHIELD -> Messages.get("Energy shield");
+            case PORTAL -> Messages.get("Portal: random teleport destination");
+            case QUESTION -> Messages.get("Question");
+            case SURPRISE -> Messages.get("Surprise");
+            case SHIELD_BLOCKED -> Messages.get("Opponent shield blocks the move");
+        };
+        if (preview.captures() > 0) {
+            String capture = Messages.get("Capture: " + preview.captures());
+            effect = effect.isEmpty() ? capture : effect + " · " + capture;
+        }
+        return "<html>" + (index + 1) + ". " + branch + "<br>"
+                + Messages.get("Destination: " + preview.destination()) + "<br>" + effect + "</html>";
+    }
+
     public void setPaused(boolean pause){
         if(isCapturePlaying())return;
         if(pause==paused)return;

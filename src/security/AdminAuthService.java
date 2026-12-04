@@ -77,6 +77,17 @@ public final class AdminAuthService {
     }
 
     public void provision(char[] password, char[] code) throws IOException {
+        validateNewAccount(password, code);
+        repository.exclusive(() -> {
+            if (repository.exists()) {
+                throw new IOException("An administrator account already exists.");
+            }
+            repository.installFirst(new Account(hash(password), hash(code)));
+            return null;
+        });
+    }
+
+    private static void validateNewAccount(char[] password, char[] code) {
         if (password.length < 12) {
             throw new IllegalArgumentException("Password must contain at least 12 characters.");
         }
@@ -84,11 +95,29 @@ public final class AdminAuthService {
         if (Arrays.equals(password, code)) {
             throw new IllegalArgumentException("Choose different values for the password and Authentication Code.");
         }
+    }
+
+    private static final String EVALUATION_HEADER = "CHEETAH-EVALUATION-1 PBKDF2WithHmacSHA256 " + ITERATIONS;
+
+    public void writeEvaluationBundle(java.nio.file.Path destination, char[] password, char[] code) throws IOException {
+        validateNewAccount(password, code);
+        java.nio.file.Files.write(destination,
+                AdminCredentialRepository.encodeAccount(EVALUATION_HEADER, new Account(hash(password), hash(code))),
+                java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
+    }
+
+    public void importEvaluationBundle(java.nio.file.Path bundle) throws IOException {
+        if (repository.exists()) return;
         repository.exclusive(() -> {
-            if (repository.exists()) {
-                throw new IOException("An administrator account already exists.");
+            if (repository.exists()) return null;
+            try (var input = java.nio.file.Files.newInputStream(bundle)) {
+                byte[] content = input.readNBytes(1025);
+                if (content.length > 1024) throw new IOException("Invalid evaluation credential bundle.");
+                var lines = new String(content, java.nio.charset.StandardCharsets.US_ASCII).lines().toList();
+                repository.installFirst(AdminCredentialRepository.decodeEvaluationAccount(lines, EVALUATION_HEADER));
+            } catch (java.nio.file.NoSuchFileException ex) {
+                throw new IOException("Evaluation credentials are missing from this installation.", ex);
             }
-            repository.save(new Account(hash(password), hash(code)));
             return null;
         });
     }

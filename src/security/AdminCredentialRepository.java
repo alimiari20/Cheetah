@@ -41,18 +41,43 @@ public final class AdminCredentialRepository {
     }
 
     void save(Account account) throws IOException {
-        List<String> lines = new ArrayList<>();
-        lines.add(ALGORITHM);
-        encode(lines, account.password());
-        encode(lines, account.code());
-
         Path temp = Files.createTempFile(file.getParent(), "admin-credentials-", ".tmp");
         try {
-            Files.write(temp, lines);
+            Files.write(temp, encodeAccount(ALGORITHM, account));
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    // Called inside exclusive(). The move also rejects an existing destination.
+    void installFirst(Account account) throws IOException {
+        Path temp = Files.createTempFile(file.getParent(), "admin-credentials-", ".tmp");
+        try {
+            Files.write(temp, encodeAccount(ALGORITHM, account));
+            Files.move(temp, file);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    static List<String> encodeAccount(String header, Account account) {
+        List<String> lines = new ArrayList<>();
+        lines.add(header);
+        encode(lines, account.password());
+        encode(lines, account.code());
+        return lines;
+    }
+
+    static Account decodeEvaluationAccount(List<String> lines, String header) throws IOException {
+        if (lines.size() != 5 || !header.equals(lines.get(0))) {
+            throw new IOException("Invalid evaluation credential bundle.");
+        }
+        Account account = new Account(decode(lines, 1), decode(lines, 3));
+        if (java.util.Arrays.equals(account.password().salt(), account.code().salt())) {
+            throw new IOException("Invalid evaluation credential bundle.");
+        }
+        return account;
     }
 
     private static void encode(List<String> lines, Credentials credentials) {

@@ -156,6 +156,7 @@ public final class BoardPanel extends JPanel {
         setOpaque(false);
         setBackground(new Color(21, 49, 116));
         setPreferredSize(new Dimension(710,710));
+        ToolTipManager.sharedInstance().registerComponent(this);
         if (!interactive) return;
         MouseAdapter mouse = new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
@@ -189,6 +190,14 @@ public final class BoardPanel extends JPanel {
             if (hit.contains(event.getX(), event.getY())) return hit.id();
         }
         return null;
+    }
+
+    @Override public String getToolTipText(MouseEvent event) {
+        if (session == null) return null;
+        String id = pieceAt(event);
+        Piece piece = id == null ? null : session.findPiece(id);
+        if (piece == null || piece.frozenTurn() == 0) return null;
+        return Messages.get(piece.frozenDuring(session.turn()) ? "Frozen this turn" : "Frozen next turn");
     }
 
     void setOnPreview(Consumer<String> callback) { onPreview=Objects.requireNonNull(callback); }
@@ -1200,6 +1209,10 @@ private void drawCastles(Graphics2D d, Board board,
             ));
         }
         drawHero(d,p,cx,cy,diameter);
+        if (p.frozenTurn() != 0) {
+            paintTrapBadge(d, cx + r * .8, cy - r * .8, Math.max(9, diameter * .46),
+                    session != null && p.frozenDuring(session.turn()));
+        }
         if (legal && !opponentTarget) {                      // bouncing arrow: "move me!"
             double a=diameter*.22, ay=cy-diameter*1.02-Math.abs(Math.sin(lifeTick*.5))*diameter*.12;
             Path2D arrow=new Path2D.Double();
@@ -1208,6 +1221,38 @@ private void drawCastles(Graphics2D d, Board board,
             d.setColor(new Color(14,18,40)); d.setStroke(new BasicStroke(1.2f)); d.draw(arrow);
         }
     }
+    private static void paintTrapBadge(Graphics2D graphics, double x, double y, double size, boolean active) {
+        Graphics2D badge = (Graphics2D) graphics.create();
+        try {
+            badge.translate(x, y);
+            double radius = size / 2;
+            var circle = new Ellipse2D.Double(-radius, -radius, size, size);
+            badge.setColor(new Color(43, 23, 70));
+            badge.fill(circle);
+            badge.setColor(ThunderVisuals.VIOLET);
+            badge.setStroke(new BasicStroke(Math.max(1f, (float) (size * .08)),
+                    BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            badge.draw(circle);
+            double mark = size * .28;
+            if (active) {
+                // The three crossing strokes remain distinct at small token sizes.
+                badge.draw(new Line2D.Double(-mark, 0, mark, 0));
+                double dx = mark / 2;
+                double dy = mark * .866;
+                badge.draw(new Line2D.Double(-dx, -dy, dx, dy));
+                badge.draw(new Line2D.Double(-dx, dy, dx, -dy));
+            } else {
+                var hands = new Path2D.Double();
+                hands.moveTo(0, -mark);
+                hands.lineTo(0, 0);
+                hands.lineTo(mark, mark / 2);
+                badge.draw(hands);
+            }
+        } finally {
+            badge.dispose();
+        }
+    }
+
     private static void centerText(Graphics2D d,String text,double cx,double baseline) {
         FontMetrics m=d.getFontMetrics();
         d.drawString(text,(float)(cx-m.stringWidth(text)/2.0),(float)baseline);
