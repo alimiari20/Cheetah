@@ -6,7 +6,7 @@ import java.util.Random;
 public final class TutorialScriptTests {
     public static void main(String[] args) {
         var script = new TutorialScript();
-        check(script.duration() >= 90_000 && script.duration() <= 120_000, "tutorial duration");
+        check(script.duration() == 120_000, "tutorial duration");
         var engine = new GameEngine(new BoardRepository());
         for (var shot : script.shots()) {
             check(!shot.caption().english().isBlank() && !shot.caption().hebrew().isBlank(), "missing subtitle");

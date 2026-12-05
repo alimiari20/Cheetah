@@ -94,7 +94,7 @@ class QuestionRulesTest {
         for (Question q : new QuestionBank(new Random(1)).all()) {
             assertEquals(4, q.choices().size(), q.id() + " options");
             assertTrue(q.correctIndex() >= 0 && q.correctIndex() < 4, q.id() + " correct answer");
-            assertTrue(q.difficulty() != Difficulty.THUNDER, q.id() + " level");
+            assertTrue(Difficulty.questionLevels().contains(q.difficulty()), q.id() + " level");
         }
     }
 

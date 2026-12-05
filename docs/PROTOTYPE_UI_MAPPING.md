@@ -11,9 +11,11 @@ Reference: user-provided 24-page prototype document.
 | 6–9 | Dice, extra roll, consecutive sixes, Boost and UltraBoost calculation | `GameEngine`, `GameFrame` dice HUD and phase status |
 | 10–12 | Safe squares, captures, exact finish and double block | `BoardPanel`, `GameEngine`, `GameSession` |
 | 14–17 | Question events and correct/incorrect outcomes | `QuestionDialog`, `QuestionBank`, `GameController.resolveSpecial` |
-| 17–20 | Surprise events including skipped turn, roll, finish, castle, backtracking | `GameController.resolveSpecial`, `GameEngine.applySurprise`, `GameFrame.showSurprise` |
+| 17–20 | Surprise events including Lose Next Turn, roll, finish, castle, backtracking | `GameController.resolveSpecial`, `GameEngine.applySurprise`, `GameFrame.showSurprise` |
 | 21–22 | Home, winner, rankings, history | `GameFrame.showMatchEnd`, `HistoryPage`, `HistoryRepository` |
 | 23–24 | Question delete, 30-question validation, add/edit and save | `QuestionAdminPage`, `QuestionRepository` |
+
+**Lose Next Turn.** The affected player loses their next available rolling opportunity. If a pending extra roll exists, exactly one pending roll is canceled. Otherwise, the player's next regular turn is skipped. This applies regardless of whether the surprise square was reached directly or through chained effects. If both an immediate UltraBoost roll and an ordinary bonus roll are pending, the immediate UltraBoost roll is canceled first.
 
 ## Design choices
 

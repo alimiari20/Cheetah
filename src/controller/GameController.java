@@ -63,26 +63,10 @@ public final class GameController
     private boolean matchSaved;
 
     private boolean resolvingDialog;
-    private boolean selectingOpponentPiece = false;
-    private Set<String> eligibleOpponentPieceIds = Set.of();
-    private String pendingSurprisePieceId = null;
-    
- // Tracks which player's move completion is waiting
- // for an opponent-selection surprise to finish.
- 
-    private void beginOpponentSelection(String currentPieceId) {
-        Set<String> eligible = findEligibleOpponentPieces(currentPieceId);
-
-        if (eligible.isEmpty()) {
-            return;
-        }
-
-        pendingSurprisePieceId = currentPieceId;
-        eligibleOpponentPieceIds = eligible;
-        selectingOpponentPiece = true;
-
-        view.setOpponentSelectionIds(eligible);
+    private boolean isSelectingOpponentPiece() {
+        return session != null && session.pendingOpponentBackwardSelection().isPresent();
     }
+
     public GameController(
 
             GameFrame view,
@@ -160,9 +144,6 @@ public final class GameController
         recorder = new ReplayRecorder(session, playerControls, openingRolls);
         
 
-selectingOpponentPiece = false;
-eligibleOpponentPieceIds = Set.of();
-pendingSurprisePieceId = null;
 
 view.setOpponentSelectionIds(Set.of());
 
@@ -176,7 +157,7 @@ view.setOpponentSelectionIds(Set.of());
 
     public void newGame() {
 
-        if (resolvingDialog || selectingOpponentPiece) {
+        if (resolvingDialog || isSelectingOpponentPiece()) {
             return;
         }
 
@@ -196,6 +177,7 @@ view.setOpponentSelectionIds(Set.of());
 
         }
 
+        abandonUnfinishedMatch();
         view.showSetup();
 
     }
@@ -250,7 +232,7 @@ view.setOpponentSelectionIds(Set.of());
 
             SetupDialog.Config config) {
 
-    	if (view.isCapturePlaying() || resolvingDialog || selectingOpponentPiece) {
+        if (view.isCapturePlaying() || resolvingDialog || isSelectingOpponentPiece()) {
     	    return;
     	}
 
@@ -310,8 +292,20 @@ view.setOpponentSelectionIds(Set.of());
 
         }
         
+        abandonUnfinishedMatch();
         view.showMainMenu();
 
+    }
+
+    private void abandonUnfinishedMatch() {
+        if (!view.isGameVisible() || session == null || session.phase() == GameSession.Phase.FINISHED) return;
+        aiDelay.stop();
+        session = null;
+        recorder = null;
+        questions = null;
+        delegatedEffects.clear();
+        playerControls.clear();
+        view.setOpponentSelectionIds(Set.of());
     }
 
     private boolean confirmLeave(String prompt) {
@@ -342,8 +336,7 @@ view.setOpponentSelectionIds(Set.of());
 
     private AiLevel activeControl() {
         if (session == null) return AiLevel.HUMAN;
-        Piece trigger = selectingOpponentPiece ? session.findPiece(pendingSurprisePieceId) : null;
-        return effectControl(trigger == null ? session.current().color() : trigger.color());
+        return effectControl(session.current().color());
     }
 
     private boolean readyForAi() {
@@ -361,8 +354,9 @@ view.setOpponentSelectionIds(Set.of());
     private void runAiTurn() {
         if (!readyForAi()) return;
         AiLevel level = activeControl();
-        if (selectingOpponentPiece) {
-            String target = AiMoveStrategy.opponent(level, session, eligibleOpponentPieceIds, aiRandom);
+        var selection = session.pendingOpponentBackwardSelection();
+        if (selection.isPresent()) {
+            String target = AiMoveStrategy.opponent(level, session, selection.orElseThrow().targets(), aiRandom);
             performSelection(target);
         } else if (session.phase() == GameSession.Phase.ROLL) {
             performRoll();
@@ -690,7 +684,7 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     private void performRoll() {
-    	if (view.isCapturePlaying() || resolvingDialog || selectingOpponentPiece) {
+        if (view.isCapturePlaying() || resolvingDialog || isSelectingOpponentPiece()) {
     	    return;
     	}
 
@@ -723,7 +717,7 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     private void performPass() {
-    	if (view.isCapturePlaying() || resolvingDialog || selectingOpponentPiece) {
+        if (view.isCapturePlaying() || resolvingDialog || isSelectingOpponentPiece()) {
     	    return;
     	}
 
@@ -742,7 +736,7 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     private boolean canRunHumanTimerAction() {
-        return actionDepth == 0 && !resolvingDialog && !selectingOpponentPiece
+        return actionDepth == 0 && !resolvingDialog && !isSelectingOpponentPiece()
                 && view.isGameVisible() && !view.isPaused() && !view.isCapturePlaying()
                 && session != null && session.phase() != GameSession.Phase.FINISHED
                 && !activeControl().automated();
@@ -781,14 +775,10 @@ view.setOpponentSelectionIds(Set.of());
     private void performSelection(String pieceId) {
         if(view.isCapturePlaying()) return;
 
-if (selectingOpponentPiece) {
-    if (!eligibleOpponentPieceIds.contains(pieceId)) {
-        return;
-    }
-
-    tryAction(() -> resolveOpponentSelection(pieceId));
-    return;
-}
+        if (isSelectingOpponentPiece()) {
+            tryAction(() -> resolveOpponentSelection(pieceId));
+            return;
+        }
 
 
         if (resolvingDialog
@@ -808,14 +798,14 @@ if (selectingOpponentPiece) {
             CaptureMove.Before before = CaptureMove.observe(session, pieceId);
             GameEngine.MoveFeedback move =
 
-                engine.move(session, pieceId, chooseThunderRoute(pieceId));
+                engine.move(session, pieceId);
 
             refreshCapture(before, Replay.Kind.MOVE, null, null, 0);
 
 
             resolveSpecial(pieceId, move.squareId());
 
-if (selectingOpponentPiece) {
+if (isSelectingOpponentPiece()) {
     return;
 }
 
@@ -838,8 +828,8 @@ postMatchCheck();
 
 private void resolveOpponentSelection(String opponentPieceId) {
 
-    if (!selectingOpponentPiece
-            || !eligibleOpponentPieceIds.contains(opponentPieceId)) {
+    var selection = session.pendingOpponentBackwardSelection().orElse(null);
+    if (selection == null || !selection.targets().contains(opponentPieceId)) {
         return;
     }
 
@@ -849,21 +839,13 @@ private void resolveOpponentSelection(String opponentPieceId) {
     }
 
     AiLevel initiator = activeControl();
-    int die = random.nextInt(6) + 1;
-
-    OpponentBackwardCommand command =
-        new OpponentBackwardCommand(engine, session, opponent, die);
+    int die = selection.die();
 
     CaptureMove.Before before = CaptureMove.observe(session, opponentPieceId);
-    command.execute();
-
-    GameEngine.MoveFeedback result = command.getResult();
+    GameEngine.MoveFeedback result = engine.applyOpponentBackward(session, opponentPieceId);
     boolean opponentMoved =
             result.steps() != 0
             && result.squareId() != null;
-    selectingOpponentPiece = false;
-    eligibleOpponentPieceIds = Set.of();
-    pendingSurprisePieceId = null;
     view.setOpponentSelectionIds(Set.of());
 
     refreshCapture(before, Replay.Kind.OPPONENT, null, SurpriseOutcome.OPPONENT_BACKWARD, die);
@@ -903,7 +885,7 @@ private void resolveOpponentSelection(String opponentPieceId) {
             String symbol = landingCell.symbol();
 
             if ("question".equals(symbol)
-                    || "surprise".equals(symbol) || session.difficulty() == Difficulty.THUNDER) {
+                    || "surprise".equals(symbol)) {
 
                 // The opponent's special square must be resolved
                 // before the original player's turn continues.
@@ -911,7 +893,7 @@ private void resolveOpponentSelection(String opponentPieceId) {
 
             	// Another OPPONENT_BACKWARD is waiting for a piece selection.
             	// Do not complete any suspended turn yet.
-            	if (selectingOpponentPiece) {
+                if (isSelectingOpponentPiece()) {
             	    refresh();
             	    return;
             	}
@@ -925,44 +907,6 @@ private void resolveOpponentSelection(String opponentPieceId) {
 
  refresh();
  postMatchCheck();
-}
-
-private int chooseThunderRoute(String pieceId) {
-    AiLevel level = activeControl();
-    if (level.automated()) {
-        if (engine.routeOptions(session, pieceId).size() < 2) return 0;
-        return AiMoveStrategy.chooseThunderRoute(level, engine, session, pieceId, aiRandom);
-    }
-    var previews = engine.routePreviews(session, pieceId);
-    return previews.size() < 2 ? 0 : chooseThunderRouteInView(
-            previews.stream().map(GameEngine.RoutePreview::branches).toList(), previews);
-}
-
-private GameEngine.RouteSelector thunderEffectRouteSelector(Piece piece, int steps) {
-    return new GameEngine.RouteSelector() {
-        @Override public int choose(List<List<GameEngine.RouteChoice>> options) {
-            return choose(options, List::of);
-        }
-
-        @Override public int choose(List<List<GameEngine.RouteChoice>> options,
-                                    java.util.function.Supplier<List<GameEngine.RoutePreview>> previews) {
-            AiLevel level = effectControl(piece.color());
-            if (level.automated()) {
-                return AiMoveStrategy.chooseThunderShiftRoute(level, session, piece, steps, aiRandom);
-            }
-            return chooseThunderRouteInView(options, previews.get());
-        }
-    };
-}
-
-private int chooseThunderRouteInView(List<List<GameEngine.RouteChoice>> options,
-                                     List<GameEngine.RoutePreview> previews) {
-    resolvingDialog = true;
-    try {
-        return view.chooseThunderRoute(options, previews);
-    } finally {
-        resolvingDialog = false;
-    }
 }
 
 private void resolveSpecial(
@@ -1001,18 +945,6 @@ private void resolveSpecial(
 
         }
 
-        if (session.difficulty() == Difficulty.THUNDER
-                && Set.of("portal", "trap", "shield").contains(square.symbol())) {
-            var before = CaptureMove.observe(session, pieceId);
-            var teleport = ThunderEffects.land(engine, session, pieceId, random);
-            var capture = before.resolved(teleport != null);
-            recorder.record(teleport == null ? Replay.Kind.THUNDER_LANDING : Replay.Kind.TELEPORT,
-                    capture, null, null, 0);
-            if (!session.publishMovement(before, capture)) refresh();
-            if (teleport != null) view.playTeleport(piece, teleport);
-            return;
-        }
-
         if ("question".equals(square.symbol())) {
 
             var presentation = questions.nextForPlay(engine.questionLandingDifficulty(session, pieceId));
@@ -1037,8 +969,7 @@ private void resolveSpecial(
                 if (result.selected() < 0) return;
 
                 CaptureMove.Before before = CaptureMove.observe(session, pieceId);
-                var accepted = engine.applyPendingQuestion(session, pieceId, pending,
-                        thunderEffectRouteSelector(piece, question.movementReward()));
+                var accepted = engine.applyPendingQuestion(session, pieceId, pending);
                 refreshCapture(before, Replay.Kind.QUESTION,
                         new Replay.Answer(accepted.question(), accepted.selected(), accepted.correct()), null, 0);
             } finally {
@@ -1061,22 +992,26 @@ private void resolveSpecial(
     SurpriseOutcome outcome = SurpriseOutcome.draw(random);
 
     if (outcome == SurpriseOutcome.OPPONENT_BACKWARD) {
-        beginOpponentSelection(pieceId);
-        recorder.note(selectingOpponentPiece ? "Opponent selection started."
+        var selection = engine.beginOpponentBackward(session, pieceId, random);
+        int die = selection.die();
+        view.setOpponentSelectionIds(selection.targets());
+        recorder.note(isSelectingOpponentPiece() ? "Opponent selection started."
                 : "No eligible opponent piece. Surprise canceled.");
-        recorder.record(Replay.Kind.SURPRISE,null,null,outcome,0);
+        recorder.record(Replay.Kind.SURPRISE,null,null,outcome,die);
 
         resolvingDialog = true;
         try {
-            if (selectingOpponentPiece) {
+            if (isSelectingOpponentPiece()) {
                 view.showSurprise(
-                    effectControl(piece.color()).automated() ? "AI is choosing an opponent piece."
-                            : "Choose a red highlighted opponent piece on the board.",
+                    "Opponent die: " + die + "\n" + (effectControl(piece.color()).automated()
+                            ? "AI is choosing an opponent piece."
+                            : "Choose a red highlighted opponent piece on the board."),
                     effectControl(piece.color()).automated()
                 );
             } else {
                 view.showSurprise(
-                    "No eligible opponent piece. Surprise canceled.", effectControl(piece.color()).automated()
+                    "Opponent die: " + die + "\nNo eligible opponent piece. Surprise canceled.",
+                    effectControl(piece.color()).automated()
                 );
             }
         } finally {
@@ -1328,29 +1263,6 @@ private void resolveSpecial(
             if (--actionDepth == 0 && finished) gameAvailabilityChanged();
         }
 
-    }
-    private Set<String> findEligibleOpponentPieces(String currentPieceId) {
-        Set<String> eligible = new HashSet<>();
-
-        Piece currentPiece = session.findPiece(currentPieceId);
-
-        if (currentPiece == null) {
-            return eligible;
-        }
-
-        for (Player player : session.players()) {
-            if (player.color() == currentPiece.color()) {
-                continue;
-            }
-
-            for (Piece piece : player.pieces()) {
-            	if (piece.state() == Piece.State.TRACK) {
-            	    eligible.add(piece.id());
-            	}
-            }
-        }
-
-        return eligible;
     }
     @Override
     public void editAdminAccount() {

@@ -11,7 +11,9 @@ The original upload was a React/TypeScript web app using Vite, Tailwind and loca
 - Full-move priority, double-block barriers and stop-before-block fallback.
 - Captures, safe stars, exact home arrival, completion ranking and skipped turns.
 - Question difficulty by landing-square color and ±1/2/3 reward/penalty.
-- Surprise weights and six outcomes: direct finish, opponent -6, return to castle, self -3, skip next turn, immediate UltraBoost.
+- Surprise weights and six outcomes: direct finish, opponent -6, return to castle, self -3, Lose Next Turn, immediate UltraBoost.
+
+  **Lose Next Turn.** The affected player loses their next available rolling opportunity. If a pending extra roll exists, exactly one pending roll is canceled. Otherwise, the player's next regular turn is skipped. This applies regardless of whether the surprise square was reached directly or through chained effects. If both an immediate UltraBoost roll and an ordinary bonus roll are pending, the immediate UltraBoost roll is canceled first.
 - Local completed-game history (reimplemented via CSV file, rather than browser localStorage).
 
 ## Intentionally different/new

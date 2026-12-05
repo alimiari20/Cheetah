@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 import java.util.Random;
@@ -25,7 +26,7 @@ class SurpriseIntegrationRegressionTest {
         GameSession game = game(difficulty, 2);
         Piece red = game.findPiece("red-0");
         red.place(game.board(), 8);
-        engine.applySurprise(game, red.id(), ULTRABOOST, dice());
+        SurpriseFixture.apply(engine, game, red.id(), ULTRABOOST, dice());
         engine.completeMove(game);
         DiceRoll roll = engine.roll(game, dice(6, 1, 6, 1));
         assertTrue(roll.ultraBoost());
@@ -51,7 +52,7 @@ class SurpriseIntegrationRegressionTest {
         Piece red = game.findPiece("red-0");
         red.place(board, homeEntry + 1);
         assertEquals(Piece.State.HOME, red.state());
-        var feedback = engine.applySurprise(game, red.id(), BACKWARD_THREE, dice());
+        var feedback = SurpriseFixture.apply(engine, game, red.id(), BACKWARD_THREE, dice());
         assertEquals(homeEntry - 2, red.pathIndex());
         assertEquals(path.get(homeEntry - 2), feedback.landingSquare());
         assertEquals(Piece.State.TRACK, red.state());
@@ -73,28 +74,32 @@ class SurpriseIntegrationRegressionTest {
 
     @ParameterizedTest
     @CsvSource({"MEDIUM,2", "MEDIUM,3", "MEDIUM,4", "HARD,2", "HARD,3", "HARD,4"})
-    void loseNextTurnPreservesEarnedRollAndSkipsExactlyOneClockwiseTurn(Difficulty difficulty, int count) {
+    void loseNextTurnCancelsEarnedRollAndPreservesClockwiseTurns(Difficulty difficulty, int count) {
         GameSession game = game(difficulty, count);
         engine.roll(game, dice(6, 5, difficulty.specialSides(), 0));
         engine.move(game, "red-0");
-        engine.applySurprise(game, "red-0", LOSE_NEXT_TURN, dice());
+        SurpriseFixture.apply(engine, game, "red-0", LOSE_NEXT_TURN, dice());
+        assertEquals(0, game.pendingExtraRolls());
+        assertFalse(game.hasSkippedTurn(RED));
 
         engine.completeMove(game);
+        for (PlayerColor color : List.of(GREEN, YELLOW, BLUE)) {
+            if (game.findPlayer(color) == null) continue;
+            assertEquals(color, game.current().color());
+            passWithZeroMovement(game);
+        }
         assertEquals(RED, game.current().color());
         assertEquals(GameSession.Phase.ROLL, game.phase());
-        passWithZeroMovement(game);
-
-        playOtherPlayersUntilRedResumes(game);
     }
 
     @ParameterizedTest
     @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
     void thirdRegularSixCancelsMoveWithoutConsumingPendingSkip(Difficulty difficulty) {
         GameSession game = game(difficulty, 4);
+        SurpriseFixture.apply(engine, game, "red-3", LOSE_NEXT_TURN, dice());
         for (int i = 0; i < 2; i++) {
             engine.roll(game, dice(6, 5, difficulty.specialSides(), 0));
             engine.move(game, "red-" + i);
-            if (i == 0) engine.applySurprise(game, "red-0", LOSE_NEXT_TURN, dice());
             engine.completeMove(game);
             assertEquals(RED, game.current().color());
         }
@@ -111,26 +116,100 @@ class SurpriseIntegrationRegressionTest {
         GameSession game = game(Difficulty.MEDIUM, 2);
         Piece red = game.findPiece("red-0");
         red.place(game.board(), 4);
-        engine.applySurprise(game, red.id(), LOSE_NEXT_TURN, dice());
-        engine.applySurprise(game, red.id(), LOSE_NEXT_TURN, dice());
+        SurpriseFixture.apply(engine, game, red.id(), LOSE_NEXT_TURN, dice());
+        SurpriseFixture.apply(engine, game, red.id(), LOSE_NEXT_TURN, dice());
+        passWithZeroMovement(game);
+        playOtherPlayersUntilRedResumes(game);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void nonSixSurpriseUltraBoostUsesTheAvailableOpportunity(boolean hasBonus) {
+        GameSession game = game(Difficulty.MEDIUM, 2);
+        game.findPiece("red-0").place(game.board(), 4);
+        engine.roll(game, dice(6, hasBonus ? 5 : 4, 3, 1));
+        engine.move(game, "red-0");
+        SurpriseFixture.apply(engine, game, "red-0", ULTRABOOST, dice());
+        engine.completeMove(game);
+        assertTrue(engine.roll(game, dice(6, 0, 6, 1)).ultraBoost());
+        engine.move(game, "red-0");
+        SurpriseFixture.apply(engine, game, "red-0", LOSE_NEXT_TURN, dice());
+        assertEquals(0, game.pendingExtraRolls());
+        assertEquals(!hasBonus, game.hasSkippedTurn(RED));
+        engine.completeMove(game);
+        assertEquals(BLUE, game.current().color());
+        if (hasBonus) {
+            passWithZeroMovement(game);
+            assertEquals(RED, game.current().color());
+        } else {
+            playOtherPlayersUntilRedResumes(game);
+        }
+    }
+
+    @Test
+    void twoPendingBonusesLoseExactlyOneAndPreserveExistingSkip() {
+        GameSession game = game(Difficulty.MEDIUM, 2);
+        SurpriseFixture.apply(engine, game, "red-3", LOSE_NEXT_TURN, dice());
+        engine.roll(game, dice(6, 5, 3, 0));
+        engine.move(game, "red-0");
+        SurpriseFixture.apply(engine, game, "red-0", ULTRABOOST, dice());
+        engine.completeMove(game);
+        assertTrue(engine.roll(game, dice(6, 5, 6, 1)).ultraBoost());
+        engine.move(game, "red-0");
+        assertEquals(2, game.pendingExtraRolls());
+        SurpriseFixture.apply(engine, game, "red-0", LOSE_NEXT_TURN, dice());
+        assertEquals(1, game.pendingExtraRolls());
+        assertEquals(1, game.consecutiveSixes());
+        assertTrue(game.hasSkippedTurn(RED));
+        engine.completeMove(game);
+        assertEquals(RED, game.current().color());
+        assertInstanceOf(BoostDiceStrategy.class, GameEngine.nextDiceStrategy(game));
         passWithZeroMovement(game);
         playOtherPlayersUntilRedResumes(game);
     }
 
     @Test
-    void immediateUltraBoostAndEarnedBonusBothPrecedeTheFutureSkip() {
+    void chainedBackwardSurpriseCancelsAnEarlierSixBonus() {
+        GameSession game = game(Difficulty.MEDIUM, 2);
+        game.findPiece("red-0").place(game.board(), 4);
+        engine.roll(game, dice(6, 5, 3, 1));
+        engine.move(game, "red-0");
+        SurpriseFixture.apply(engine, game, "red-0", BACKWARD_THREE, dice());
+        SurpriseFixture.apply(engine, game, "red-0", LOSE_NEXT_TURN, dice());
+        assertEquals(7, game.findPiece("red-0").pathIndex());
+        assertEquals(0, game.pendingExtraRolls());
+        assertFalse(game.hasSkippedTurn(RED));
+        engine.completeMove(game);
+        assertEquals(BLUE, game.current().color());
+        passWithZeroMovement(game);
+        assertEquals(RED, game.current().color());
+    }
+
+    @Test
+    void directFiveWithNoBonusSkipsTheNextRegularTurn() {
+        GameSession game = game(Difficulty.MEDIUM, 2);
+        game.findPiece("red-0").place(game.board(), 4);
+        engine.roll(game, dice(6, 4, 3, 1));
+        engine.move(game, "red-0");
+        SurpriseFixture.apply(engine, game, "red-0", LOSE_NEXT_TURN, dice());
+        assertEquals(0, game.pendingExtraRolls());
+        engine.completeMove(game);
+        playOtherPlayersUntilRedResumes(game);
+    }
+
+    @Test
+    void immediateUltraBoostIsTheFirstPendingOpportunity() {
         GameSession game = game(Difficulty.MEDIUM, 2);
         engine.roll(game, dice(6, 5, 3, 0));
         engine.move(game, "red-0");
-        engine.applySurprise(game, "red-0", LOSE_NEXT_TURN, dice());
-        engine.applySurprise(game, "red-0", ULTRABOOST, dice());
+        SurpriseFixture.apply(engine, game, "red-0", ULTRABOOST, dice());
+        SurpriseFixture.apply(engine, game, "red-0", LOSE_NEXT_TURN, dice());
+        assertFalse(game.isUltraNextRoll());
+        assertEquals(1, game.pendingExtraRolls());
+        assertFalse(game.hasSkippedTurn(RED));
         engine.completeMove(game);
-        assertTrue(engine.roll(game, dice(6, 0, 6, 0)).ultraBoost());
-        engine.pass(game);
         assertEquals(RED, game.current().color());
         assertInstanceOf(BoostDiceStrategy.class, GameEngine.nextDiceStrategy(game));
-        passWithZeroMovement(game);
-        playOtherPlayersUntilRedResumes(game);
     }
 
     @Test
@@ -139,7 +218,7 @@ class SurpriseIntegrationRegressionTest {
         finishFirstThree(game, RED);
         Piece last = game.findPiece("red-3");
         last.place(game.board(), 7);
-        engine.applySurprise(game, last.id(), LOSE_NEXT_TURN, dice());
+        SurpriseFixture.apply(engine, game, last.id(), LOSE_NEXT_TURN, dice());
         finishLast(game, RED);
         engine.completeMove(game);
         for (PlayerColor color : List.of(GREEN, YELLOW, BLUE)) {
@@ -162,7 +241,7 @@ class SurpriseIntegrationRegressionTest {
         track.place(game.board(), 8);
         exact.place(game.board(), route.size() - 3);
         overshoot.place(game.board(), route.size() - 2);
-        engine.applySurprise(game, track.id(), ULTRABOOST, dice());
+        SurpriseFixture.apply(engine, game, track.id(), ULTRABOOST, dice());
         engine.roll(game, dice(6, 1, 6, 0));
         assertEquals(java.util.Set.of(exact.id()), game.legalPieceIds());
         assertThrows(IllegalArgumentException.class, () -> engine.move(game, overshoot.id()));
@@ -187,7 +266,7 @@ class SurpriseIntegrationRegressionTest {
         home.place(board, route.size() - 4);
         game.findPiece("green-0").place(board, opponentRoute.indexOf(route.get(block)));
         game.findPiece("green-1").place(board, opponentRoute.indexOf(route.get(block)));
-        engine.applySurprise(game, track.id(), ULTRABOOST, dice());
+        SurpriseFixture.apply(engine, game, track.id(), ULTRABOOST, dice());
         engine.roll(game, dice(6, 2, 6, 1));
         assertEquals(java.util.Set.of(home.id()), game.legalPieceIds());
         assertThrows(IllegalArgumentException.class, () -> engine.move(game, track.id()));
@@ -201,7 +280,7 @@ class SurpriseIntegrationRegressionTest {
         GameSession game = game(Difficulty.HARD, 2);
         Piece red = game.findPiece("red-0");
         red.place(game.board(), 0);
-        var feedback = engine.applySurprise(game, red.id(), BACKWARD_THREE, dice());
+        var feedback = SurpriseFixture.apply(engine, game, red.id(), BACKWARD_THREE, dice());
         assertEquals(0, red.pathIndex());
         assertEquals(game.board().start(RED), red.squareId(game.board()));
         assertNull(feedback.landingSquare());
@@ -213,7 +292,7 @@ class SurpriseIntegrationRegressionTest {
             Difficulty difficulty, SurpriseOutcome outcome, String scenario) {
         boolean opponentCommand = outcome == OPPONENT_BACKWARD;
         GameSession game = engine.start(difficulty, List.of("Red", "Green", "Blue"),
-                opponentCommand ? 2 : 0, List.of(RED, GREEN, BLUE));
+                opponentCommand ? 1 : 0, List.of(RED, GREEN, BLUE));
         Board board = game.board();
         var route = board.path(RED);
         var victimRoute = board.path(GREEN);
@@ -244,12 +323,16 @@ class SurpriseIntegrationRegressionTest {
         var before = CaptureMove.observe(game, mover.id());
 
         if (opponentCommand) {
-            var command = new OpponentBackwardCommand(engine, game, mover, 5);
-            command.execute();
-            assertEquals(expectedDestination - origin, command.getResult().steps());
-            assertEquals(route.get(expectedDestination), command.getResult().squareId());
+            var command = SurpriseFixture.opponent(engine, game, mover, 5);
+            if (expectedDestination == origin) {
+                assertThrows(IllegalArgumentException.class, command::execute);
+            } else {
+                command.execute();
+                assertEquals(expectedDestination - origin, command.getResult().steps());
+                assertEquals(route.get(expectedDestination), command.getResult().squareId());
+            }
         } else {
-            var feedback = engine.applySurprise(game, mover.id(), outcome, dice());
+            var feedback = SurpriseFixture.apply(engine, game, mover.id(), outcome, dice());
             assertEquals(expectedDestination == origin ? null : route.get(expectedDestination), feedback.landingSquare());
         }
         assertEquals(expectedDestination, mover.pathIndex());
@@ -288,7 +371,7 @@ class SurpriseIntegrationRegressionTest {
             red.place(board, target - 3);
             green.place(board, greenRoute.indexOf(redRoute.get(target)));
             if (blockers == 2) game.findPiece("green-1").place(board, green.pathIndex());
-            engine.applySurprise(game, red.id(), ULTRABOOST, dice());
+            SurpriseFixture.apply(engine, game, red.id(), ULTRABOOST, dice());
             engine.roll(game, dice(6, 2, 6, 1));
             assertEquals(java.util.Set.of(red.id()), game.legalPieceIds());
             var before = CaptureMove.observe(game, red.id());
@@ -309,7 +392,7 @@ class SurpriseIntegrationRegressionTest {
         GameSession game = game(Difficulty.MEDIUM, 2);
         engine.roll(game, dice(6, 5, 3, 0));
         engine.move(game, "red-0");
-        engine.applySurprise(game, "red-0", ULTRABOOST, dice());
+        SurpriseFixture.apply(engine, game, "red-0", ULTRABOOST, dice());
         engine.completeMove(game);
         engine.roll(game, dice(6, 0, 6, 0));
         engine.pass(game);
@@ -331,7 +414,7 @@ class SurpriseIntegrationRegressionTest {
         GameSession game = game(Difficulty.MEDIUM, 2);
         engine.roll(game, dice(6, 5, 3, 0));
         engine.move(game, "red-0");
-        engine.applySurprise(game, "red-0", outcome, dice());
+        SurpriseFixture.apply(engine, game, "red-0", outcome, dice());
         engine.completeMove(game);
         assertTrue(game.ranking().isEmpty());
         assertEquals(RED, game.current().color());
@@ -346,7 +429,7 @@ class SurpriseIntegrationRegressionTest {
         GameSession game = game(difficulty, 2);
         Piece red = game.findPiece("red-0");
         red.place(game.board(), 1);
-        engine.applySurprise(game, red.id(), ULTRABOOST, dice());
+        SurpriseFixture.apply(engine, game, red.id(), ULTRABOOST, dice());
         DiceRoll roll = engine.roll(game, dice(6, regular - 1, 6, special - 1));
         assertAll(
                 () -> assertEquals(regular, roll.regular()),
@@ -383,7 +466,7 @@ class SurpriseIntegrationRegressionTest {
         Piece red = game.findPiece("red-0");
         red.place(game.board(), 8);
         String oldSquare = red.squareId(game.board());
-        engine.applySurprise(game, red.id(), RETURN_TO_CASTLE, dice());
+        SurpriseFixture.apply(engine, game, red.id(), RETURN_TO_CASTLE, dice());
         assertEquals(Piece.State.CASTLE, red.state());
         assertEquals(-1, red.pathIndex());
         assertEquals(game.board().castleSlot(RED, 0), red.squareId(game.board()));
@@ -407,7 +490,7 @@ class SurpriseIntegrationRegressionTest {
         engine.move(game, "red-0");
         engine.beginOpponentEffect(game, "green-0");
         engine.beginOpponentEffect(game, "blue-0");
-        engine.applySurprise(game, "blue-0", LOSE_NEXT_TURN, dice());
+        SurpriseFixture.apply(engine, game, "blue-0", LOSE_NEXT_TURN, dice());
         engine.completeMove(game);
 
         assertFalse(game.hasTemporaryEffectPlayer());
@@ -421,6 +504,27 @@ class SurpriseIntegrationRegressionTest {
         assertEquals(RED, game.current().color(), "Blue's penalty belongs to Blue, not the initiator");
     }
 
+    @Test
+    void returningToASuspendedPlayerCancelsOnlyThatPlayersBonus() {
+        GameSession game = game(Difficulty.MEDIUM, 2);
+        engine.roll(game, dice(6, 5, 3, 0));
+        engine.move(game, "red-0");
+        engine.beginOpponentEffect(game, "blue-0");
+        engine.roll(game, dice(6, 5, 3, 0));
+        engine.move(game, "blue-0");
+        engine.beginOpponentEffect(game, "red-0");
+        SurpriseFixture.apply(engine, game, "red-0", LOSE_NEXT_TURN, dice());
+        assertFalse(game.hasSkippedTurn(RED));
+        engine.completeMove(game);
+        assertEquals(BLUE, game.current().color());
+        assertEquals(1, game.consecutiveSixes());
+        passWithZeroMovement(game);
+        assertFalse(game.hasTemporaryEffectPlayer());
+        assertEquals(BLUE, game.current().color());
+        passWithZeroMovement(game);
+        assertEquals(RED, game.current().color());
+    }
+
     private void finishFirstThree(GameSession game, PlayerColor color) {
         int finalIndex = game.board().path(color).size() - 1;
         game.findPlayer(color).pieces().subList(0, 3).forEach(piece -> piece.place(game.board(), finalIndex));
@@ -429,7 +533,7 @@ class SurpriseIntegrationRegressionTest {
     private void finishLast(GameSession game, PlayerColor color) {
         Piece last = game.findPlayer(color).pieces().get(3);
         last.place(game.board(), 7);
-        engine.applySurprise(game, last.id(), DIRECT_FINISH, dice());
+        SurpriseFixture.apply(engine, game, last.id(), DIRECT_FINISH, dice());
         assertEquals(Piece.State.FINISHED, last.state());
         assertEquals(game.board().home(color).get(game.board().home(color).size() - 1),
                 last.squareId(game.board()));

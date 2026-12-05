@@ -187,7 +187,7 @@ class US8RegressionTest {
     private void prepareSurprise(GameSession session) {
         engine.roll(session, new AliUS8Test.FixedDice(5, 2));
         engine.move(session, "red-0");
-        engine.applySurprise(session, "red-0", SurpriseOutcome.ULTRABOOST, new AliUS8Test.FixedDice(0));
+        SurpriseFixture.apply(engine, session, "red-0", SurpriseOutcome.ULTRABOOST, new AliUS8Test.FixedDice(0));
         engine.completeMove(session);
     }
 

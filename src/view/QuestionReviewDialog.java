@@ -25,7 +25,7 @@ public final class QuestionReviewDialog {
         info.add(UiKit.sub(switch(suggestion.difficulty()) {
             case EASY -> "The prompt resembles basic recall and definition questions.";
             case MEDIUM -> "The prompt resembles interpretation, comparison, or application questions.";
-            case HARD, THUNDER -> "The prompt resembles analysis or multi-step reasoning questions.";
+            case HARD -> "The prompt resembles analysis or multi-step reasoning questions.";
         }));
         if(suggestion.closeChoices()) info.add(UiKit.sub("The answer choices are similar in meaning."));
         root.add(info,BorderLayout.CENTER);

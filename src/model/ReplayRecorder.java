@@ -45,10 +45,8 @@ public final class ReplayRecorder {
                 if (from == to) continue;
                 Piece piece = Replay.piece(game, i);
                 boolean captured = capture != null && capture.victims().contains(piece);
-                boolean jump = surprise == SurpriseOutcome.DIRECT_FINISH || kind == Replay.Kind.TELEPORT;
-                var state = frames.get(frames.size()-1).thunderPieces();
-                var previousRoute = state.isEmpty() ? List.<String>of() : state.get(i).route();
-                motions.add(new Replay.Motion(i, route(piece, from, to, jump, previousRoute), captured));
+                boolean jump = surprise == SurpriseOutcome.DIRECT_FINISH;
+                motions.add(new Replay.Motion(i, route(piece, from, to, jump), captured));
             }
         }
         var blocks = new TreeSet<String>();
@@ -61,20 +59,16 @@ public final class ReplayRecorder {
         frames.add(new Replay.Frame(kind, TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started),
                 game.turn(), game.currentIndex(), game.phase(), dice, game.pendingExtraRolls(), game.isUltraNextRoll(),
                 game.consecutiveSixes(), positions, game.ranking(), List.copyOf(blocks), messages, motions, answer,
-                surprise, opponentDie, game.difficulty() == Difficulty.THUNDER
-                        ? game.players().stream().flatMap(p -> p.pieces().stream())
-                            .map(p -> new Replay.ThunderPiece(p.selectedRoute() == null ? List.of() : p.selectedRoute(),
-                                    p.frozenTurn(), p.shielded())).toList()
-                        : List.of()));
+                surprise, opponentDie));
         messages.clear();
     }
 
-    private List<String> route(Piece piece, int from, int to, boolean jump, List<String> previousRoute) {
+    private List<String> route(Piece piece, int from, int to, boolean jump) {
         var board = game.board();
         var path = piece.route(board);
         String castle = board.castleSlot(piece.color(), piece.number());
         if (from < 0 || to < 0 || jump) {
-            var originPath = previousRoute.isEmpty() ? board.path(piece.color()) : previousRoute;
+            var originPath = board.path(piece.color());
             return List.of(from < 0 ? castle : originPath.get(from), to < 0 ? castle : path.get(to));
         }
         int step = Integer.compare(to, from);

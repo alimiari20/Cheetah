@@ -23,72 +23,6 @@ public final class BoardPanel extends JPanel {
     private CaptureAnimation tutorialCapture;
     private Piece tutorialVictim;
     private double tutorialProgress = 1;
-    private List<List<GameEngine.RouteChoice>> thunderChoices = List.of();
-    private List<ThunderDirections.Arrow> thunderArrows = List.of();
-    private Piece teleporting;
-    private ThunderEffects.Teleport teleport;
-    private long teleportStart;
-    private double teleportDuration;
-    private String shieldBreak;
-    private long shieldBreakStart;
-    private final Map<String, String> lastShields = new HashMap<>();
-    private final javax.swing.Timer thunderTimer = new javax.swing.Timer(55, e -> tickThunder());
-
-    boolean isThunder() { return session != null && session.difficulty() == Difficulty.THUNDER; }
-
-    void setThunderChoices(List<List<GameEngine.RouteChoice>> choices) {
-        thunderChoices = choices;
-        repaint();
-    }
-
-    void playTeleport(Piece piece, ThunderEffects.Teleport motion, double speed) {
-        teleporting = piece;
-        teleport = motion;
-        teleportStart = System.nanoTime();
-        teleportDuration = 610_000_000.0 / speed;
-        if (piece.id().equals(hopPieceId)) {
-            hopPieceId = null;
-            hopTimer.stop();
-        }
-        syncThunderTimer();
-        repaint();
-    }
-
-    void clearThunderAnimation() {
-        teleport = null;
-        teleporting = null;
-        shieldBreak = null;
-        repaint();
-    }
-
-    void showShieldBreak(String square) {
-        shieldBreak = square;
-        shieldBreakStart = System.nanoTime();
-        syncThunderTimer();
-    }
-
-    private void syncThunderTimer() {
-        if (isShowing() && isThunder() && session.phase() != GameSession.Phase.FINISHED) {
-            if (!thunderTimer.isRunning()) thunderTimer.start();
-        } else {
-            thunderTimer.stop();
-            clearThunderAnimation();
-        }
-    }
-
-    private void tickThunder() {
-        if (!isShowing() || !isThunder() || session.phase() == GameSession.Phase.FINISHED) {
-            syncThunderTimer();
-            return;
-        }
-        if (teleport != null && System.nanoTime() - teleportStart >= teleportDuration) {
-            teleport = null;
-            teleporting = null;
-        }
-        if (shieldBreak != null && System.nanoTime() - shieldBreakStart > 500_000_000L) shieldBreak = null;
-        repaint();
-    }
-
     public boolean isCapturePlaying() { return playback != null; }
 
     boolean playCapture(CaptureMove move, double speed) {
@@ -112,15 +46,12 @@ public final class BoardPanel extends JPanel {
             lifeTimer.start();
             glowTimer.start();
         }
-        syncThunderTimer();
     }
 
     @Override public void removeNotify() {
         cancelCapture();
         lifeTimer.stop();
         glowTimer.stop();
-        thunderTimer.stop();
-        clearThunderAnimation();
         hopTimer.stop();
         super.removeNotify();
     }
@@ -149,9 +80,6 @@ public final class BoardPanel extends JPanel {
     }
 
     BoardPanel(boolean interactive) {
-        addHierarchyListener(event -> {
-            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) syncThunderTimer();
-        });
         this.interactive = interactive;
         setOpaque(false);
         setBackground(new Color(21, 49, 116));
@@ -192,14 +120,6 @@ public final class BoardPanel extends JPanel {
         return null;
     }
 
-    @Override public String getToolTipText(MouseEvent event) {
-        if (session == null) return null;
-        String id = pieceAt(event);
-        Piece piece = id == null ? null : session.findPiece(id);
-        if (piece == null || piece.frozenTurn() == 0) return null;
-        return Messages.get(piece.frozenDuring(session.turn()) ? "Frozen this turn" : "Frozen next turn");
-    }
-
     void setOnPreview(Consumer<String> callback) { onPreview=Objects.requireNonNull(callback); }
 
     public void setOnSelect(Consumer<String> callback) { onSelect=Objects.requireNonNull(callback); }
@@ -237,14 +157,6 @@ public final class BoardPanel extends JPanel {
             tutorialCapture.paint(graphics, x, y, tile, tutorialProgress);
             return;
         }
-        if (isThunder() && tutorialRoute.size() == 2) {
-            var point = tutorialRoute.get(tutorialProgress < .5 ? 0 : 1);
-            double cx = x + point.x() * tile, cy = y + point.y() * tile;
-            ThunderVisuals.icon(graphics, "portal", cx, cy, tile * 1.15, tutorialProgress * 6);
-            double size = tile * .7 * Math.abs(1 - 2 * tutorialProgress);
-            if (size > 1) drawHero(graphics, tutorialActor, cx, cy, size);
-            return;
-        }
         double along = tutorialProgress * (tutorialRoute.size() - 1);
         int step = (int) along;
         double fraction = along - step;
@@ -261,28 +173,11 @@ public final class BoardPanel extends JPanel {
     private double hopStepMillis;
     private final javax.swing.Timer hopTimer=new javax.swing.Timer(15,e->repaint());
     public void setSession(GameSession value) {
-        if (value == null || session == null || value.board() != session.board()) {
-            thunderArrows = value == null ? List.of() : ThunderDirections.arrows(value.board());
-        }
         if (session != value) cancelCapture();
-        if (session != value) {
-            lastShields.clear();
-            clearThunderAnimation();
-        }
         if(value!=watchedSession){watchedSession=value;lastPathIndex.clear();hopPieceId=null;}
         else if(value!=null) startHopIfMoved(value);
         if(value!=null) for(Player player:value.players()) for(Piece piece:player.pieces()) lastPathIndex.put(piece.id(),piece.pathIndex());
         session=value;
-        if (isThunder()) {
-            for (Player player : value.players()) for (Piece piece : player.pieces()) {
-                if (piece.shielded()) lastShields.put(piece.id(), piece.squareId(value.board()));
-                else {
-                    String prior = lastShields.remove(piece.id());
-                    if (prior != null && prior.equals(piece.squareId(value.board()))) showShieldBreak(prior);
-                }
-            }
-        }
-        syncThunderTimer();
         repaint();
     }
     /** Finds a hero that moved forward since the last update and starts its hop animation. */
@@ -335,9 +230,7 @@ public final class BoardPanel extends JPanel {
         double y=(getHeight()-size)/2;
         d.setColor(new Color(0,0,0,50));
         d.fill(new RoundRectangle2D.Double(x-6,y-2,size+18,size+19,16,16));
-        if (isThunder()) d.setPaint(new GradientPaint((float)x,(float)y,ThunderVisuals.VIOLET,
-                (float)(x+size),(float)(y+size),ThunderVisuals.BLUE));
-        else d.setColor(new Color(255,184,11));
+        d.setColor(new Color(255,184,11));
         d.fill(new RoundRectangle2D.Double(x-9,y-9,size+18,size+18,14,14));
         d.setColor(new Color(26,44,91));
         d.fill(new RoundRectangle2D.Double(x-4,y-4,size+8,size+8,7,7));
@@ -346,9 +239,7 @@ public final class BoardPanel extends JPanel {
         for(int row=1;row<=n;row++)for(int col=1;col<=n;col++) {
             Board.Cell cell=board.cell(row,col);
             double xx=x+(col-1)*square, yy=y+(row-1)*square;
-            int edge = Math.min(Math.min(row - 1, col - 1), Math.min(n - row, n - col));
-            Color fill=isThunder() && edge < 2
-                    ? (edge == 0 ? new Color(47, 42, 101) : new Color(32, 46, 94)) : cellFill(cell);
+            Color fill=cellFill(cell);
             double bevel=Math.max(1,Math.round(square*.1));
             d.setColor(fill); d.fill(new Rectangle2D.Double(xx,yy,square,square));
             d.setColor(Theme.blend(fill,Color.WHITE,.65f));                     // pixel bevel: light top-left
@@ -361,7 +252,6 @@ public final class BoardPanel extends JPanel {
         }
         drawCastles(d,board,x,y,square);
         drawGoal(d,board,x,y,square);
-        if (isThunder()) paintThunderArrows(d, x, y, square);
         for(int row=1;row<=n;row++)for(int col=1;col<=n;col++) {
             Board.Cell cell=board.cell(row,col);
             if("-".equals(cell.symbol())) continue;
@@ -380,76 +270,13 @@ public final class BoardPanel extends JPanel {
                 d.draw(outline);
             }
         }
-        paintThunderChoices(d, x, y, square);
         drawPieces(d,board,x,y,square);
-        paintThunderMotion(d, x, y, square);
         paintTutorial(d,x,y,square);
         if (playback != null) playback.animation.paint(d, x, y, square, playback.progress());
-        d.setColor(isThunder() ? ThunderVisuals.VIOLET : new Color(66,87,114));
+        d.setColor(new Color(66,87,114));
         d.setStroke(new BasicStroke(2f));
         d.draw(new RoundRectangle2D.Double(x-1,y-1,size+2,size+2,6,6));
-        if (isThunder()) ThunderVisuals.frame(d, x, y, size, System.nanoTime() / 1e9 % 40);
         d.dispose();
-    }
-
-    private void paintThunderChoices(Graphics2D d, double x, double y, double tile) {
-        for (var option : thunderChoices) for (var branch : option) {
-            var path = new Path2D.Double();
-            var start = Board.Position.parse(branch.crossroad());
-            path.moveTo(x + (start.column() - .5) * tile, y + (start.row() - .5) * tile);
-            for (String id : branch.squares()) {
-                var p = Board.Position.parse(id);
-                path.lineTo(x + (p.column() - .5) * tile, y + (p.row() - .5) * tile);
-            }
-            d.setStroke(new BasicStroke((float)(tile * .15), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            d.setColor(branch.risky() ? ThunderVisuals.VIOLET : ThunderVisuals.BLUE);
-            d.draw(path);
-        }
-    }
-
-    private void paintThunderArrows(Graphics2D graphics, double x, double y, double tile) {
-        Graphics2D d = (Graphics2D) graphics.create();
-        AffineTransform boardTransform = d.getTransform();
-        for (var arrow : thunderArrows) {
-            var from = arrow.from();
-            var to = arrow.to();
-            int rowDelta = to.row() - from.row(), colDelta = to.column() - from.column();
-            int cadence = rowDelta == 0 ? Math.min(from.column(), to.column()) : Math.min(from.row(), to.row());
-            if (!arrow.transition() && !arrow.branch() && cadence % 3 != 0) continue;
-            d.setTransform(boardTransform);
-            d.translate(x + (from.column() + colDelta * .5 - .5) * tile,
-                        y + (from.row() + rowDelta * .5 - .5) * tile);
-            d.rotate(Math.atan2(rowDelta, colDelta));
-            double pixel = tile * (arrow.transition() ? .064 : arrow.branch() ? .055 : .048);
-            d.scale(pixel, pixel);
-            Color fill = arrow.color() != null ? Theme.player(arrow.color())
-                    : arrow.shortcut() || !arrow.branch() && !arrow.outer() ? ThunderVisuals.VIOLET : ThunderVisuals.BLUE;
-            d.setColor(ThunderVisuals.NAVY);
-            d.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_MITER));
-            d.draw(THUNDER_ARROW);
-            d.setColor(fill);
-            d.fill(THUNDER_ARROW);
-        }
-        d.dispose();
-    }
-
-    private void paintThunderMotion(Graphics2D d, double x, double y, double tile) {
-        if (teleport != null) {
-            double progress = Math.min(1, (System.nanoTime() - teleportStart) / teleportDuration);
-            var p = Board.Position.parse(progress < .5 ? teleport.source() : teleport.target());
-            double cx = x + (p.column() - .5) * tile, cy = y + (p.row() - .5) * tile;
-            ThunderVisuals.icon(d, "portal", cx, cy, tile * 1.15, progress * 6);
-            double size = tile * .7 * Math.abs(1 - 2 * progress);
-            if (size > 1) drawHero(d, teleporting, cx, cy, size);
-        }
-        if (shieldBreak != null) {
-            double progress = (System.nanoTime() - shieldBreakStart) / 500_000_000.0;
-            if (progress >= 1) return;
-            var p = Board.Position.parse(shieldBreak);
-            var color = new Color(108, 217, 255, (int)(255 * (1 - progress)));
-            ThunderVisuals.field(d, x + (p.column() - .5) * tile, y + (p.row() - .5) * tile,
-                    tile * (.65 + progress), color, progress * 4);
-        }
     }
 
     private Color cellFill(Board.Cell c) {
@@ -478,7 +305,7 @@ private void drawCastles(Graphics2D d, Board board,
 
     if (board.difficulty() == Difficulty.EASY ||
         board.difficulty() == Difficulty.MEDIUM ||
-        board.difficulty() == Difficulty.HARD || board.difficulty() == Difficulty.THUNDER) {
+        board.difficulty() == Difficulty.HARD) {
 
         PlayerColor[] colors;
         int[][] corners;
@@ -515,10 +342,9 @@ private void drawCastles(Graphics2D d, Board board,
                 PlayerColor.BLUE, PlayerColor.YELLOW
             };
 
-            int offset = board.difficulty() == Difficulty.THUNDER ? 2 : 0;
             corners = new int[][] {
-                {2+offset, 2+offset}, {2+offset, 11+offset},
-                {11+offset, 2+offset}, {11+offset, 11+offset}
+                {2, 2}, {2, 11},
+                {11, 2}, {11, 11}
             };
         }
 
@@ -632,25 +458,8 @@ private void drawCastles(Graphics2D d, Board board,
         ".OGGGPGGGO.",".OGGGPGGGO.",".OGGGPGGGO.",".OGGGPGGGO.",".OOOOOOOOO."};
     private static final String[] HASH_ART={".X.X.","XXXXX",".X.X.","XXXXX",".X.X."};
     private static final String[] ARROW_ART={"....X...","....XX..","XXXXXXX.","XXXXXXXX","XXXXXXX.","....XX..","....X..."};   // points right
-    private static final Shape THUNDER_ARROW = thunderArrowShape();
-
-    private static Shape thunderArrowShape() {
-        Area shape = new Area();
-        int width = ARROW_ART[0].length(), height = ARROW_ART.length;
-        for (int row = 0; row < height; row++) for (int col = 0; col < width; col++) {
-            if (ARROW_ART[row].charAt(col) == 'X') {
-                shape.add(new Area(new Rectangle2D.Double(col - width / 2.0, row - height / 2.0, 1, 1)));
-            }
-        }
-        return shape;
-    }
-
     /** Draws one board icon ("star", "question", "surprise" or "start") outside the board, e.g. in a legend. */
     static void paintLegendIcon(Graphics2D d,String symbol,double cx,double cy,double s) {
-        if (ThunderVisuals.SYMBOLS.contains(symbol)) {
-            ThunderVisuals.icon(d, symbol, cx, cy, s, 0);
-            return;
-        }
         Map<Character,Color> colors=new HashMap<>();
         colors.put('O',new Color(14,18,40)); colors.put('L',Color.WHITE);
         colors.put('Y',new Color(244,174,45)); colors.put('H',new Color(255,230,140));
@@ -668,14 +477,6 @@ private void drawCastles(Graphics2D d, Board board,
         d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,aa);
     }
     private void drawSymbol(Graphics2D d,Board.Cell cell,double cx,double cy,double s) {
-        if (isThunder() && "crossroad".equals(cell.symbol())) {
-            ThunderVisuals.crossroadHub(d, cx, cy, s);
-            return;
-        }
-        if (isThunder() && ThunderVisuals.SYMBOLS.contains(cell.symbol())) {
-            ThunderVisuals.icon(d, cell.symbol(), cx, cy, s, System.nanoTime() / 1e9 % 40);
-            return;
-        }
         Color ink=new Color(14,18,40);
         Map<Character,Color> colors=new HashMap<>();
         colors.put('O',ink); colors.put('L',Color.WHITE);
@@ -756,8 +557,7 @@ private void drawCastles(Graphics2D d, Board board,
             for(Piece piece:player.pieces()) {
                 if(piece.state()!=Piece.State.CASTLE && yard!=null) drawCastleShadow(d,piece,yard,s);
                 if(hopping && piece.id().equals(hopPieceId)) continue;      // drawn by the hop animation
-                if ((playback != null && playback.animation.hides(piece)) || hidesTutorialPiece(piece)
-                        || piece == teleporting) continue;
+                if ((playback != null && playback.animation.hides(piece)) || hidesTutorialPiece(piece)) continue;
                 if(piece.state()==Piece.State.CASTLE && yard!=null) {
                     // heroes waiting at home stand in a neat 2x2 group in the middle of their castle
                     double[] c=yardSpot(yard,piece.number());
@@ -1163,11 +963,6 @@ private void drawCastles(Graphics2D d, Board board,
             double cx, double cy, double diameter,
             boolean legal, boolean opponentTarget) {
         double r=diameter/2;
-        if (p.shielded() || p.frozenTurn() != 0) {
-            double time = System.nanoTime() / 1e9 % 40;
-            if (p.shielded()) ThunderVisuals.field(d,cx,cy,diameter,ThunderVisuals.BLUE,time);
-            if (p.frozenTurn() != 0) ThunderVisuals.field(d,cx,cy,diameter * .92,ThunderVisuals.VIOLET,time + 1);
-        }
         if (legal || opponentTarget) {
             float pulse = (float) ((Math.sin(glowPhase) + 1.0) / 2.0);
             Color glowColor = opponentTarget
@@ -1209,10 +1004,6 @@ private void drawCastles(Graphics2D d, Board board,
             ));
         }
         drawHero(d,p,cx,cy,diameter);
-        if (p.frozenTurn() != 0) {
-            paintTrapBadge(d, cx + r * .8, cy - r * .8, Math.max(9, diameter * .46),
-                    session != null && p.frozenDuring(session.turn()));
-        }
         if (legal && !opponentTarget) {                      // bouncing arrow: "move me!"
             double a=diameter*.22, ay=cy-diameter*1.02-Math.abs(Math.sin(lifeTick*.5))*diameter*.12;
             Path2D arrow=new Path2D.Double();
@@ -1221,38 +1012,6 @@ private void drawCastles(Graphics2D d, Board board,
             d.setColor(new Color(14,18,40)); d.setStroke(new BasicStroke(1.2f)); d.draw(arrow);
         }
     }
-    private static void paintTrapBadge(Graphics2D graphics, double x, double y, double size, boolean active) {
-        Graphics2D badge = (Graphics2D) graphics.create();
-        try {
-            badge.translate(x, y);
-            double radius = size / 2;
-            var circle = new Ellipse2D.Double(-radius, -radius, size, size);
-            badge.setColor(new Color(43, 23, 70));
-            badge.fill(circle);
-            badge.setColor(ThunderVisuals.VIOLET);
-            badge.setStroke(new BasicStroke(Math.max(1f, (float) (size * .08)),
-                    BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            badge.draw(circle);
-            double mark = size * .28;
-            if (active) {
-                // The three crossing strokes remain distinct at small token sizes.
-                badge.draw(new Line2D.Double(-mark, 0, mark, 0));
-                double dx = mark / 2;
-                double dy = mark * .866;
-                badge.draw(new Line2D.Double(-dx, -dy, dx, dy));
-                badge.draw(new Line2D.Double(-dx, dy, dx, -dy));
-            } else {
-                var hands = new Path2D.Double();
-                hands.moveTo(0, -mark);
-                hands.lineTo(0, 0);
-                hands.lineTo(mark, mark / 2);
-                badge.draw(hands);
-            }
-        } finally {
-            badge.dispose();
-        }
-    }
-
     private static void centerText(Graphics2D d,String text,double cx,double baseline) {
         FontMetrics m=d.getFontMetrics();
         d.drawString(text,(float)(cx-m.stringWidth(text)/2.0),(float)baseline);

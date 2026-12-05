@@ -61,6 +61,7 @@ public final class AiSpecialFlowTests {
             captureOrBlock(board,ai,false);
             captureOrBlock(board,ai,true);
             sixes(board,ai);
+            loseNextTurnAfterSix(board,ai);
         }
         for (int i=0;i<LEVELS.size();i++) for (var outcome : SurpriseOutcome.values()) {
             surprise(Difficulty.values()[(i+outcome.ordinal())%3],LEVELS.get(i),outcome);
@@ -160,7 +161,7 @@ public final class AiSpecialFlowTests {
     private void question(Difficulty board,AiLevel ai,Difficulty color,boolean correct) {
         var fixture = fixture(board);
         var red = fixture.path(PlayerColor.RED);
-        fixture.mark(red.get(10),"question",switch(color){case EASY->"green";case MEDIUM->"yellow";case HARD, THUNDER->"red";});
+        fixture.mark(red.get(10),"question",switch(color){case EASY->"green";case MEDIUM->"yellow";case HARD->"red";});
         begin(fixture,ai,script(board,1), answers(ai,1,correct));
         hero(PlayerColor.RED,0).place(game.board(),9);
         handOff("question "+board+" "+ai+" "+color+" correct="+correct);
@@ -229,6 +230,31 @@ public final class AiSpecialFlowTests {
         hero(PlayerColor.RED,0).place(game.board(),9);
         handOff("surprise into question");
         check(hero(PlayerColor.RED,0).pathIndex()==8,"Surprise triggers question without interaction");
+    }
+
+    private void loseNextTurnAfterSix(Difficulty board, AiLevel ai) {
+        var fixture = fixture(board);
+        fixture.mark(fixture.path(PlayerColor.RED).get(10), "surprise", "");
+        begin(fixture, ai, script(board, 6, 60), answers(ai, 1, true));
+        hero(PlayerColor.RED, 0).place(game.board(), 4);
+        int home = game.board().path(PlayerColor.RED).size() - 1;
+        game.current().pieces().subList(1, 4).forEach(piece -> piece.place(game.board(), home));
+        handOff("six into Lose Next Turn");
+        var rolls = frames().stream().filter(f -> f.kind() == Replay.Kind.ROLL).toList();
+        check(rolls.size() == 1 && rolls.get(0).extraRolls() == 1, "AI earned but did not take the bonus");
+        var effect = frames().stream().filter(f -> f.surprise() == SurpriseOutcome.LOSE_NEXT_TURN)
+                .findFirst().orElseThrow();
+        check(effect.extraRolls() == 0 && effect.messages().stream().anyMatch(e -> e.contains("loses a pending extra roll")),
+                "Replay records cancellation on the surprise frame");
+        int previousFrames = frames().size();
+        dice.set(script(board, 1, script(board, 1)));
+        controller.roll();
+        controller.pass();
+        check(game.current().color() == PlayerColor.RED, "AI gets its next regular turn");
+        handOff("AI regular turn after cancellation");
+        check(frames().subList(previousFrames, frames().size()).stream()
+                .anyMatch(f -> f.kind() == Replay.Kind.ROLL && f.currentPlayer() == 0),
+                "Replay records the AI taking its next regular turn");
     }
 
     private void forcedChain(Difficulty board,AiLevel ai,boolean bonus) {

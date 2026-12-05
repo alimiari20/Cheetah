@@ -9,7 +9,9 @@ public class UltraBoostCommand implements SurpriseCommand {
     }
 
     @Override
-    public void execute() {
-        session.ultraNextRoll(true);
+    public Result execute() {
+        session.requireSurpriseAuthorization(this);
+        session.scheduleUltraBoost();
+        return Result.noMovement();
     }
 }
