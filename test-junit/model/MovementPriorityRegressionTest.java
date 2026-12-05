@@ -17,23 +17,16 @@ class MovementPriorityRegressionTest {
     private final GameEngine engine = new GameEngine(new BoardRepository());
 
     @ParameterizedTest
-    @EnumSource(Difficulty.class)
-    void sixOffersAllCastleExitsInsteadOfAnOtherwiseLegalPartialMove(Difficulty difficulty) {
+    @EnumSource(value = Difficulty.class, names = "HARD")
+    void hardUltraBoostSixRetainsCastleExitPriority(Difficulty difficulty) {
         var game = game(difficulty, RED);
         var board = game.board();
-        var route = board.path(RED);
-        var opponentRoute = board.path(BLUE);
-        int block = IntStream.range(5, route.size() - 8)
-                .filter(i -> opponentRoute.contains(route.get(i)))
-                .filter(i -> route.subList(i - 1, i).stream().noneMatch(id -> board.isHome(RED, id)))
-                .findFirst().orElseThrow();
-        place(game, "red-0", RED, route.get(block - 2));
-        place(game, "blue-0", BLUE, route.get(block));
-        place(game, "blue-1", BLUE, route.get(block));
+        int block = placeMovementBlock(game, 2, false);
         var die = engine.roll(game, dice(6));
         var full = Set.of("red-1", "red-2", "red-3");
         assertEquals(full, game.legalPieceIds());
-        assertEquals(6, die.movement(), "Boost and UltraBoost use a multiplier of one in this fixture");
+        assertTrue(die.ultraBoost());
+        assertEquals(6, die.movement());
         assertEquals(1, game.pendingExtraRolls());
 
         var before = snapshot(game);
@@ -54,6 +47,107 @@ class MovementPriorityRegressionTest {
         assertEquals(RED, game.current().color());
         assertEquals(GameSession.Phase.ROLL, game.phase());
         assertEquals(0, game.pendingExtraRolls(), "The queued bonus is now the available roll");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Difficulty.class, names = {"EASY", "MEDIUM"})
+    void sixOffersBothCastleExitAndPartialMovementAndEitherPreservesTheBonus(Difficulty difficulty) {
+        for (String selection : List.of("red-0", "red-1")) {
+            var game = game(difficulty, RED);
+            var board = game.board();
+            int block = placeMovementBlock(game, 2, true);
+            int turn = game.turn();
+            assertEquals(6, engine.roll(game, dice(6)).movement());
+            var legal = Set.of("red-0", "red-1", "red-2", "red-3");
+            assertEquals(legal, game.legalPieceIds());
+            assertEquals(1, game.pendingExtraRolls());
+
+            var before = snapshot(game);
+            for (var level : List.of(AiLevel.EASY, AiLevel.MEDIUM, AiLevel.HARD)) {
+                assertTrue(legal.contains(AiMoveStrategy.forLevel(level).choose(engine, game, new Random(7))));
+            }
+            var easy = AiMoveStrategy.forLevel(AiLevel.EASY);
+            var easyChoices = IntStream.range(0, legal.size())
+                    .mapToObj(index -> easy.choose(engine, game, new Random() {
+                        @Override public int nextInt(int bound) { return index; }
+                    }))
+                    .collect(java.util.stream.Collectors.toSet());
+            assertEquals(legal, easyChoices);
+            assertEquals(before, snapshot(game), "AI selection must be read-only");
+
+            var move = engine.move(game, selection);
+            boolean partial = selection.equals("red-0");
+            assertEquals(partial ? board.path(RED).get(block - 1) : board.start(RED), move.squareId());
+            assertEquals(partial ? 1 : 0, move.steps());
+            assertEquals(partial ? block - 1 : block - 2, game.findPiece("red-0").pathIndex());
+            assertEquals(partial ? -1 : 0, game.findPiece("red-1").pathIndex());
+            assertEquals(board.path(RED).get(block), game.findPiece("blue-0").squareId(board));
+            assertEquals(board.path(RED).get(block), game.findPiece("blue-1").squareId(board));
+            assertEquals(1, game.pendingExtraRolls());
+            engine.completeMove(game);
+            assertEquals(RED, game.current().color());
+            assertEquals(turn, game.turn());
+            assertEquals(GameSession.Phase.ROLL, game.phase());
+            assertEquals(0, game.pendingExtraRolls(), "The queued bonus is now the available roll");
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Difficulty.class, names = {"EASY", "MEDIUM"})
+    void sixOffersMultipleCastleAndPartialTargets(Difficulty difficulty) {
+        var game = game(difficulty, RED);
+        int block = placeMovementBlock(game, 2, false);
+        game.findPiece("red-1").place(game.board(), block - 3);
+
+        engine.roll(game, dice(6));
+        assertEquals(Set.of("red-0", "red-1", "red-2", "red-3"), game.legalPieceIds());
+        assertEquals(2, engine.move(game, "red-1").steps());
+        assertEquals(block - 1, game.findPiece("red-1").pathIndex());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void fullOnBoardMoveStillExcludesPartialMovementOnSix(Difficulty difficulty) {
+        var game = game(difficulty, RED);
+        int block = placeMovementBlock(game, 2, false);
+        game.findPiece("red-1").place(game.board(), block + 1);
+
+        engine.roll(game, dice(6));
+        assertEquals(Set.of("red-1", "red-2", "red-3"), game.legalPieceIds());
+        var before = snapshot(game);
+        assertThrows(IllegalArgumentException.class, () -> engine.move(game, "red-0"));
+        assertEquals(before, snapshot(game));
+        assertEquals(6, engine.move(game, "red-1").steps());
+        assertEquals(block + 7, game.findPiece("red-1").pathIndex());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void blockedCastleLeavesOnlyThePositivePartialMove(Difficulty difficulty) {
+        var game = game(difficulty, RED);
+        int block = placeMovementBlock(game, 2, false);
+        place(game, "blue-2", BLUE, game.board().start(RED));
+        place(game, "blue-3", BLUE, game.board().start(RED));
+
+        engine.roll(game, dice(6));
+        assertEquals(Set.of("red-0"), game.legalPieceIds());
+        assertEquals(1, engine.move(game, "red-0").steps());
+        assertEquals(block - 1, game.findPiece("red-0").pathIndex());
+        assertEquals(1, game.pendingExtraRolls());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void adjacentBlockDoesNotOfferAZeroDistanceMoveOnSix(Difficulty difficulty) {
+        var game = game(difficulty, RED);
+        int block = placeMovementBlock(game, 1, false);
+
+        engine.roll(game, dice(6));
+        assertEquals(Set.of("red-1", "red-2", "red-3"), game.legalPieceIds());
+        var before = snapshot(game);
+        assertThrows(IllegalArgumentException.class, () -> engine.move(game, "red-0"));
+        assertEquals(before, snapshot(game));
+        assertEquals(block - 1, game.findPiece("red-0").pathIndex());
     }
 
     @ParameterizedTest
@@ -203,6 +297,22 @@ class MovementPriorityRegressionTest {
             place(game, "blue-1", BLUE, start);
         }
         return game;
+    }
+
+    private static int placeMovementBlock(GameSession game, int distance, boolean ordinaryLanding) {
+        var board = game.board();
+        var route = board.path(RED);
+        var opponentRoute = board.path(BLUE);
+        int block = IntStream.range(5, route.size() - 8)
+                .filter(i -> opponentRoute.contains(route.get(i)))
+                .filter(i -> !board.isHome(RED, route.get(i - 1)))
+                .filter(i -> !ordinaryLanding
+                        || !List.of("question", "surprise").contains(board.cell(route.get(i - 1)).symbol()))
+                .findFirst().orElseThrow();
+        place(game, "red-0", RED, route.get(block - distance));
+        place(game, "blue-0", BLUE, route.get(block));
+        place(game, "blue-1", BLUE, route.get(block));
+        return block;
     }
 
     private GameSession game(Difficulty difficulty, PlayerColor current) {

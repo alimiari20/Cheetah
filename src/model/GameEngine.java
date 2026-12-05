@@ -154,6 +154,7 @@ public final class GameEngine {
         requirePhase(session, GameSession.Phase.ROLL);
         Objects.requireNonNull(random, "random");
         session.requireNoPendingSurprise();
+        session.requireNoPendingQuestion();
         session.clearArrival();
 
         // An awarded surprise roll is independent of the ordinary six counter.
@@ -280,6 +281,7 @@ public final class GameEngine {
 
         Set<String> full = new LinkedHashSet<>();
         Set<String> truncated = new LinkedHashSet<>();
+        boolean hasFullOnBoardMove = false;
 
         for (Piece piece : current.pieces()) {
             if (piece.state() == Piece.State.FINISHED) {
@@ -316,12 +318,20 @@ public final class GameEngine {
 
             if (firstBlocked == 0) {
                 full.add(piece.id());
+                hasFullOnBoardMove = true;
             } else if (firstBlocked > 1) {
                 truncated.add(piece.id());
             }
         }
 
-        return full.isEmpty() ? truncated : full;
+        if (full.isEmpty()) {
+            return truncated;
+        }
+        // On a regular or Boost six, a castle exit can coexist with a block-limited move.
+        if (!hasFullOnBoardMove && !dice.ultraBoost()) {
+            full.addAll(truncated);
+        }
+        return full;
     }
 
     public MoveFeedback move(GameSession session, String pieceId) {
@@ -864,6 +874,7 @@ public final class GameEngine {
             return;
         }
         session.requireNoPendingSurprise();
+        session.requireNoPendingQuestion();
         session.clearArrival();
         session.record(
             session.current().name()
