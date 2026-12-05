@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -37,6 +38,59 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class QuestionFlowObserverTest {
+    @Test
+    void easyRollMoveAndHandoffKeepBoardAndTurnDisplaysSynchronized(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6}, new int[]{1}), fixture -> {
+            fixture.start(5, -1, List.of(new Player("Red", PlayerColor.RED), new Player("Blue", PlayerColor.BLUE)));
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.frame.render(fixture.game);
+            var mover = fixture.attacker();
+            var turnLabel = (javax.swing.JLabel) viewField(fixture.frame, "turnLabel");
+            var turnCounter = (javax.swing.JLabel) viewField(fixture.frame, "turnCounter");
+            var phaseLabel = (javax.swing.JLabel) viewField(fixture.frame, "phaseLabel");
+            var dice = (javax.swing.JLabel) viewField(fixture.frame, "resultValue");
+            var instruction = (javax.swing.JLabel) viewField(fixture.frame, "instruction");
+            var timer = (Timer) viewField(fixture.frame, "turnTimer");
+            assertTrue(turnLabel.getText().contains("Red"));
+            var redForeground = turnLabel.getForeground();
+            assertEquals(Messages.get("TURN  01"), turnCounter.getText());
+            assertTrue(timer.isRunning());
+            assertSame(fixture.game.current(), viewField(fixture.frame, "timerPlayer"));
+
+            fixture.controller.roll();
+            assertSame(fixture.game.current(), viewField(fixture.frame, "timerPlayer"));
+            assertEquals(Messages.get("CHOOSE A HIGHLIGHTED PIECE"), phaseLabel.getText());
+            assertEquals("2", dice.getText());
+            assertEquals(Set.of(mover.id()), fixture.game.legalPieceIds());
+            assertTrue(instruction.getText().contains("2"));
+            assertEquals(5, mover.pathIndex());
+            fixture.clickPiece(mover);
+
+            assertEquals(7, mover.pathIndex());
+            assertEquals(fixture.game.board().path(PlayerColor.RED).get(7), mover.squareId(fixture.game.board()));
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertTrue(turnLabel.getText().contains("Blue"));
+            assertNotEquals(redForeground, turnLabel.getForeground());
+            assertEquals(Messages.get("TURN  02"), turnCounter.getText());
+            assertEquals(Messages.get("ROLL THE DICE TO BEGIN YOUR TURN"), phaseLabel.getText());
+            assertEquals(Messages.get("Roll the dice!"), instruction.getText().replaceAll("<[^>]+>", "").strip());
+            assertNotEquals("2", dice.getText());
+            assertTrue(fixture.game.legalPieceIds().isEmpty());
+            assertTrue(timer.isRunning());
+            assertSame(fixture.game.current(), viewField(fixture.frame, "timerPlayer"));
+        });
+    }
+
+    private static Object viewField(GameFrame frame, String name) {
+        try {
+            var field = GameFrame.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(frame);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
     private static final long AI_SEED = 431;
     private final GameEngine engine = new GameEngine(new BoardRepository());
 
@@ -277,6 +331,12 @@ class QuestionFlowObserverTest {
             var expectedTargets = new HashSet<>(List.of(target.id(), alternative.id()));
             if (greenEligible) expectedTargets.add(green.id());
             assertEquals(expectedTargets, fixture.opponentSelection());
+            var pending = fixture.game.pendingOpponentBackwardSelection().orElseThrow();
+            var eventsBeforeTimeout = List.copyOf(fixture.game.events());
+            fixture.controller.timeOut();
+            assertSame(pending, fixture.game.pendingOpponentBackwardSelection().orElseThrow());
+            assertEquals(eventsBeforeTimeout, fixture.game.events());
+            assertEquals(3, draws[0], "A timeout during selection cannot draw again");
             fixture.controller.roll();
             fixture.clickPiece(fixture.attacker());
             assertEquals(22, target.pathIndex());
@@ -771,6 +831,12 @@ class QuestionFlowObserverTest {
                             if (openedAt[0] == 0) {
                                 openedAt[0] = System.nanoTime();
                                 assertEquals(ownerAi ? 0 : 4, choices.stream().filter(Component::isEnabled).count());
+                                var beforeTimeout = List.copyOf(fixture.game.events());
+                                fixture.controller.timeOut();
+                                assertEquals(beforeTimeout, fixture.game.events());
+                                assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+                                assertEquals(1, fixture.game.temporaryEffectDepth());
+                                assertEquals(landing, affected.pathIndex());
                             }
                             if (ownerAi || answeredManually[0]) return;
                             assertTrue(fixture.events.isEmpty(), "An unanswered question emitted an event");

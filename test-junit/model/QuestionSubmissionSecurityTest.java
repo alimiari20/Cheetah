@@ -60,6 +60,9 @@ class QuestionSubmissionSecurityTest {
         assertEquals(Difficulty.EASY, engine.questionLandingDifficulty(game, piece.id()));
         assertThrows(IllegalArgumentException.class, () -> engine.beginQuestion(game, piece.id(), question(Difficulty.HARD)));
         assertThrows(IllegalArgumentException.class, () -> engine.beginQuestion(game, opponent.id(), question(Difficulty.EASY)));
+        var initiatingQuestion = engine.beginQuestion(game, piece.id(), question(Difficulty.EASY));
+        game.submitAnswer(initiatingQuestion, 0);
+        assertTrue(engine.applyPendingQuestion(game, piece.id(), initiatingQuestion).correct());
         game.beginTemporaryEffect(1);
         assertThrows(IllegalArgumentException.class, () -> engine.beginQuestion(game, piece.id(), question(Difficulty.EASY)));
         placeOnQuestion(game, opponent);

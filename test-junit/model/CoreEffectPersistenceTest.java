@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -60,22 +62,9 @@ class CoreEffectPersistenceTest {
 
     @Test
     void nestedQuestionDoesNotLoseTheInitiatorsSuspendedSixBonus() {
-        var game = game(Difficulty.MEDIUM);
+        var game = nestedOpponentQuestion();
         var red = game.findPiece("red-0");
         var blue = game.findPiece("blue-0");
-        var redRoute = game.board().path(RED);
-        var blueRoute = game.board().path(BLUE);
-        SurpriseFixture.mark(game, redRoute.get(18), "surprise", "-");
-        SurpriseFixture.mark(game, blueRoute.get(17), "question", "green");
-        SurpriseFixture.mark(game, blueRoute.get(18), "-", "-");
-        red.place(game.board(), 12);
-        blue.place(game.board(), 20);
-        engine.roll(game, dice(6));
-        assertEquals(redRoute.get(18), engine.move(game, red.id()).squareId());
-        assertEquals(1, game.pendingExtraRolls());
-        assertEquals(Set.of(blue.id()), engine.beginOpponentBackward(game, red.id(), dice(5)).targets());
-        assertEquals(blueRoute.get(17), engine.applyOpponentBackward(game, blue.id()).squareId());
-        engine.beginOpponentEffect(game, blue.id());
         var question = engine.beginQuestion(game, blue.id(), question());
         assertEquals(1, game.temporaryEffectDepth());
         assertEquals(0, game.pendingExtraRolls());
@@ -93,6 +82,78 @@ class CoreEffectPersistenceTest {
         assertEquals(GameSession.Phase.ROLL, game.phase());
         assertEquals(0, game.pendingExtraRolls(), "The original bonus is now available to roll");
         assertEquals(1, game.consecutiveSixes());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"roll,false", "roll,true", "timeout,false", "timeout,true",
+            "finish,false", "finish,true", "shift,false", "shift,true"})
+    void nestedQuestionCannotBeBypassedByAnotherModelAction(String operation, boolean open) {
+        var game = nestedOpponentQuestion();
+        var blue = game.findPiece("blue-0");
+        var token = open ? engine.beginQuestion(game, blue.id(), question()) : null;
+        var replayEvents = new java.util.ArrayList<String>();
+        game.observeReplay(replayEvents::add);
+        var before = nestedQuestionState(game);
+        assertEquals(BLUE, game.current().color());
+        assertEquals(GameSession.Phase.ROLL, game.phase());
+        assertEquals(1, game.temporaryEffectDepth());
+
+        var mustNotDraw = new Random() {
+            @Override public int nextInt(int bound) { throw new AssertionError("Rejected roll drew a die"); }
+        };
+        var rejected = assertThrows(IllegalStateException.class, () -> {
+            switch (operation) {
+                case "roll" -> engine.roll(game, mustNotDraw);
+                case "timeout" -> engine.timeOut(game);
+                case "finish" -> engine.finishOpponentEffect(game);
+                case "shift" -> engine.shiftPiece(game, blue, 1);
+                default -> throw new AssertionError("Unknown test operation " + operation);
+            }
+        });
+        assertEquals("Resolve the pending question first", rejected.getMessage());
+        assertEquals(before, nestedQuestionState(game));
+        assertTrue(replayEvents.isEmpty());
+
+        var validToken = open ? token : engine.beginQuestion(game, blue.id(), question());
+        game.submitAnswer(validToken, 0);
+        assertTrue(engine.applyPendingQuestion(game, blue.id(), validToken).correct());
+        engine.completeMove(game);
+        assertEquals(18, blue.pathIndex());
+        assertEquals(18, game.findPiece("red-0").pathIndex());
+        assertEquals(RED, game.current().color());
+        assertEquals(GameSession.Phase.ROLL, game.phase());
+        assertEquals(0, game.temporaryEffectDepth());
+        assertEquals(1, game.consecutiveSixes());
+        assertEquals(6, engine.roll(game, dice(6)).regular());
+        assertEquals(2, game.consecutiveSixes(), "The initiating player's restored bonus can be rolled");
+    }
+
+    private static List<?> nestedQuestionState(GameSession game) {
+        return Arrays.asList(game.currentIndex(), game.turn(), game.phase(), game.dice(), game.consecutiveSixes(),
+                game.pendingExtraRolls(), game.isUltraNextRoll(), game.temporaryEffectDepth(),
+                game.pendingOpponentBackwardSelection(), Set.copyOf(game.legalPieceIds()), List.copyOf(game.events()),
+                List.copyOf(game.ranking()), game.players().stream().flatMap(player -> player.pieces().stream())
+                        .map(piece -> List.of(piece.id(), piece.state(), piece.pathIndex())).toList());
+    }
+
+    private GameSession nestedOpponentQuestion() {
+        var game = game(Difficulty.MEDIUM);
+        var red = game.findPiece("red-0");
+        var blue = game.findPiece("blue-0");
+        var redRoute = game.board().path(RED);
+        var blueRoute = game.board().path(BLUE);
+        SurpriseFixture.mark(game, redRoute.get(18), "surprise", "-");
+        SurpriseFixture.mark(game, blueRoute.get(17), "question", "green");
+        SurpriseFixture.mark(game, blueRoute.get(18), "-", "-");
+        red.place(game.board(), 12);
+        blue.place(game.board(), 20);
+        engine.roll(game, dice(6));
+        assertEquals(redRoute.get(18), engine.move(game, red.id()).squareId());
+        assertEquals(1, game.pendingExtraRolls());
+        assertEquals(Set.of(blue.id()), engine.beginOpponentBackward(game, red.id(), dice(5)).targets());
+        assertEquals(blueRoute.get(17), engine.applyOpponentBackward(game, blue.id()).squareId());
+        engine.beginOpponentEffect(game, blue.id());
+        return game;
     }
 
     @ParameterizedTest
