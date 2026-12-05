@@ -481,6 +481,34 @@ class SurpriseIntegrationRegressionTest {
         assertEquals(game.board().start(RED), red.squareId(game.board()));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
+    void returnToCastleDissolvesTheDoubleBlockFormedOnArrival(Difficulty difficulty) {
+        var game = game(difficulty, 2);
+        var board = game.board();
+        var route = board.path(RED);
+        int target = java.util.stream.IntStream.range(1, route.size())
+                .filter(i -> "surprise".equals(board.cell(route.get(i)).symbol()))
+                .filter(i -> board.path(BLUE).contains(route.get(i)))
+                .findFirst().orElseThrow();
+        String square = route.get(target);
+        var mover = game.findPiece("red-0");
+        var ally = game.findPiece("red-1");
+        mover.place(board, target - 1);
+        ally.place(board, target);
+
+        engine.roll(game, dice(6, 0, difficulty.specialSides(), 1));
+        assertEquals(square, engine.move(game, mover.id()).squareId());
+        assertTrue(GameEngine.opponentDoubleBlocks(game, BLUE).contains(square));
+        engine.applySurprise(game, mover.id(), RETURN_TO_CASTLE, dice());
+        assertEquals(Piece.State.CASTLE, mover.state());
+        assertEquals(board.castleSlot(RED, 0), mover.squareId(board));
+        assertEquals(square, ally.squareId(board));
+        assertFalse(GameEngine.opponentDoubleBlocks(game, BLUE).contains(square));
+        engine.completeMove(game);
+        assertEquals(BLUE, game.current().color());
+    }
+
     @Test
     void nestedOpponentEffectsRestoreInitiatorRollsAndSixStreak() {
         GameSession game = game(Difficulty.MEDIUM, 3);

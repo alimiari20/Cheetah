@@ -108,6 +108,35 @@ class SurpriseCommandArchitectureTest {
         assertThrows(IllegalStateException.class, () -> game.requireSurpriseAuthorization(null));
     }
 
+    @Test
+    void invokerClearsAuthorizationEvenIfExecutionFailsBeforeTheCommandClaimsIt() throws Exception {
+        var game = game();
+        var initialEvents = List.copyOf(game.events());
+        var failure = new IllegalArgumentException("Independent receiver failure");
+        // Fault injection at the private invoker boundary. No production outcome or
+        // arrival is forged, and the recovery below uses ordinary production dispatch.
+        SurpriseCommand failing = () -> { throw failure; };
+        var invoke = GameSession.class.getDeclaredMethod("executeSurprise", SurpriseCommand.class);
+        invoke.setAccessible(true);
+        var thrown = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                () -> invoke.invoke(game, failing));
+        assertSame(failure, thrown.getCause());
+        assertThrows(IllegalStateException.class, () -> game.requireSurpriseAuthorization(failing));
+        assertEquals(initialEvents, game.events());
+
+        var piece = game.current().pieces().get(0);
+        piece.place(game.board(), 8);
+        SurpriseFixture.mark(game, game.board().path(piece.color()).get(9), "surprise", "");
+        engine.roll(game, roll(1));
+        engine.move(game, piece.id());
+        assertEquals(SurpriseOutcome.RETURN_TO_CASTLE,
+                engine.applySurprise(game, piece.id(), SurpriseOutcome.RETURN_TO_CASTLE, roll(1)).outcome());
+        assertEquals(Piece.State.CASTLE, piece.state());
+        assertThrows(IllegalStateException.class, () -> game.requireSurpriseAuthorization(failing));
+        assertThrows(IllegalStateException.class,
+                () -> engine.applySurprise(game, piece.id(), SurpriseOutcome.RETURN_TO_CASTLE, roll(1)));
+    }
+
     private GameSession game() {
         return engine.start(Difficulty.EASY, List.of("Red", "Blue"), 0,
                 List.of(PlayerColor.RED, PlayerColor.BLUE));

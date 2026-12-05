@@ -136,6 +136,9 @@ class CoreModelDefectReproTest {
         var messages = new ArrayList<String>();
         game.observeReplay(messages::add);
         var before = snapshot(game);
+        assertThrows(IllegalStateException.class, () -> engine.beginOpponentEffect(game, loser.id()));
+        assertEquals(0, game.temporaryEffectDepth());
+        assertEquals(before, snapshot(game), "An opponent effect cannot reopen the completed match");
         assertEquals(0, engine.shiftPiece(game, loser, 1).steps());
         assertEquals(before, snapshot(game), "A completed match must stay frozen");
         assertEquals(0, engine.moveBackward(game, loser, 1).steps());

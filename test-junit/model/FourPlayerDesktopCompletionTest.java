@@ -1,12 +1,14 @@
 package model;
 
 import controller.GameController;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import view.GameFrame;
 import view.Messages;
 import view.Theme;
+import view.SetupDialog;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -29,6 +31,109 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class FourPlayerDesktopCompletionTest {
+    @Test
+    void terminalPlayAgainOpensSetupAndStartsWithFreshGameplayState(@TempDir Path directory) throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Requires the Swing Play Again dialog");
+        SwingUtilities.invokeAndWait(() -> {
+            Theme.install();
+            setLanguage(false);
+            var frame = new GameFrame();
+            try {
+                var engine = new GameEngine(new BoardRepository());
+                var history = new HistoryRepository(directory.resolve("history.csv"));
+                var controller = new GameController(frame, engine, history, new Random() {
+                    int draw;
+                    @Override public int nextInt(int bound) { return draw++ % bound; }
+                });
+                var old = engine.start(Difficulty.EASY, List.of("Old Red", "Old Blue"), 0, List.of(RED, BLUE));
+                var winner = old.current().pieces();
+                int finish = old.board().path(RED).size() - 1;
+                winner.subList(0, 3).forEach(piece -> piece.place(old.board(), finish));
+                winner.get(3).place(old.board(), finish - 1);
+                install(controller, "session", old);
+                install(controller, "recorder", new ReplayRecorder(old, Map.of()));
+                frame.observeSession(old, () -> false);
+                frame.setVisible(true);
+                frame.showGame();
+                frame.render(old);
+                controller.roll();
+                assertTrue(old.legalPieceIds().contains(winner.get(3).id()));
+                // Stage leftover rolling state after the final roll to test clean replacement.
+                old.pendingExtraRolls(1);
+                old.scheduleUltraBoost();
+                old.surpriseRollInProgress(true);
+
+                boolean[] clicked = {false};
+                long deadline = System.nanoTime() + 6_000_000_000L;
+                var dialogs = new Timer(20, event -> {
+                    for (var window : frame.getOwnedWindows()) {
+                        if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
+                        if (System.nanoTime() >= deadline) {
+                            dialog.dispose();
+                            continue;
+                        }
+                        for (var button : components(dialog, JButton.class)) {
+                            if (!button.isEnabled()) continue;
+                            String text = button.getText();
+                            if (text == null) continue;
+                            if (text.contains("PLAY AGAIN")) {
+                                clicked[0] = true;
+                                button.doClick(0);
+                                break;
+                            }
+                            if (text.startsWith("ROLL FOR ") || text.startsWith("START GAME")) {
+                                button.doClick(0);
+                                break;
+                            }
+                        }
+                    }
+                });
+                dialogs.start();
+                try {
+                    controller.selectPiece(winner.get(3).id());
+                    assertTrue(clicked[0], "Use the actual terminal Play Again button");
+                    assertEquals("SETUP", read(frame, "currentScreen"));
+                    assertEquals(GameSession.Phase.FINISHED, old.phase());
+                    assertEquals(List.of(RED, BLUE), old.ranking());
+                    controller.startConfiguredGame(new SetupDialog.Config(Difficulty.EASY,
+                            List.of("New Red", "New Blue"), List.of(RED, BLUE),
+                            List.of(AiLevel.HUMAN, AiLevel.HUMAN)));
+                } finally {
+                    dialogs.stop();
+                }
+                var fresh = (GameSession) read(controller, "session");
+                assertNotNull(fresh);
+                assertNotSame(old, fresh);
+                assertNotSame(old.board(), fresh.board());
+                assertEquals("GAME", read(frame, "currentScreen"));
+                assertEquals(GameSession.Phase.ROLL, fresh.phase());
+                assertEquals(1, fresh.turn());
+                assertEquals(2, fresh.players().size());
+                assertEquals("New Red", fresh.findPlayer(RED).name());
+                assertEquals("New Blue", fresh.findPlayer(BLUE).name());
+                assertTrue(fresh.players().stream().flatMap(player -> player.pieces().stream())
+                        .allMatch(piece -> piece.state() == Piece.State.CASTLE && piece.pathIndex() == -1));
+                assertTrue(fresh.legalPieceIds().isEmpty());
+                assertTrue(fresh.ranking().isEmpty());
+                assertTrue(fresh.pendingOpponentBackwardSelection().isEmpty());
+                assertEquals(0, fresh.temporaryEffectDepth());
+                assertEquals(0, fresh.pendingExtraRolls());
+                assertEquals(0, fresh.consecutiveSixes());
+                assertFalse(fresh.isUltraNextRoll());
+                assertFalse(fresh.isSurpriseRollInProgress());
+                assertNull(fresh.dice());
+                assertEquals(GameSession.Phase.FINISHED, old.phase());
+                assertEquals(1, history.readEntries().size());
+                assertTrue(new ReplayRepository(history).load(history.readEntries().get(0)).isPresent());
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            } finally {
+                frame.dispose();
+                setLanguage(false);
+            }
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void finishesFourPlayerMatchAndReloadsItsLocalizedRankingAndReplay(boolean hebrew, @TempDir Path directory)

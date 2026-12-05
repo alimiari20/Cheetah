@@ -459,6 +459,7 @@ public final class GameEngine {
             Piece piece,
             int delta) {
         session.requireNoPendingSurprise();
+        session.requireNoPendingQuestion();
         if (session.phase() == GameSession.Phase.FINISHED
                 || piece == null
                 || piece.state() == Piece.State.CASTLE
@@ -766,6 +767,10 @@ public final class GameEngine {
             GameSession session,
             String opponentPieceId) {
 
+        if (session.phase() == GameSession.Phase.FINISHED) {
+            throw new IllegalStateException("Cannot start an opponent effect in a finished game");
+        }
+
         Piece piece = Objects.requireNonNull(
             session.findPiece(opponentPieceId),
             "Opponent piece not found"
@@ -800,6 +805,7 @@ public final class GameEngine {
         }
 
         session.requireNoPendingSurprise();
+        session.requireNoPendingQuestion();
         session.clearArrival();
         session.endTemporaryEffect();
     }

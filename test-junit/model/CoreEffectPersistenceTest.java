@@ -85,8 +85,9 @@ class CoreEffectPersistenceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"roll,false", "roll,true", "timeout,false", "timeout,true"})
-    void nestedQuestionCannotBeBypassedByRollOrTimeout(String operation, boolean open) {
+    @CsvSource({"roll,false", "roll,true", "timeout,false", "timeout,true",
+            "finish,false", "finish,true", "shift,false", "shift,true"})
+    void nestedQuestionCannotBeBypassedByAnotherModelAction(String operation, boolean open) {
         var game = nestedOpponentQuestion();
         var blue = game.findPiece("blue-0");
         var token = open ? engine.beginQuestion(game, blue.id(), question()) : null;
@@ -101,8 +102,13 @@ class CoreEffectPersistenceTest {
             @Override public int nextInt(int bound) { throw new AssertionError("Rejected roll drew a die"); }
         };
         var rejected = assertThrows(IllegalStateException.class, () -> {
-            if (operation.equals("roll")) engine.roll(game, mustNotDraw);
-            else engine.timeOut(game);
+            switch (operation) {
+                case "roll" -> engine.roll(game, mustNotDraw);
+                case "timeout" -> engine.timeOut(game);
+                case "finish" -> engine.finishOpponentEffect(game);
+                case "shift" -> engine.shiftPiece(game, blue, 1);
+                default -> throw new AssertionError("Unknown test operation " + operation);
+            }
         });
         assertEquals("Resolve the pending question first", rejected.getMessage());
         assertEquals(before, nestedQuestionState(game));
