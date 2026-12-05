@@ -12,9 +12,17 @@ public final class TutorialScript {
         public String in(boolean rtl) { return rtl ? hebrew : english; }
     }
 
+    public static final Text LOSE_NEXT_TURN_RULE = new Text(
+            "Lose Next Turn: The player loses their next rolling opportunity. If an extra roll is pending, it is canceled. Otherwise, the player's next regular turn is skipped.",
+            "הפסד ההטלה הבאה: השחקן מפסיד את הזדמנות ההטלה הבאה שלו. אם קיימת הטלה נוספת שממתינה לביצוע, היא מתבטלת. אחרת, השחקן מפסיד את תורו הרגיל הבא.");
+
+    public static final Text OPPONENT_BACKWARD_RULE = new Text(
+            "Opponent Backward: Roll one die, then choose a highlighted opponent piece to move backward by half the result, rounded up. Full moves take priority over partial moves. If no opponent can move, the surprise is canceled.",
+            "הזזת יריב לאחור: מטילים קובייה אחת ואז בוחרים כלי יריב מודגש שיזוז לאחור בחצי מהתוצאה, בעיגול כלפי מעלה. מהלך מלא קודם למהלך חלקי. אם אין כלי יריב שיכול לזוז, ההפתעה מתבטלת.");
+
     public enum Visual {
         MENU, PLAYERS, DIFFICULTY, OPENING, DICE, THIRD_SIX, QUESTIONS, CORRECT, INCORRECT,
-        SURPRISE, CLOCK, AI, WIN, HISTORY, REPLAY, THUNDER, THUNDER_PORTAL
+        SURPRISE, CLOCK, AI, WIN, HISTORY, REPLAY
     }
 
     public record Move(int piece, int destination, int captured) {}
@@ -51,7 +59,6 @@ public final class TutorialScript {
             var path = board.path(color);
             int start = positions.get(piece);
             int end = move.destination();
-            if (visual == Visual.THUNDER_PORTAL) return List.of(path.get(start), path.get(end));
             if (start < 0) return List.of(board.castleSlot(color, piece % 4), path.get(end));
             var route = new ArrayList<String>();
             int direction = Integer.compare(end, start);
@@ -82,16 +89,8 @@ public final class TutorialScript {
     private static final List<Integer> CASTLE = positions(-1, -1, -1, -1);
 
     public TutorialScript() {
-        this(false);
-    }
-
-    public TutorialScript(boolean thunderOnly) {
-        chapters = thunderOnly ? List.of(new Text("Thunder Mode", "מצב רעם")) : CHAPTERS;
+        chapters = CHAPTERS;
         chapterStarts = new int[chapters.size()];
-        if (thunderOnly) {
-            thunderChapter();
-            return;
-        }
         Board easy = boards.load(Difficulty.EASY);
         Board medium = boards.load(Difficulty.MEDIUM);
         Board hard = boards.load(Difficulty.HARD);
@@ -152,8 +151,7 @@ public final class TutorialScript {
         add(5, Visual.SURPRISE, "Here the surprise moves the hero back three. It can also send a hero directly Home or back to the castle.",
                 "כאן ההפתעה מחזירה את הגיבור שלוש משבצות. היא יכולה גם לשלוח גיבור ישירות לבית או בחזרה לטירה.",
                 null, 0, positions(26, -1, -1, -1), new Move(0, 23, -1), "R11-C17");
-        cue(6, Visual.SURPRISE, "Other surprises skip your next turn, give an immediate UltraBoost roll, or let you pick an opposing track hero to move back by a die roll.",
-                "הפתעות אחרות מדלגות על התור הבא, מעניקות הטלת אולטרה־בוסט מיידית, או מאפשרות לבחור יריב במסלול שיזוז לאחור לפי הטלת קובייה.");
+        cue(6, Visual.SURPRISE, LOSE_NEXT_TURN_RULE.english(), LOSE_NEXT_TURN_RULE.hebrew());
 
         chapter(medium);
         add(4, Visual.DICE, "On Medium, the Boost die has three faces. Move the regular roll times (Boost minus one).",
@@ -204,27 +202,6 @@ public final class TutorialScript {
     public int chapterStart(int index) { return chapterStarts[index]; }
     public GameSession setupPreview(Difficulty difficulty) {
         return shots.get(0).project(boards.load(difficulty), false);
-    }
-
-    private void thunderChapter() {
-        chapter(boards.createGameBoard(Difficulty.THUNDER, new java.util.Random(42)));
-        add(5, Visual.THUNDER, "Thunder surrounds the Hard board with two extra routes. All four colors use both routes.",
-                "מצב רעם מקיף את הלוח הקשה בשני מסלולים נוספים. כל ארבעת הצבעים עוברים בשניהם.",
-                null, 0, CASTLE, null, "R1-C10", "R2-C10");
-        add(6, Visual.THUNDER_PORTAL, "Land on a portal to jump to a random legal portal. The destination does not trigger another jump.",
-                "נחיתה בשער מעבירה את הכלי לשער חוקי אקראי. שער היעד לא מפעיל מעבר נוסף.",
-                null, 0, positions(at(PlayerColor.RED, "R2-C7"), -1, -1, -1),
-                new Move(0, at(PlayerColor.RED, "R1-C15"), -1), "R2-C7", "R1-C15");
-        add(5, Visual.THUNDER, "At crossroads, choose a safer four-step route or a two-step shortcut past a trap. Your remaining steps carry over.",
-                "בצומת בוחרים במסלול בטוח יותר בן ארבעה צעדים או בקיצור בן שני צעדים דרך מלכודת. יתרת הצעדים נשמרת.",
-                null, 0, positions(at(PlayerColor.RED, "R3-C1"), -1, -1, -1), null,
-                "R3-C1", "R2-C1", "R1-C1", "R1-C2", "R1-C3", "R2-C2");
-        add(5, Visual.THUNDER, "A Thunder trap freezes only the piece that lands on it for its owner's next turn.",
-                "מלכודת רעם מקפיאה רק את הכלי שנחת עליה, למשך התור הבא של בעליו.",
-                null, 0, positions(at(PlayerColor.RED, "R2-C2"), -1, -1, -1), null, "R2-C2");
-        add(5, Visual.THUNDER, "An energy shield stops the next legal capture. The attacker stays where it started and the shield breaks.",
-                "מגן האנרגיה עוצר את הלכידה החוקית הבאה. התוקף נשאר במקומו והמגן נשבר.",
-                null, 0, positions(at(PlayerColor.RED, "R1-C6"), -1, -1, -1), null, "R1-C6");
     }
 
     private void chapter(Board next) {

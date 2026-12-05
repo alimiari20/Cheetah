@@ -7,8 +7,6 @@ public class OpponentBackwardCommand implements SurpriseCommand {
     private final Piece opponentPiece;
     private final int die;
 
-    private GameEngine.MoveFeedback result;
-
     public OpponentBackwardCommand(
             GameEngine engine,
             GameSession session,
@@ -22,17 +20,14 @@ public class OpponentBackwardCommand implements SurpriseCommand {
     }
 
     @Override
-    public void execute() {
-        int stepsBackward = (die + 1) / 2;
-
-        result = engine.moveBackward(
-            session,
-            opponentPiece,
-            stepsBackward
-        );
+    public Result execute() {
+        session.requireSurpriseAuthorization(this);
+        return Result.moved(engine.moveBackward(session, opponentPiece, backwardDistance(die)));
     }
 
-    public GameEngine.MoveFeedback getResult() {
-        return result;
+    static int backwardDistance(int die) {
+        if (die < 1 || die > 6) throw new IllegalArgumentException("Expected a standard die result");
+        return (die + 1) / 2;
     }
+
 }

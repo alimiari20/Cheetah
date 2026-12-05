@@ -57,7 +57,7 @@ class SurpriseRulesTest {
     void directFinishFinishesThePiece() {
         GameSession session = game();
         Piece piece = redOnSquare(session, 5);
-        engine.applySurprise(session, piece.id(), SurpriseOutcome.DIRECT_FINISH, new FixedRandom(0));
+        SurpriseFixture.apply(engine, session, piece.id(), SurpriseOutcome.DIRECT_FINISH, new FixedRandom(0));
         assertEquals(Piece.State.FINISHED, piece.state());
     }
 
@@ -66,7 +66,7 @@ class SurpriseRulesTest {
     void returnToCastleSendsThePieceHome() {
         GameSession session = game();
         Piece piece = redOnSquare(session, 5);
-        engine.applySurprise(session, piece.id(), SurpriseOutcome.RETURN_TO_CASTLE, new FixedRandom(0));
+        SurpriseFixture.apply(engine, session, piece.id(), SurpriseOutcome.RETURN_TO_CASTLE, new FixedRandom(0));
         assertEquals(Piece.State.CASTLE, piece.state());
     }
 
@@ -75,7 +75,7 @@ class SurpriseRulesTest {
     void backwardThreeMovesThreeSquaresBack() {
         GameSession session = game();
         Piece piece = redOnSquare(session, 9);
-        engine.applySurprise(session, piece.id(), SurpriseOutcome.BACKWARD_THREE, new FixedRandom(0));
+        SurpriseFixture.apply(engine, session, piece.id(), SurpriseOutcome.BACKWARD_THREE, new FixedRandom(0));
         assertEquals(6, piece.pathIndex());
     }
 
@@ -84,7 +84,7 @@ class SurpriseRulesTest {
     void backwardThreeStopsOnTheStartSquare() {
         GameSession session = game();
         Piece piece = redOnSquare(session, 2);
-        engine.applySurprise(session, piece.id(), SurpriseOutcome.BACKWARD_THREE, new FixedRandom(0));
+        SurpriseFixture.apply(engine, session, piece.id(), SurpriseOutcome.BACKWARD_THREE, new FixedRandom(0));
         assertEquals(0, piece.pathIndex());
         assertEquals(Piece.State.TRACK, piece.state());
     }
@@ -97,7 +97,7 @@ class SurpriseRulesTest {
             GameSession session = game();
             Piece green = session.findPiece("green-0");
             green.place(session.board(), 20);
-            OpponentBackwardCommand command = new OpponentBackwardCommand(engine, session, green, pair[0]);
+            var command = SurpriseFixture.opponent(engine, session, green, pair[0]);
             command.execute();
             assertEquals(20 - pair[1], green.pathIndex(), "die " + pair[0]);
         }
@@ -108,7 +108,7 @@ class SurpriseRulesTest {
     void loseNextTurnSkipsExactlyOneTurn() {
         GameSession session = game();
         Piece piece = redOnSquare(session, 1);
-        engine.applySurprise(session, piece.id(), SurpriseOutcome.LOSE_NEXT_TURN, new FixedRandom(0));
+        SurpriseFixture.apply(engine, session, piece.id(), SurpriseOutcome.LOSE_NEXT_TURN, new FixedRandom(0));
         engine.roll(session, new FixedRandom(0));
         engine.move(session, piece.id());
         engine.completeMove(session);
@@ -128,7 +128,7 @@ class SurpriseRulesTest {
     void ultraBoostGivesASpecialRoll() {
         GameSession session = game();
         Piece piece = redOnSquare(session, 1);
-        engine.applySurprise(session, piece.id(), SurpriseOutcome.ULTRABOOST, new FixedRandom(0));
+        SurpriseFixture.apply(engine, session, piece.id(), SurpriseOutcome.ULTRABOOST, new FixedRandom(0));
         assertTrue(session.isUltraNextRoll());
         engine.roll(session, new FixedRandom(1, 5));      // regular 2, UltraBoost 6
         assertTrue(session.dice().ultraBoost());

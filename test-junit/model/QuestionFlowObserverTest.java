@@ -89,14 +89,14 @@ class QuestionFlowObserverTest {
         switch (source) {
             case DIRECT -> assertEquals(-1, engine.moveBackward(game, piece, 3).steps());
             case QUESTION -> engine.resolveQuestion(game, piece.id(), question(Difficulty.HARD, 0), false);
-            case SURPRISE -> engine.applySurprise(game, piece.id(), SurpriseOutcome.BACKWARD_THREE, new Random(1));
+            case SURPRISE -> SurpriseFixture.apply(engine, game, piece.id(), SurpriseOutcome.BACKWARD_THREE, new Random(1));
             case OPPONENT_QUESTION -> {
                 engine.beginOpponentEffect(game, piece.id());
                 assertEquals(-1, engine.resolveOpponentQuestion(
                         game, piece.id(), question(Difficulty.HARD, 0), false).steps());
             }
             case OPPONENT_COMMAND -> {
-                var command = new OpponentBackwardCommand(engine, game, piece, 6);
+                var command = SurpriseFixture.opponent(engine, game, piece, 6);
                 command.execute();
                 assertEquals(-1, command.getResult().steps());
             }
@@ -176,9 +176,35 @@ class QuestionFlowObserverTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aiQuestionMovementIntoLoseNextTurnConsumesTheSixBonus(boolean correct, @TempDir Path directory)
+            throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100}, new int[]{5, 60}), fixture -> {
+            int landing = correct ? 13 : 7;
+            fixture.mark(10, "question", "red");
+            fixture.mark(landing, "surprise", "");
+            fixture.start(4, -1);
+            int home = fixture.game.board().path(PlayerColor.RED).size() - 1;
+            fixture.game.current().pieces().subList(1, 4).forEach(piece -> piece.place(fixture.game.board(), home));
+            var prediction = new Random(AI_SEED);
+            prediction.nextInt(1);
+            var predicted = predictedQuestion(Difficulty.HARD, prediction);
+            var hard = correct ? predicted : question(Difficulty.HARD, (predicted.correctIndex() + 1) % 4);
+            fixture.useQuestions(fixture.easyQuestion, hard);
+            fixture.playUntilHumanTurn(() -> {});
+            assertEquals(landing, fixture.attacker().pathIndex());
+            assertTrue(fixture.events.stream().anyMatch(event -> event instanceof GameEvent.QuestionAnswered answer
+                    && answer.correct() == correct));
+            assertEquals(0, fixture.game.pendingExtraRolls());
+            assertFalse(fixture.game.hasSkippedTurn(PlayerColor.RED));
+            assertTrue(fixture.game.events().stream().anyMatch(event -> event.contains("loses a pending extra roll")));
+        });
+    }
+
     @Test
     void opponentBackwardWithoutEligibleTargetContinuesOriginalTurn(@TempDir Path directory) throws Exception {
-        onDesktop(directory, scriptedDraws(new int[]{6, 100}, new int[]{0, 10}), fixture -> {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 6}, new int[]{0, 10, 5}), fixture -> {
             fixture.mark(10, "surprise", "");
             fixture.start(9, -1);
             fixture.useHumanControls();
@@ -194,12 +220,12 @@ class QuestionFlowObserverTest {
 
     @ParameterizedTest
     @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
-    void loseNextTurnLandingPreservesTheCurrentSixBonus(Difficulty difficulty, @TempDir Path directory)
+    void loseNextTurnLandingCancelsTheSixBonusAndReturnsControlNormally(Difficulty difficulty, @TempDir Path directory)
             throws Exception {
         int special = difficulty.specialSides();
         onDesktop(directory, difficulty, scriptedDraws(
-                new int[]{6, special, 100, 6, special, 6, special, 6, special},
-                new int[]{5, 1, 60, 0, 0, 0, 0, 0, 0}), fixture -> {
+                new int[]{6, special, 100, 6, special, 6, special},
+                new int[]{5, 1, 60, 0, 0, 0, 0}), fixture -> {
             fixture.mark(10, "surprise", "");
             fixture.start(4, -1);
             fixture.useHumanControls();
@@ -207,18 +233,15 @@ class QuestionFlowObserverTest {
             fixture.controller.roll();
             fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(10, fixture.attacker().pathIndex());
-            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
             assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
             fixture.controller.roll();
             fixture.controller.pass();
-            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
-            fixture.controller.roll();
-            fixture.controller.pass();
-            assertEquals(PlayerColor.BLUE, fixture.game.current().color(), "Red loses only the next regular turn");
-            fixture.controller.roll();
-            fixture.controller.pass();
             assertEquals(PlayerColor.RED, fixture.game.current().color());
-            assertEquals(1, fixture.game.events().stream().filter(event -> event.contains("forfeits their turn")).count());
+            fixture.controller.roll();
+            fixture.controller.pass();
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertFalse(fixture.game.events().stream().anyMatch(event -> event.contains("forfeits their turn")));
         });
     }
 
@@ -226,7 +249,14 @@ class QuestionFlowObserverTest {
     @ValueSource(booleans = {false, true})
     void humanOpponentSelectionHighlightsOnlyEligibleTrackPieces(boolean greenEligible, @TempDir Path directory)
             throws Exception {
-        onDesktop(directory, scriptedDraws(new int[]{6, 100, 6}, new int[]{0, 10, 4}), fixture -> {
+        int[] draws = {0};
+        var script = scriptedDraws(new int[]{6, 100, 6}, new int[]{0, 10, 4});
+        onDesktop(directory, new Random() {
+            @Override public int nextInt(int bound) {
+                draws[0]++;
+                return script.nextInt(bound);
+            }
+        }, fixture -> {
             fixture.mark(10, "surprise", "");
             fixture.start(9, 22, List.of(new Player("Red", PlayerColor.RED),
                     new Player("Blue", PlayerColor.BLUE), new Player("Green", PlayerColor.GREEN)));
@@ -243,6 +273,7 @@ class QuestionFlowObserverTest {
             fixture.frame.showGame();
             fixture.controller.roll();
             fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(3, draws[0], "The opponent die is drawn before showing eligible pieces");
             var expectedTargets = new HashSet<>(List.of(target.id(), alternative.id()));
             if (greenEligible) expectedTargets.add(green.id());
             assertEquals(expectedTargets, fixture.opponentSelection());
@@ -251,12 +282,34 @@ class QuestionFlowObserverTest {
             assertEquals(22, target.pathIndex());
             assertEquals(PlayerColor.RED, fixture.game.current().color());
             fixture.dismissSurprise(() -> fixture.clickPiece(target));
+            assertEquals(3, draws[0], "Rejected and valid selections reuse the same die");
             assertEquals(19, target.pathIndex(), "Opponent die five moves three squares");
             assertEquals(30, alternative.pathIndex());
             assertEquals(greenEligible ? 35 : -1, green.pathIndex());
             assertTrue(fixture.opponentSelection().isEmpty());
             assertEquals(PlayerColor.GREEN, fixture.game.current().color());
             assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+        });
+    }
+
+    @Test
+    void highlightsOnlyTheFullTargetAcrossOpponents(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 6}, new int[]{0, 10, 5}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.start(9, 2, List.of(new Player("Red", PlayerColor.RED),
+                    new Player("Blue", PlayerColor.BLUE), new Player("Green", PlayerColor.GREEN)));
+            fixture.useHumanControls();
+            var green = fixture.game.findPiece("green-0");
+            green.place(fixture.game.board(), 20);
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(java.util.Set.of(green.id()), fixture.opponentSelection());
+            fixture.controller.selectPiece("blue-0");
+            assertEquals(2, fixture.game.findPiece("blue-0").pathIndex());
+            fixture.dismissSurprise(() -> fixture.clickPiece(green));
+            assertEquals(17, green.pathIndex());
+            assertEquals(PlayerColor.GREEN, fixture.game.current().color());
         });
     }
 
@@ -333,7 +386,7 @@ class QuestionFlowObserverTest {
             fixture.useHumanControls();
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissDialogs(() -> fixture.controller.selectPiece("red-0"), "SURPRISE EFFECT", 2);
+            fixture.dismissDialogs(() -> fixture.clickPiece(fixture.attacker()), "SURPRISE EFFECT", 2);
             assertEquals(List.of(
                     new GameEvent.TokenMoved("red-0", 9, 10, List.of()),
                     new GameEvent.TokenMoved("red-0", 10, 7, List.of()),
@@ -357,6 +410,32 @@ class QuestionFlowObserverTest {
             assertEquals(List.of(new GameEvent.TokenMoved("red-0", -1, 0, List.of())), fixture.events);
             assertEquals(0, fixture.attacker().pathIndex());
             assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+        });
+    }
+
+    @Test
+    void blockedCorrectAnswerDoesNotOpenAnotherQuestion(@TempDir Path directory) throws Exception {
+        onDesktop(directory, Difficulty.MEDIUM, scriptedDraws(new int[]{6, 3}, new int[]{0, 1}), fixture -> {
+            var redPath = fixture.board.path(PlayerColor.RED);
+            var bluePath = fixture.board.path(PlayerColor.BLUE);
+            int landing = IntStream.range(4, redPath.size() - 10)
+                    .filter(i -> bluePath.contains(redPath.get(i + 1)))
+                    .findFirst().orElseThrow();
+            fixture.mark(landing, "question", "green");
+            int block = bluePath.indexOf(redPath.get(landing + 1));
+            fixture.start(landing - 1, block);
+            fixture.game.findPiece("blue-1").place(fixture.game.board(), block);
+            fixture.frame.showGame();
+            fixture.playUntilHumanTurn(() -> {});
+            assertEquals(List.of(
+                    new GameEvent.TokenMoved("red-0", landing - 1, landing, List.of()),
+                    new GameEvent.QuestionAnswered(fixture.easyQuestion, fixture.easyQuestion.correctIndex(), true)),
+                    fixture.events);
+            assertEquals(landing, fixture.attacker().pathIndex());
+            assertEquals(block, fixture.game.findPiece("blue-0").pathIndex());
+            assertEquals(block, fixture.game.findPiece("blue-1").pathIndex());
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
             assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
         });
     }
@@ -399,7 +478,7 @@ class QuestionFlowObserverTest {
             fixture.frame.showGame();
             fixture.controller.roll();
             fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
-            fixture.dismissSurprise(() -> fixture.clickPiece(fixture.game.findPiece("blue-0")));
+            assertTrue(fixture.opponentSelection().isEmpty());
             assertEquals(List.of(new GameEvent.TokenMoved("red-0", 9, 10, List.of())), fixture.events);
             assertEquals(0, fixture.game.findPiece("blue-0").pathIndex());
             assertFalse(fixture.game.hasTemporaryEffectPlayer());
@@ -424,7 +503,7 @@ class QuestionFlowObserverTest {
             assertEquals(PlayerColor.BLUE, fixture.game.current().color());
             assertEquals(1, fixture.game.temporaryEffectDepth());
             assertEquals(java.util.Set.of("red-0"), fixture.opponentSelection());
-            fixture.dismissDialogs(() -> fixture.clickPiece(fixture.attacker()), "SURPRISE EFFECT", 2);
+            fixture.dismissDialogs(() -> fixture.controller.selectPiece("red-0"), "SURPRISE EFFECT", 2);
             assertEquals(List.of(
                     new GameEvent.TokenMoved("red-0", 9, 10, List.of()),
                     new GameEvent.TokenMoved("blue-0", 22, 21, List.of()),
@@ -436,10 +515,115 @@ class QuestionFlowObserverTest {
         });
     }
 
+    @Test
+    void leavingNestedOpponentSelectionDoesNotResolveOrResumeTheOldTurn(@TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6, 100, 6, 100, 6}, new int[]{5, 10, 0, 10, 0}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.mark(PlayerColor.BLUE, 21, "surprise", "");
+            fixture.start(4, 22);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(1, fixture.game.pendingExtraRolls());
+            fixture.dismissDialogs(() -> fixture.controller.selectPiece("blue-0"), "SURPRISE EFFECT", 2);
+            assertEquals(1, fixture.game.temporaryEffectDepth());
+            assertEquals(java.util.Set.of("red-0"), fixture.opponentSelection());
+            var events = List.copyOf(fixture.events);
+            var turn = fixture.game.turn();
+            fixture.controller.showMenu();
+            assertFalse(fixture.frame.isGameVisible());
+            assertTrue(fixture.opponentSelection().isEmpty());
+            fixture.controller.selectPiece("red-0");
+            assertEquals(events, fixture.events);
+            assertEquals(turn, fixture.game.turn());
+            assertEquals(1, fixture.game.temporaryEffectDepth(), "No abandoned effect was executed or unwound");
+            assertEquals(10, fixture.attacker().pathIndex());
+            assertDoesNotThrow(() -> assertTrue(fixture.history.readEntries().isEmpty()));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void leavingPendingRollDoesNotRunScheduledAiAction(boolean ultraBoost, @TempDir Path directory)
+            throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6}, new int[]{5}), fixture -> {
+            fixture.start(4, -1);
+            if (ultraBoost) {
+                engine.roll(fixture.game, new Random() {
+                    @Override public int nextInt(int bound) { return 5; }
+                });
+                engine.move(fixture.game, "red-0");
+                SurpriseFixture.apply(engine, fixture.game, "red-0", SurpriseOutcome.ULTRABOOST, new Random(1));
+                engine.completeMove(fixture.game);
+                assertTrue(fixture.game.isUltraNextRoll());
+                assertEquals(1, fixture.game.pendingExtraRolls());
+            }
+            fixture.frame.showGame();
+            var delay = assertDoesNotThrow(() -> (Timer) field("aiDelay").get(fixture.controller));
+            assertTrue(delay.isRunning(), "The abandoned AI had an outstanding action");
+            var events = List.copyOf(fixture.game.events());
+            fixture.controller.showMenu();
+            assertFalse(delay.isRunning());
+            fixture.controller.roll();
+            assertEquals(events, fixture.game.events());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+            assertEquals(ultraBoost, fixture.game.isUltraNextRoll());
+            assertEquals(ultraBoost ? 1 : 0, fixture.game.pendingExtraRolls());
+            assertDoesNotThrow(() -> assertTrue(fixture.history.readEntries().isEmpty()));
+        });
+    }
+
     private static Question predictedQuestion(Difficulty difficulty, Random prediction) {
         Question sample = question(difficulty, 0);
         return question(difficulty, AiMoveStrategy.answer(AiLevel.EASY, difficulty,
                 sample.text(), sample.choices(), prediction));
+    }
+
+    @Test
+    void nestedUltraBoostRevisitsSurpriseAndCancelsOnlyTheSuspendedSixBonus(@TempDir Path directory)
+            throws Exception {
+        onDesktop(directory, Difficulty.MEDIUM, scriptedDraws(
+                new int[]{6, 3, 100, 6, 100, 6, 100, 6, 6, 100},
+                new int[]{5, 1, 10, 0, 10, 0, 90, 0, 1, 60}), fixture -> {
+            fixture.mark(9, "surprise", "");
+            fixture.mark(10, "surprise", "");
+            fixture.mark(PlayerColor.BLUE, 21, "surprise", "");
+            fixture.start(4, 22);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(1, fixture.game.pendingExtraRolls());
+
+            var blue = fixture.game.findPiece("blue-0");
+            fixture.dismissDialogs(() -> fixture.clickPiece(blue), "SURPRISE EFFECT", 2);
+            assertEquals(1, fixture.game.temporaryEffectDepth());
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(java.util.Set.of("red-0"), fixture.opponentSelection());
+            fixture.dismissDialogs(() -> fixture.controller.selectPiece("red-0"), "SURPRISE EFFECT", 2);
+            assertEquals(2, fixture.game.temporaryEffectDepth());
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertTrue(fixture.game.isUltraNextRoll());
+            assertEquals(0, fixture.game.pendingExtraRolls(), "The original roll is suspended");
+
+            fixture.controller.roll();
+            assertTrue(fixture.game.dice().ultraBoost());
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(List.of(
+                    new GameEvent.TokenMoved("red-0", 4, 10, List.of()),
+                    new GameEvent.TokenMoved("blue-0", 22, 21, List.of()),
+                    new GameEvent.TokenMoved("red-0", 10, 9, List.of()),
+                    new GameEvent.TokenMoved("red-0", 9, 10, List.of())), fixture.events);
+            assertEquals(0, fixture.game.temporaryEffectDepth());
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+            assertEquals(0, fixture.game.pendingExtraRolls());
+            assertFalse(fixture.game.isUltraNextRoll());
+            assertFalse(fixture.game.hasSkippedTurn(PlayerColor.RED));
+            assertEquals(1, fixture.game.events().stream()
+                    .filter(event -> event.contains("loses a pending extra roll")).count());
+        });
     }
 
     @Test
@@ -481,6 +665,9 @@ class QuestionFlowObserverTest {
             assertEquals(List.of(PlayerColor.RED, PlayerColor.BLUE), replay.players().stream()
                     .map(Replay.Participant::color).toList());
             assertEquals(SurpriseOutcome.OPPONENT_BACKWARD, frames.get(3).surprise());
+            assertEquals(1, frames.get(3).opponentDie(), "The die is recorded before target selection");
+            assertThrows(IllegalStateException.class,
+                    () -> engine.beginOpponentBackward(replay.project(3), "red-0", new Random(1)));
             var opponentMove = frames.get(4);
             assertEquals(0, opponentMove.currentPlayer(), "Opponent move belongs to the initiator's action");
             assertEquals(1, opponentMove.opponentDie());
@@ -545,9 +732,20 @@ class QuestionFlowObserverTest {
             int landing = 21;
             String square = fixture.board.path(PlayerColor.BLUE).get(landing);
             fixture.cells.put(square, withSpecial(fixture.cells.get(square), "question", "green"));
-            fixture.start(9, landing);
+            fixture.mark(13, "surprise", "");
+            fixture.start(9, landing + 1);
             Piece affected = fixture.game.findPiece("blue-0");
-            fixture.game.pendingExtraRolls(1);
+            Piece trigger = fixture.game.findPiece("red-1");
+            trigger.place(fixture.game.board(), 7);
+            engine.roll(fixture.game, new Random() {
+                @Override public int nextInt(int bound) { return 5; }
+            });
+            engine.move(fixture.game, trigger.id());
+            var choice = engine.beginOpponentBackward(fixture.game, trigger.id(), new Random() {
+                @Override public int nextInt(int bound) { return 0; }
+            });
+            assertTrue(choice.targets().contains(affected.id()));
+            assertEquals(square, engine.applyOpponentBackward(fixture.game, affected.id()).squareId());
             engine.beginOpponentEffect(fixture.game, affected.id());
             try {
                 @SuppressWarnings("unchecked")

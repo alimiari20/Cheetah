@@ -27,7 +27,7 @@ public final class CaptureRuleTests {
                     engine.move(session,a.id());
                 }
                 case 1 -> engine.resolveQuestion(session,a.id(),new Question("q",Difficulty.MEDIUM,"","",List.of("a"),0,""),true);
-                case 2 -> engine.applySurprise(session,a.id(),SurpriseOutcome.BACKWARD_THREE,new Random(1));
+                case 2 -> SurpriseFixture.apply(engine, session,a.id(),SurpriseOutcome.BACKWARD_THREE,new Random(1));
                 case 3 -> { // The engine may stop before an opponent double block.
                     Player other=session.players().get(1);
                     other.pieces().get(1).place(board,other.pieces().get(0).pathIndex());

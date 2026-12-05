@@ -3,8 +3,7 @@ package model;
 public enum Difficulty {
     EASY("Easy · Classic", 15, 1),
     MEDIUM("Medium · Boost", 17, 3),
-    HARD("Hard · UltraBoost", 19, 6),
-    THUNDER("Thunder · Electric", 23, 6);
+    HARD("Hard · UltraBoost", 19, 6);
 
     private final String label;
     private final int boardSize;

@@ -24,52 +24,56 @@ public final class GameSession implements GameSubject {
     private boolean surpriseRollInProgress;
     private final Deque<Integer> effectPlayerStack = new ArrayDeque<>();
     private record TurnState(
-    	    int currentPlayer,
-    	    int turn,
-    	    int consecutiveSixes,
-    	    Phase phase,
-    	    DiceRoll dice,
-    	    boolean ultraNextRoll,
-    	    int pendingExtraRolls,
-    	    boolean surpriseRollInProgress,
-    	    Set<String> legalPieceIds,
-    	    String status
-    	) {}
+            int currentPlayer,
+            int turn,
+            int consecutiveSixes,
+            Phase phase,
+            DiceRoll dice,
+            boolean ultraNextRoll,
+            int pendingExtraRolls,
+            boolean surpriseRollInProgress,
+            Set<String> legalPieceIds,
+            String status
+    ) {
+        boolean hasPendingRoll() {
+            return ultraNextRoll || pendingExtraRolls > 0;
+        }
 
-    	private final Deque<TurnState> suspendedTurns = new ArrayDeque<>();void suspendCurrentTurn() {
-    	    suspendedTurns.push(new TurnState(
-    	            currentPlayer,
-    	            turn,
-    	            consecutiveSixes,
-    	            phase,
-    	            dice,
-    	            ultraNextRoll,
-    	            pendingExtraRolls,
-    	            surpriseRollInProgress,
-    	            new LinkedHashSet<>(legalPieceIds),
-    	            status
-    	        ));
-    	    }
-    	void resumeSuspendedTurn() {
-    	    if (suspendedTurns.isEmpty()) {
-    	        throw new IllegalStateException("No suspended turn to resume");
-    	    }
+        TurnState withoutNextRoll() {
+            return new TurnState(currentPlayer, turn, consecutiveSixes, phase, dice, false,
+                    ultraNextRoll ? pendingExtraRolls : pendingExtraRolls - 1,
+                    surpriseRollInProgress, legalPieceIds, status);
+        }
+    }
 
-    	    TurnState saved = suspendedTurns.pop();
+    private final List<TurnState> suspendedTurns = new ArrayList<>();
 
-    	    currentPlayer = saved.currentPlayer();
-    	    turn = saved.turn();
-    	    consecutiveSixes = saved.consecutiveSixes();
-    	    phase = saved.phase();
-    	    dice = saved.dice();
-    	    ultraNextRoll = saved.ultraNextRoll();
-    	    pendingExtraRolls = saved.pendingExtraRolls();
-    	    surpriseRollInProgress = saved.surpriseRollInProgress();
+    void suspendCurrentTurn() {
+        suspendedTurns.add(new TurnState(
+                currentPlayer, turn, consecutiveSixes, phase, dice, ultraNextRoll, pendingExtraRolls,
+                surpriseRollInProgress, new LinkedHashSet<>(legalPieceIds), status));
+    }
 
-    	    legalPieceIds.clear();
-    	    legalPieceIds.addAll(saved.legalPieceIds());
-    	    status = saved.status();
-    	}
+    void resumeSuspendedTurn() {
+        if (suspendedTurns.isEmpty()) {
+            throw new IllegalStateException("No suspended turn to resume");
+        }
+        TurnState saved = suspendedTurns.remove(suspendedTurns.size() - 1);
+
+        currentPlayer = saved.currentPlayer();
+        turn = saved.turn();
+        consecutiveSixes = saved.consecutiveSixes();
+        phase = saved.phase();
+        dice = saved.dice();
+        ultraNextRoll = saved.ultraNextRoll();
+        pendingExtraRolls = saved.pendingExtraRolls();
+        surpriseRollInProgress = saved.surpriseRollInProgress();
+
+        legalPieceIds.clear();
+        legalPieceIds.addAll(saved.legalPieceIds());
+        status = saved.status();
+    }
+
     private String status = "Roll the dice to begin!";
     private final Set<GameObserver> observers = new LinkedHashSet<>();
     private java.util.function.Consumer<String> replayObserver;
@@ -122,6 +126,100 @@ public final class GameSession implements GameSubject {
     }
 
     private PendingQuestion pendingQuestion;
+    private Piece arrivedPiece;
+    private String arrivalSquare;
+    private OpponentSelection opponentSelection;
+    private SurpriseCommand authorizedCommand;
+
+    record OpponentSelection(Piece trigger, String square, GameEngine.OpponentBackwardSelection choice) {}
+
+    void recordArrival(Piece piece, int origin) {
+        if (piece.pathIndex() == origin) return;
+        clearArrival();
+        if (piece.state() != Piece.State.TRACK && piece.state() != Piece.State.HOME) return;
+        var square = board.cell(piece.squareId(board));
+        if (square != null && ("surprise".equals(square.symbol()) || "question".equals(square.symbol()))) {
+            arrivedPiece = piece;
+            arrivalSquare = square.id();
+        }
+    }
+
+    private boolean hasArrival(Piece piece, String symbol) {
+        if (piece == null || arrivedPiece != piece || phase == Phase.FINISHED
+                || (piece.state() != Piece.State.TRACK && piece.state() != Piece.State.HOME)
+                || !arrivalSquare.equals(piece.squareId(board))) return false;
+        return symbol.equals(board.cell(arrivalSquare).symbol());
+    }
+
+    void requireSurpriseArrival(Piece piece) {
+        if (!hasArrival(piece, "surprise") || current().color() != piece.color()
+                || opponentSelection != null || pendingQuestion != null) {
+            throw new IllegalStateException("No unresolved surprise arrival for this piece");
+        }
+    }
+
+    void consumeSurprise(Piece piece) {
+        requireSurpriseArrival(piece);
+        clearArrival();
+    }
+
+    void clearArrival() {
+        arrivedPiece = null;
+        arrivalSquare = null;
+    }
+
+    void requireNoPendingSurprise() {
+        if (opponentSelection != null || hasArrival(arrivedPiece, "surprise")) {
+            throw new IllegalStateException("Resolve the pending surprise first");
+        }
+    }
+
+    void requireNoPendingQuestion() {
+        if (pendingQuestion != null || hasArrival(arrivedPiece, "question")) {
+            throw new IllegalStateException("Resolve the pending question first");
+        }
+    }
+
+    void openOpponentSelection(Piece trigger, GameEngine.OpponentBackwardSelection choice) {
+        consumeSurprise(trigger);
+        if (!choice.targets().isEmpty()) opponentSelection = new OpponentSelection(trigger, trigger.squareId(board), choice);
+    }
+
+    OpponentSelection opponentSelection() {
+        if (opponentSelection == null || phase == Phase.FINISHED
+                || current().color() != opponentSelection.trigger().color()
+                || !opponentSelection.square().equals(opponentSelection.trigger().squareId(board))) {
+            throw new IllegalStateException("No unresolved Opponent Backward selection");
+        }
+        return opponentSelection;
+    }
+
+    void closeOpponentSelection() { opponentSelection = null; }
+
+    public Optional<GameEngine.OpponentBackwardSelection> pendingOpponentBackwardSelection() {
+        return Optional.ofNullable(opponentSelection).map(OpponentSelection::choice);
+    }
+
+    SurpriseCommand.Result executeSurprise(GameEngine.SurpriseExecution execution) {
+        if (execution == null) throw new IllegalStateException("No authorized surprise execution for this session");
+        return executeSurprise(execution.claim(this));
+    }
+
+    private SurpriseCommand.Result executeSurprise(SurpriseCommand command) {
+        authorizedCommand = command;
+        try {
+            return command.execute();
+        } finally {
+            authorizedCommand = null;
+        }
+    }
+
+    void requireSurpriseAuthorization(SurpriseCommand command) {
+        if (command == null || authorizedCommand != command) {
+            throw new IllegalStateException("Command requires an authorized surprise");
+        }
+        authorizedCommand = null;
+    }
 
     /** An issued challenge is bound to this match, piece, and turn. */
     public static final class PendingQuestion {
@@ -147,7 +245,12 @@ public final class GameSession implements GameSubject {
 
     PendingQuestion openQuestion(Piece piece, Question question) {
         if (pendingQuestion != null) throw new IllegalStateException("A question is already active.");
-        return pendingQuestion = new PendingQuestion(this, piece, question);
+        if (!hasArrival(piece, "question")) {
+            throw new IllegalStateException("No unresolved question arrival for this piece");
+        }
+        pendingQuestion = new PendingQuestion(this, piece, question);
+        clearArrival();
+        return pendingQuestion;
     }
 
     public void submitAnswer(PendingQuestion pending, int selected) {
@@ -208,10 +311,40 @@ public final class GameSession implements GameSubject {
     void observeReplay(java.util.function.Consumer<String> observer) { replayObserver = observer; }
     void phase(Phase value) { phase = value; }
     void dice(DiceRoll value) { dice = value; }
+    boolean applyTurnLoss(PlayerColor color) {
+        boolean canceledExtraRoll = cancelPendingRoll(color);
+        if (!canceledExtraRoll) skips.add(color);
+        return canceledExtraRoll;
+    }
+
+    private boolean cancelPendingRoll(PlayerColor color) {
+        if (current().color() == color) {
+            // Immediate UltraBoost takes precedence over the ordinary bonus queue.
+            if (ultraNextRoll) {
+                ultraNextRoll = false;
+                return true;
+            }
+            if (pendingExtraRolls > 0) {
+                pendingExtraRolls--;
+                return true;
+            }
+        }
+        // An opponent effect can reach a player whose turn is already suspended.
+        var turns = suspendedTurns.listIterator(suspendedTurns.size());
+        while (turns.hasPrevious()) {
+            TurnState saved = turns.previous();
+            if (players.get(saved.currentPlayer()).color() == color && saved.hasPendingRoll()) {
+                turns.set(saved.withoutNextRoll());
+                return true;
+            }
+        }
+        return false;
+    }
     void currentPlayer(int index) { currentPlayer = index; }
     void turn(int value) { turn = value; }
     void consecutiveSixes(int value) { consecutiveSixes = value; }
     void ultraNextRoll(boolean value) { ultraNextRoll = value; }
+    void scheduleUltraBoost() { ultraNextRoll = true; }
     void pendingExtraRolls(int value) {
         if (value < 0) throw new IllegalArgumentException("Negative extra rolls");
         pendingExtraRolls = value;
@@ -249,7 +382,8 @@ public final class GameSession implements GameSubject {
         resumeSuspendedTurn();
     }
     Set<String> mutableLegalMoves() { return legalPieceIds; }
-    Set<PlayerColor> mutableSkips() { return skips; }
+    boolean hasSkippedTurn(PlayerColor color) { return skips.contains(color); }
+    boolean consumeSkippedTurn(PlayerColor color) { return skips.remove(color); }
     List<PlayerColor> mutableRanking() { return ranking; }
     void record(String action) {
         events.add(String.format("#%02d  %s", turn, action));

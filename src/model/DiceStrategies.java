@@ -10,7 +10,7 @@ public final class DiceStrategies {
         return switch (Objects.requireNonNull(difficulty)) {
             case EASY -> new EasyDiceStrategy();
             case MEDIUM -> new BoostDiceStrategy();
-            case HARD, THUNDER -> new UltraBoostDiceStrategy();
+            case HARD -> new UltraBoostDiceStrategy();
         };
     }
 

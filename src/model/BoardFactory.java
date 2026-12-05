@@ -36,7 +36,6 @@ public abstract class BoardFactory {
             case EASY -> new EasyBoardFactory(repository);
             case MEDIUM -> new MediumBoardFactory(repository);
             case HARD -> new HardBoardFactory(repository);
-            case THUNDER -> new ThunderBoardFactory(repository);
         };
     }
 

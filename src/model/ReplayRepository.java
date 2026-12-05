@@ -10,7 +10,6 @@ import java.util.zip.GZIPOutputStream;
 /** Versioned, compressed sidecars associated with completed history entries. */
 public final class ReplayRepository {
     private static final String MAGIC = "CHEETAH-REPLAY-1";
-    private static final String THUNDER_MAGIC = "CHEETAH-REPLAY-2";
     private static final int MAX_FRAMES = 100_000;
     private final Path directory;
 
@@ -32,8 +31,7 @@ public final class ReplayRepository {
         Path temporary = Files.createTempFile(directory, "replay-", ".tmp");
         try {
             try (var out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(temporary))))) {
-                boolean thunder = replay.board().difficulty() == Difficulty.THUNDER;
-                out.writeUTF(thunder ? THUNDER_MAGIC : MAGIC);
+                out.writeUTF(MAGIC);
                 out.writeInt(entry.gameId());
                 out.writeUTF(entry.date());
                 out.writeLong(entry.seconds());
@@ -44,9 +42,8 @@ public final class ReplayRepository {
                     out.writeUTF(p.color().name());
                     out.writeUTF(p.control().name());
                 }
-                Map<List<String>, Integer> routeIds = thunder ? writeThunderRoutes(out, replay) : Map.of();
                 out.writeInt(replay.frames().size());
-                for (var frame : replay.frames()) writeFrame(out, frame, routeIds);
+                for (var frame : replay.frames()) writeFrame(out, frame);
             }
             try {
                 Files.move(temporary, path(entry.gameId()), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -62,18 +59,15 @@ public final class ReplayRepository {
         if (entry.gameId() <= 0) return Optional.empty();
         try (var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(path(entry.gameId())))))) {
             String magic = in.readUTF();
-            boolean thunder = THUNDER_MAGIC.equals(magic);
-            if ((!thunder && !MAGIC.equals(magic)) || in.readInt() != entry.gameId()
+            if (!MAGIC.equals(magic) || in.readInt() != entry.gameId()
                     || !in.readUTF().equals(entry.date()) || in.readLong() != entry.seconds()) return Optional.empty();
             Board board = readBoard(in);
-            if (thunder != (board.difficulty() == Difficulty.THUNDER)) return Optional.empty();
             var players = new ArrayList<Replay.Participant>();
             for (int n = count(in, 4); n > 0; n--) {
                 players.add(new Replay.Participant(in.readUTF(), PlayerColor.valueOf(in.readUTF()), AiLevel.valueOf(in.readUTF())));
             }
-            List<List<String>> routes = thunder ? readThunderRoutes(in) : null;
             var frames = new ArrayList<Replay.Frame>();
-            for (int n = count(in, MAX_FRAMES); n > 0; n--) frames.add(readFrame(in, routes));
+            for (int n = count(in, MAX_FRAMES); n > 0; n--) frames.add(readFrame(in));
             Replay replay = new Replay(board, players, frames);
             if (in.read() != -1 || !matches(entry, replay)) return Optional.empty();
             return Optional.of(replay);
@@ -135,23 +129,7 @@ public final class ReplayRepository {
         return new Board(difficulty,size,cells,paths,homes,castles,starts);
     }
 
-    private static Map<List<String>, Integer> writeThunderRoutes(DataOutputStream out, Replay replay) throws IOException {
-        Map<List<String>, Integer> ids = new LinkedHashMap<>();
-        for (var frame : replay.frames()) for (var piece : frame.thunderPieces()) {
-            if (!piece.route().isEmpty()) ids.computeIfAbsent(piece.route(), route -> ids.size());
-        }
-        out.writeInt(ids.size());
-        for (var route : ids.keySet()) strings(out, route);
-        return ids;
-    }
-
-    private static List<List<String>> readThunderRoutes(DataInputStream in) throws IOException {
-        var routes = new ArrayList<List<String>>();
-        for (int n = count(in, 64); n > 0; n--) routes.add(List.copyOf(strings(in, 400)));
-        return routes;
-    }
-
-    private static void writeFrame(DataOutputStream out, Replay.Frame f, Map<List<String>, Integer> routeIds) throws IOException {
+    private static void writeFrame(DataOutputStream out, Replay.Frame f) throws IOException {
         out.writeUTF(f.kind().name()); out.writeLong(f.elapsedMillis()); out.writeInt(f.turn());
         out.writeInt(f.currentPlayer()); out.writeUTF(f.phase().name());
         out.writeBoolean(f.dice() != null);
@@ -180,14 +158,9 @@ public final class ReplayRepository {
         }
         out.writeUTF(f.surprise() == null ? "" : f.surprise().name());
         out.writeInt(f.opponentDie());
-        for (var piece : f.thunderPieces()) {
-            out.writeInt(routeIds.getOrDefault(piece.route(), -1));
-            out.writeInt(piece.frozenTurn());
-            out.writeBoolean(piece.shielded());
-        }
     }
 
-    private static Replay.Frame readFrame(DataInputStream in, List<List<String>> routes) throws IOException {
+    private static Replay.Frame readFrame(DataInputStream in) throws IOException {
         var kind = Replay.Kind.valueOf(in.readUTF());
         long elapsed = in.readLong();
         int turn = in.readInt(), current = in.readInt();
@@ -218,17 +191,8 @@ public final class ReplayRepository {
         }
         String effect = in.readUTF();
         int opponentDie = in.readInt();
-        var thunderPieces = new ArrayList<Replay.ThunderPiece>();
-        if (routes != null) {
-            for (int i = 0; i < positions.size(); i++) {
-                int id = in.readInt();
-                if (id < -1 || id >= routes.size()) throw new IOException("Invalid Thunder replay route index");
-                thunderPieces.add(new Replay.ThunderPiece(id == -1 ? List.of() : routes.get(id),
-                        in.readInt(), in.readBoolean()));
-            }
-        }
         return new Replay.Frame(kind,elapsed,turn,current,phase,dice,extras,ultra,sixes,positions,ranking,
-                blocks,notes,motions,answer,effect.isEmpty()?null:SurpriseOutcome.valueOf(effect),opponentDie,thunderPieces);
+                blocks,notes,motions,answer,effect.isEmpty()?null:SurpriseOutcome.valueOf(effect),opponentDie);
     }
 
     private static void strings(DataOutputStream out, List<String> list) throws IOException {

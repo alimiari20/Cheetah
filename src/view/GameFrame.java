@@ -310,24 +310,12 @@ public final class GameFrame extends JFrame implements GameObserver {
     /** One-line legend of the special squares under the board, drawn with the same pixel icons as the board. */
     private static final class BoardGuide extends JComponent {
         private static final String[][] ITEMS={{"star","Protected"},{"question","Question"},{"surprise","Surprise"},{"start","Start"}};
-        private static final String[][] THUNDER_ITEMS={{"portal","Teleportation portal"},{"crossroad","Crossroads"},
-                {"trap","Thunder trap"},{"shield","Energy shield"}};
-        private boolean thunder;
         BoardGuide(){setPreferredSize(new Dimension(400,26));setMinimumSize(new Dimension(200,26));}
-        void setThunder(boolean value) {
-            if (thunder == value) return;
-            thunder = value;
-            setPreferredSize(new Dimension(400, value ? 49 : 26));
-            setMinimumSize(new Dimension(200, value ? 49 : 26));
-            revalidate();
-            repaint();
-        }
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();
             d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             d.setFont(Theme.font(12,Font.BOLD));
-            paintItems(d, ITEMS, thunder ? 12 : getHeight()/2);
-            if (thunder) paintItems(d, THUNDER_ITEMS, getHeight()-13);
+            paintItems(d, ITEMS, getHeight()/2);
             d.dispose();
         }
         private void paintItems(Graphics2D d, String[][] items, int y) {
@@ -335,10 +323,6 @@ public final class GameFrame extends JFrame implements GameObserver {
             int gap=26, total=0;
             for(String[] item:items) total+=22+fm.stringWidth(Messages.get(item[1]));
             total+=gap*(items.length-1);
-            if (thunder && total > getWidth()) {
-                gap = Math.max(4, gap - (total - getWidth() + 2) / 3);
-                total = (gap - 26) * 3 + total;
-            }
             int x=(getWidth()-total)/2;
             if (!Theme.isDarkMode()) {
                 d.setColor(SECONDARY.color());
@@ -464,7 +448,6 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void render(GameSession session, boolean automated){
         previewPieceId = null;
         boardPanel.setSession(session);Messages.set(modeLabel,"★  "+session.difficulty().label().toUpperCase()+"  ★");
-        boardGuide.setThunder(session.difficulty() == Difficulty.THUNDER);
         Messages.set(turnCounter,"TURN  "+String.format("%02d",session.turn()));
         Player player=session.current();
         Messages.bind(turnLabel, () -> turnLabel.setText("● "+player.name()));
@@ -536,57 +519,6 @@ public final class GameFrame extends JFrame implements GameObserver {
         finally{rollButton.setEnabled(rollEnabled);}
     }
     public boolean isCapturePlaying(){return boardPanel.isCapturePlaying();}
-    public void playTeleport(Piece piece, ThunderEffects.Teleport motion) {
-        boardPanel.playTeleport(piece, motion, 1);
-    }
-
-    public int chooseThunderRoute(List<List<GameEngine.RouteChoice>> options) {
-        return chooseThunderRoute(options, List.of());
-    }
-
-    public int chooseThunderRoute(List<List<GameEngine.RouteChoice>> options,
-                                  List<GameEngine.RoutePreview> previews) {
-        boardPanel.setThunderChoices(options);
-        try {
-            String[] labels = options.stream().map(plan -> plan.stream().map(branch -> Messages.get(
-                    (branch.risky() ? "Riskier shortcut" : "Safer route") + " (" + branch.squares().size()
-                            + " steps)")).collect(java.util.stream.Collectors.joining(" / "))).toArray(String[]::new);
-            for (int i = 0; i < previews.size(); i++) {
-                labels[i] = routePreviewLabel(i, labels[i], previews.get(i));
-            }
-            JOptionPane pane = new JOptionPane(Messages.get("Choose a Thunder route"),
-                    JOptionPane.QUESTION_MESSAGE, JOptionPane.DEFAULT_OPTION, null, labels, labels[0]);
-            pane.applyComponentOrientation(getComponentOrientation());
-            JDialog dialog = pane.createDialog(this, Messages.get("Crossroads"));
-            try {
-                dialog.setLocation(getX() + 16, getY() + 100);
-                dialog.setVisible(true);
-                return Math.max(0, java.util.Arrays.asList(labels).indexOf(pane.getValue()));
-            } finally {
-                dialog.dispose();
-            }
-        } finally {
-            boardPanel.setThunderChoices(List.of());
-        }
-    }
-    private static String routePreviewLabel(int index, String branch, GameEngine.RoutePreview preview) {
-        String effect = switch (preview.effect()) {
-            case NORMAL -> preview.captures() == 0 ? Messages.get("Normal landing") : "";
-            case TRAP -> Messages.get("Thunder trap");
-            case SHIELD -> Messages.get("Energy shield");
-            case PORTAL -> Messages.get("Portal: random teleport destination");
-            case QUESTION -> Messages.get("Question");
-            case SURPRISE -> Messages.get("Surprise");
-            case SHIELD_BLOCKED -> Messages.get("Opponent shield blocks the move");
-        };
-        if (preview.captures() > 0) {
-            String capture = Messages.get("Capture: " + preview.captures());
-            effect = effect.isEmpty() ? capture : effect + " · " + capture;
-        }
-        return "<html>" + (index + 1) + ". " + branch + "<br>"
-                + Messages.get("Destination: " + preview.destination()) + "<br>" + effect + "</html>";
-    }
-
     public void setPaused(boolean pause){
         if(isCapturePlaying())return;
         if(pause==paused)return;

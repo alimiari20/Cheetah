@@ -270,12 +270,12 @@ public final class EngineTests {
         });
         checkTest("backward three surprise clamps to start",()->{
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),2);
-            var result=engine.applySurprise(s,p.id(),SurpriseOutcome.BACKWARD_THREE,new Fixed(0));
+            var result=SurpriseFixture.apply(engine, s,p.id(),SurpriseOutcome.BACKWARD_THREE,new Fixed(0));
             eq(0,p.pathIndex());eq(s.board().start(p.color()),result.landingSquare());
         });
         checkTest("opponent backward surprise clamps to start",()->{
             GameSession s=game();Piece p=s.findPiece("green-0");p.place(s.board(),1);
-            OpponentBackwardCommand command=new OpponentBackwardCommand(engine,s,p,6);
+            var command=SurpriseFixture.opponent(engine,s,p,6);
             command.execute();
             eq(0,p.pathIndex());eq(-1,command.getResult().steps());
         });
@@ -290,12 +290,12 @@ public final class EngineTests {
         });
         checkTest("surprise return to castle",()->{
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),5);
-            engine.applySurprise(s,p.id(),SurpriseOutcome.RETURN_TO_CASTLE,new Fixed(0));
+            SurpriseFixture.apply(engine, s,p.id(),SurpriseOutcome.RETURN_TO_CASTLE,new Fixed(0));
             eq(Piece.State.CASTLE,p.state());
         });
         checkTest("surprise direct finish",()->{
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),5);
-            engine.applySurprise(s,p.id(),SurpriseOutcome.DIRECT_FINISH,new Fixed(0));
+            SurpriseFixture.apply(engine, s,p.id(),SurpriseOutcome.DIRECT_FINISH,new Fixed(0));
             eq(Piece.State.FINISHED,p.state());
         });
         checkTest("surprise opponent moves backwards 3", () -> {
@@ -307,8 +307,8 @@ public final class EngineTests {
             Piece green = s.findPiece("green-0");
             green.place(s.board(), 10);
 
-            OpponentBackwardCommand command =
-                new OpponentBackwardCommand(engine, s, green, 6);
+            var command =
+                SurpriseFixture.opponent(engine, s, green, 6);
 
             command.execute();
 
@@ -317,12 +317,12 @@ public final class EngineTests {
         });
         checkTest("surprise ultra boost sets extra roll flag",()->{
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),1);
-            engine.applySurprise(s,p.id(),SurpriseOutcome.ULTRABOOST,new Fixed(0));
+            SurpriseFixture.apply(engine, s,p.id(),SurpriseOutcome.ULTRABOOST,new Fixed(0));
             yes(s.isUltraNextRoll(),"Ultra next roll should be set");
         });
         checkTest("surprise roll is a true ultra boost",()->{
             GameSession s=game();Piece p=s.findPiece("red-0");p.place(s.board(),1);
-            engine.applySurprise(s,p.id(),SurpriseOutcome.ULTRABOOST,new Fixed(0));
+            SurpriseFixture.apply(engine, s,p.id(),SurpriseOutcome.ULTRABOOST,new Fixed(0));
             engine.roll(s,new Fixed(1,5));
             yes(s.dice().ultraBoost(),"Should use 6-sided ultra die");
             eq(10,s.dice().movement());
@@ -339,7 +339,7 @@ public final class EngineTests {
         checkTest("skip next turn penalty consumed once",()->{
             GameSession s=game();
             Piece p=s.findPiece("red-0");p.place(s.board(),1);
-            engine.applySurprise(s,p.id(),SurpriseOutcome.LOSE_NEXT_TURN,new Fixed(0));
+            SurpriseFixture.apply(engine, s,p.id(),SurpriseOutcome.LOSE_NEXT_TURN,new Fixed(0));
             engine.roll(s,new Fixed(0));engine.move(s,p.id());engine.completeMove(s);
             eq(PlayerColor.GREEN,s.current().color());
             engine.roll(s,new Fixed(0));engine.pass(s);
@@ -371,7 +371,7 @@ public final class EngineTests {
                 eq(txt,Files.readString(exported));
             }catch(Exception ex){throw new AssertionError(ex);}
         });
-        checkTest("LOSE_NEXT_TURN keeps extra roll and skips next turn", () -> {
+        checkTest("LOSE_NEXT_TURN cancels the landing's six bonus", () -> {
             GameSession s = game();
             Piece p = s.findPiece("red-0");
             p.place(s.board(), 5);
@@ -380,38 +380,26 @@ public final class EngineTests {
             engine.roll(s, new Fixed(5));
             eq(1, s.pendingExtraRolls());
 
-            // Surprise: Red loses the NEXT turn.
-            engine.applySurprise(
+            engine.move(s, p.id());
+            SurpriseFixture.apply(engine,
                 s,
                 p.id(),
                 SurpriseOutcome.LOSE_NEXT_TURN,
                 new Fixed(0)
             );
 
-            // Extra roll must NOT be canceled.
-            eq(1, s.pendingExtraRolls());
-
-            // Finish current move and keep playing.
-            engine.move(s, p.id());
-            engine.completeMove(s);
-
-            eq(PlayerColor.RED, s.current().color());
-            eq(GameSession.Phase.ROLL, s.phase());
-
-            // Red uses the extra roll.
-            engine.roll(s, new Fixed(0));
-            engine.move(s, p.id());
+            eq(0, s.pendingExtraRolls());
             engine.completeMove(s);
 
             eq(PlayerColor.GREEN, s.current().color());
 
-            // Green finishes; Red's next turn is skipped.
             engine.roll(s, new Fixed(0));
             engine.pass(s);
 
-            eq(PlayerColor.GREEN, s.current().color());
+            eq(PlayerColor.RED, s.current().color());
+            eq(GameSession.Phase.ROLL, s.phase());
         });
-        checkTest("start square does not create double block", () -> {
+        checkTest("start square Double Block allows stopping before it", () -> {
             GameSession s = game();
             Board b = s.board();
 
@@ -428,7 +416,11 @@ public final class EngineTests {
             engine.roll(s, new Fixed(3));
 
             yes(s.legalPieceIds().contains("red-0"),
-                "Start square must not block movement");
+                "An opponent can stop before the starting-square block");
+            eq(1, engine.move(s, "red-0").steps());
+            eq(index - 1, s.findPiece("red-0").pathIndex());
+            eq(start, s.findPiece("green-0").squareId(b));
+            eq(start, s.findPiece("green-1").squareId(b));
         });checkTest("medium movement follows board path", () -> {
             GameSession s = engine.start(
                     Difficulty.MEDIUM, List.of("A", "B")
@@ -742,7 +734,7 @@ public final class EngineTests {
                 Piece p = s.findPiece("red-0");
                 p.place(s.board(), 5);
 
-                engine.applySurprise(
+                SurpriseFixture.apply(engine,
                     s, p.id(),
                     SurpriseOutcome.ULTRABOOST,
                     new Fixed(0)
@@ -765,7 +757,7 @@ public final class EngineTests {
                 Piece p = s.findPiece("red-0");
                 p.place(s.board(), 5);
 
-                engine.applySurprise(
+                SurpriseFixture.apply(engine,
                     s, p.id(),
                     SurpriseOutcome.ULTRABOOST,
                     new Fixed(0)
@@ -785,7 +777,7 @@ public final class EngineTests {
                 Piece p = s.findPiece("red-0");
                 p.place(s.board(), 5);
 
-                engine.applySurprise(
+                SurpriseFixture.apply(engine,
                     s, p.id(),
                     SurpriseOutcome.ULTRABOOST,
                     new Fixed(0)
@@ -910,7 +902,7 @@ public final class EngineTests {
                 placeAtSharedSquare(s, "green-0", block);
                 placeAtSharedSquare(s, "green-1", block);
 
-                engine.applySurprise(
+                SurpriseFixture.apply(engine,
                     s, red.id(),
                     SurpriseOutcome.DIRECT_FINISH,
                     new Fixed(0)

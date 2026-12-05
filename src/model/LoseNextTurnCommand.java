@@ -8,9 +8,9 @@ public class LoseNextTurnCommand implements SurpriseCommand {
 	    this.color = color;
 	}
 	@Override
-	public void execute() {
-		session.mutableSkips().add(color);
-
+	public Result execute() {
+	    session.requireSurpriseAuthorization(this);
+	    return Result.turnLoss(session.applyTurnLoss(color));
 	}
 
 }
