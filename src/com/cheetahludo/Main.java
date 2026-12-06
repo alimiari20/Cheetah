@@ -5,7 +5,7 @@ import model.BoardRepository;
 import model.Difficulty;
 import model.GameEngine;
 import model.HistoryRepository;
-import model.QuestionBank;
+import model.QuestionRepository;
 import view.GameFrame;
 import security.AdminSetup;
 
@@ -47,12 +47,14 @@ public final class Main {
             return;
         }
 
+        boolean captureLab = args.length == 1 && "--capture-lab".equals(args[0]);
+        String bankNotice = captureLab ? null : prepareQuestionBank();
         SwingUtilities.invokeLater(() -> {
             try {
                 Theme.install();
                 GameFrame frame = new GameFrame();
                 GameEngine engine = new GameEngine(new BoardRepository());
-                if (args.length == 1 && "--capture-lab".equals(args[0])) {
+                if (captureLab) {
                     frame.openCaptureLab(engine);
                     return;
                 }
@@ -63,6 +65,9 @@ public final class Main {
                 frame.toFront();
                 frame.requestFocus();
                 System.out.println("Cheetah Ludo Swing launched successfully.");
+                if (bankNotice != null) {
+                    Dialogs.showMessageDialog(frame, bankNotice, "Question bank", JOptionPane.WARNING_MESSAGE);
+                }
             } catch (Exception error) {
                 error.printStackTrace();
                 Dialogs.showMessageDialog(null,
@@ -70,6 +75,15 @@ public final class Main {
                         "Startup Error", JOptionPane.ERROR_MESSAGE);
             }
         });
+    }
+
+    private static String prepareQuestionBank() {
+        try {
+            return new QuestionRepository().loadForPlay().recovered()
+                    ? "The question workbook was recovered from its authenticated backup." : null;
+        } catch (IOException failure) {
+            return failure.getMessage();
+        }
     }
 
     public static Path evaluationBundlePath() throws IOException {
@@ -93,7 +107,21 @@ public final class Main {
             var board = repository.load(difficulty);
             System.out.println(difficulty + " board: OK (" + board.size() + " x " + board.size() + ")");
         }
-        System.out.println("Questions loaded: " + new QuestionBank(new Random(1)).total());
+        var questions = new QuestionRepository();
+        try {
+            System.out.println("Bundled factory workbook rows: " + questions.readExcel().size());
+        } catch (IOException missingFactory) {
+            System.out.println("Bundled factory workbook unavailable.");
+        }
+        System.out.println("Authoritative workbook: " + questions.workbookPath());
+        System.out.println("Recovery workbook: " + questions.backupPath());
+        try {
+            var active = questions.loadForPlay();
+            System.out.println("Questions loaded: " + active.questions().size());
+            System.out.println("Recovered from backup: " + active.recovered());
+        } catch (IOException invalid) {
+            throw new IllegalStateException("Question bank check failed: " + invalid.getMessage(), invalid);
+        }
         System.out.println("CHECK PASSED");
     }
 }
