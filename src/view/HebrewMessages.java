@@ -589,6 +589,20 @@ public final class HebrewMessages extends ListResourceBundle {
         Enter a question, four answers, and select the correct answer.=>יש להזין שאלה וארבע תשובות ולבחור את התשובה הנכונה.
         Offline question analysis is unavailable.=>ניתוח השאלות המקומי אינו זמין.
         The question bank changed during analysis. Please save again.=>מאגר השאלות השתנה במהלך הבדיקה. נסו לשמור שוב.
+        HEBREW TRANSLATION (OPTIONAL)=>תרגום לעברית (אופציונלי)
+        HEBREW QUESTION=>נוסח השאלה בעברית
+        HEBREW OPTION A=>אפשרות א בעברית
+        HEBREW OPTION B=>אפשרות ב בעברית
+        HEBREW OPTION C=>אפשרות ג בעברית
+        HEBREW OPTION D=>אפשרות ד בעברית
+        HEBREW EXPLANATION=>הסבר בעברית
+        A translation requires four answers.=>תרגום דורש ארבע תשובות.
+        A translation requires four distinct answers.=>תרגום דורש ארבע תשובות שונות.
+        Translated text must contain 1 to 8192 characters.=>טקסט מתורגם חייב להכיל בין 1 ל־8192 תווים.
+        Correct answer recorded.=>נרשמה תשובה נכונה.
+        The question workbook was recovered from its authenticated backup.=>חוברת השאלות שוחזרה מהגיבוי המאומת שלה.
+        Neither the question workbook nor its authenticated backup is usable. Existing files were preserved.=>לא ניתן להשתמש בחוברת השאלות או בגיבוי המאומת שלה. הקבצים הקיימים נשמרו.
+        Incorrect answer recorded.=>נרשמה תשובה שגויה.
         Thunder=>רעם
         """;
 }
