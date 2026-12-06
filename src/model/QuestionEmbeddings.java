@@ -1,18 +1,23 @@
 package model;
 
-import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
-import ai.djl.util.Utils;
-import ai.onnxruntime.*;
 import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.nio.LongBuffer;
 import java.nio.file.*;
 import java.util.*;
 
-/** Local multilingual MiniLM inference using the model's tokenizer and masked mean pooling. */
+/**
+ * Local multilingual MiniLM inference using the model's tokenizer and masked mean pooling.
+ * The optional ONNX Runtime and tokenizer libraries are reached by reflection, so the project
+ * compiles without them; when they are missing, the constructor throws and QuestionAnalysis
+ * falls back to the exact-text duplicate check.
+ */
 final class QuestionEmbeddings {
-    private final OrtEnvironment environment;
-    private final OrtSession session;
-    private final HuggingFaceTokenizer tokenizer;
+    private final Object environment;   // ai.onnxruntime.OrtEnvironment
+    private final Object session;       // ai.onnxruntime.OrtSession
+    private final Object tokenizer;     // ai.djl.huggingface.tokenizers.HuggingFaceTokenizer
+    private final Class<?> tensorClass; // ai.onnxruntime.OnnxTensor
 
     QuestionEmbeddings() throws Exception {
         Path assets = assets();
@@ -21,18 +26,36 @@ final class QuestionEmbeddings {
         if (!Files.isRegularFile(model) || !Files.isRegularFile(vocabulary)) {
             throw new IOException("Question model files are missing.");
         }
-        environment = OrtEnvironment.getEnvironment();
+        Class<?> environmentClass = load("ai.onnxruntime.OrtEnvironment");
+        Class<?> sessionClass = load("ai.onnxruntime.OrtSession");
+        Class<?> optionsClass = load("ai.onnxruntime.OrtSession$SessionOptions");
+        tensorClass = load("ai.onnxruntime.OnnxTensor");
+        environment = environmentClass.getMethod("getEnvironment").invoke(null);
         tokenizer = loadTokenizer(vocabulary);
-        try (var options = new OrtSession.SessionOptions()) {
-            options.setIntraOpNumThreads(2);
-            session = environment.createSession(model.toString(),options);
+        Object options = optionsClass.getConstructor().newInstance();
+        try {
+            optionsClass.getMethod("setIntraOpNumThreads", int.class).invoke(options, 2);
+            session = environmentClass.getMethod("createSession", String.class, optionsClass)
+                    .invoke(environment, model.toString(), options);
         } catch (Exception | LinkageError ex) {
-            tokenizer.close();
+            ((AutoCloseable) tokenizer).close();
             throw ex;
+        } finally {
+            ((AutoCloseable) options).close();
         }
     }
 
-    private static synchronized HuggingFaceTokenizer loadTokenizer(Path vocabulary) throws IOException {
+    private static Class<?> load(String name) throws IOException {
+        try {
+            return Class.forName(name, true, QuestionEmbeddings.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError missing) {
+            throw new IOException("Optional question analysis library is missing: " + name, missing);
+        }
+    }
+
+    private static synchronized Object loadTokenizer(Path vocabulary) throws Exception {
+        Class<?> tokenizerClass = load("ai.djl.huggingface.tokenizers.HuggingFaceTokenizer");
+        Class<?> utils = load("ai.djl.util.Utils");
         String os=System.getProperty("os.name").toLowerCase(Locale.ROOT);
         String arch=System.getProperty("os.arch");
         String platformArch=switch(arch) {
@@ -45,13 +68,14 @@ final class QuestionEmbeddings {
         List<String> files=os.startsWith("windows")
                 ? List.of("libwinpthread-1.dll","libgcc_s_seh-1.dll","libstdc++-6.dll",library)
                 : List.of(library);
-        Path cache=Utils.getCacheDir().resolve("cheetah-question-tokenizer-0.33.0").resolve(platform);
+        Path cache=((Path) utils.getMethod("getCacheDir").invoke(null))
+                .resolve("cheetah-question-tokenizer-0.33.0").resolve(platform);
         Files.createDirectories(cache);
         // Resolve JNI directly from the tokenizer JAR when it is reached through the app manifest.
         for(String file:files) {
             Path destination=cache.resolve(file);
             if(Files.isRegularFile(destination)) continue;
-            try(var nativeFile=HuggingFaceTokenizer.class.getResourceAsStream("/native/lib/"+platform+"/cpu/"+file)) {
+            try(InputStream nativeFile=tokenizerClass.getResourceAsStream("/native/lib/"+platform+"/cpu/"+file)) {
                 if(nativeFile==null) throw new IOException("Bundled question tokenizer is unavailable for "+platform);
                 Path temporary=Files.createTempFile(cache,"tokenizer-",".tmp");
                 try {
@@ -66,7 +90,8 @@ final class QuestionEmbeddings {
         String key="RUST_LIBRARY_PATH";
         String previous=System.setProperty(key,cache.resolve(library).toAbsolutePath().toString());
         try {
-            return HuggingFaceTokenizer.newInstance(vocabulary,Map.of("truncation","true","maxLength","128"));
+            return tokenizerClass.getMethod("newInstance", Path.class, Map.class)
+                    .invoke(null, vocabulary, Map.of("truncation","true","maxLength","128"));
         } finally {
             if(previous==null) System.clearProperty(key);
             else System.setProperty(key,previous);
@@ -84,24 +109,32 @@ final class QuestionEmbeddings {
         return source.getParent().resolve("model");
     }
 
-    float[] embed(String text) throws OrtException {
-        var encoded = tokenizer.encode(text);
-        long[] ids = encoded.getIds(), mask = encoded.getAttentionMask();
+    float[] embed(String text) throws Exception {
+        Object encoded = tokenizer.getClass().getMethod("encode", String.class).invoke(tokenizer, text);
+        Class<?> encoding = encoded.getClass();
+        long[] ids = (long[]) encoding.getMethod("getIds").invoke(encoded);
+        long[] mask = (long[]) encoding.getMethod("getAttentionMask").invoke(encoded);
+        long[] typeIds = (long[]) encoding.getMethod("getTypeIds").invoke(encoded);
         long[] shape = {1, ids.length};
         if (ids.length < 1 || ids.length > 128) throw new IllegalArgumentException("Invalid tokenizer length");
-        try (var input = tensor(ids,shape); var attention = tensor(mask,shape);
-             var types = tensor(encoded.getTypeIds(),shape)) {
-            Map<String,OnnxTensor> inputs = new HashMap<>();
+        try (AutoCloseable input = tensor(ids,shape); AutoCloseable attention = tensor(mask,shape);
+             AutoCloseable types = tensor(typeIds,shape)) {
+            Map<String,Object> inputs = new HashMap<>();
             inputs.put("input_ids",input);
             inputs.put("attention_mask",attention);
-            if (session.getInputNames().contains("token_type_ids")) inputs.put("token_type_ids",types);
-            try (var result = session.run(inputs)) {
-                float[][] tokens = ((float[][][])result.get("last_hidden_state").orElseThrow().getValue())[0];
+            @SuppressWarnings("unchecked")
+            Set<String> names = (Set<String>) session.getClass().getMethod("getInputNames").invoke(session);
+            if (names.contains("token_type_ids")) inputs.put("token_type_ids",types);
+            Method run = session.getClass().getMethod("run", Map.class);
+            try (AutoCloseable result = (AutoCloseable) run.invoke(session, inputs)) {
+                Optional<?> output = (Optional<?>) result.getClass().getMethod("get", String.class).invoke(result, "last_hidden_state");
+                Object value = output.orElseThrow();
+                float[][] tokens = ((float[][][]) value.getClass().getMethod("getValue").invoke(value))[0];
                 float[] pooled = new float[tokens[0].length];
                 for(int i=0;i<tokens.length;i++) if(mask[i]!=0)
                     for(int j=0;j<pooled.length;j++) pooled[j]+=tokens[i][j];
                 double sum=0;
-                for(float value:pooled) sum+=value*value;
+                for(float v:pooled) sum+=v*v;
                 double norm=Math.sqrt(sum);
                 if (!(norm>0) || !Double.isFinite(norm)) throw new IllegalStateException("Invalid question embedding");
                 for(int i=0;i<pooled.length;i++) pooled[i]/=norm;
@@ -110,7 +143,9 @@ final class QuestionEmbeddings {
         }
     }
 
-    private OnnxTensor tensor(long[] data,long[] shape) throws OrtException {
-        return OnnxTensor.createTensor(environment,LongBuffer.wrap(data),shape);
+    private AutoCloseable tensor(long[] data,long[] shape) throws Exception {
+        Class<?> environmentClass = environment.getClass();
+        Method create = tensorClass.getMethod("createTensor", environmentClass, LongBuffer.class, long[].class);
+        return (AutoCloseable) create.invoke(null, environment, LongBuffer.wrap(data), shape);
     }
 }
