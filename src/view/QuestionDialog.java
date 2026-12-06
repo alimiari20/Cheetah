@@ -43,6 +43,7 @@ public final class QuestionDialog {
         root.add(heading,BorderLayout.NORTH);
         JPanel center=new UiKit.GlassCard(new BorderLayout(0,13));center.setBorder(new EmptyBorder(15,18,17,18));
         JTextArea prompt=UiKit.area(question.text(),4);prompt.setEditable(false);prompt.setFocusable(false);
+        Messages.bind(prompt, () -> prompt.setText(question.prompt(Messages.isHebrew())));
         prompt.setFont(Theme.font(17,Font.BOLD));
         center.add(prompt,BorderLayout.NORTH);
         JPanel answers=UiKit.transparent(new GridLayout(4,1,0,9));
@@ -51,28 +52,39 @@ public final class QuestionDialog {
             int index=i;
             JRadioButton option=new JRadioButton();
             radio[i]=option;
-            Messages.bind(option, () -> option.setText("  "
-                    + (char)((Messages.isHebrew() ? 'א' : 'A')+index) + "    " + question.choices().get(index)));
+            Messages.bind(option, () -> {
+                boolean hebrew = Messages.isHebrew();
+                String label = (char)((hebrew ? 'א' : 'A') + index) + "    " + question.answers(hebrew).get(index);
+                option.setText(answerLabel(label, hebrew));
+                option.getAccessibleContext().setAccessibleName(label);
+            });
             Theme.background(radio[i],SECONDARY);Theme.foreground(radio[i],TEXT);
             radio[i].setFont(Theme.font(13,Font.PLAIN));radio[i].setFocusPainted(false);
             radio[i].setOpaque(true);radio[i].setBorder(new EmptyBorder(12,10,12,10));
             group.add(radio[i]);answers.add(radio[i]);
         }
-        center.add(answers,BorderLayout.CENTER);
+        var answerScroll = new JScrollPane(answers);
+        answerScroll.setBorder(BorderFactory.createEmptyBorder());
+        answerScroll.setOpaque(false);
+        answerScroll.getViewport().setOpaque(false);
+        answerScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        answerScroll.getVerticalScrollBar().setUnitIncrement(16);
+        center.add(answerScroll,BorderLayout.CENTER);
         JLabel feedback=Theme.label("Select one answer to continue.",12,Font.BOLD,MUTED);
         JTextArea explanation=UiKit.area("",3);explanation.setEditable(false);explanation.setFocusable(false);
+        Messages.bind(explanation, () -> explanation.setText(question.rationale(Messages.isHebrew())));
         explanation.setVisible(false);
         JPanel bottom=UiKit.transparent(new BorderLayout(0,10));
         bottom.add(feedback,BorderLayout.NORTH);bottom.add(explanation,BorderLayout.CENTER);
         JButton apply=Theme.button("CHECK ANSWER",true);
         bottom.add(apply,BorderLayout.SOUTH);center.add(bottom,BorderLayout.SOUTH);
         root.add(center,BorderLayout.CENTER);
-        AtomicBoolean correct=new AtomicBoolean(false),answered=new AtomicBoolean(false);
+        AtomicBoolean correct=new AtomicBoolean(false),answered=new AtomicBoolean(false),submitting=new AtomicBoolean(false);
         int[] choice = {-1};
         Consumer<GameEvent.QuestionAnswered> showFeedback=result->{
             int selected=result.selected();
             choice[0]=selected;
-            boolean success=result.correct();correct.set(success);answered.set(true);
+            boolean success=result.correct();correct.set(success);
             for(int i=0;i<4;i++){
                 radio[i].setEnabled(false);
                 if(i==question.correctIndex()){Theme.foreground(radio[i],SUCCESS);radio[i].setFont(Theme.font(13,Font.BOLD));}
@@ -81,17 +93,34 @@ public final class QuestionDialog {
             Theme.foreground(feedback,success?SUCCESS:DANGER);
             Messages.set(feedback,success?"✓  CORRECT!  MOVE "+question.movementReward()+" SQUARES FORWARD":
                  "✕  INCORRECT. MOVE "+question.movementReward()+" SQUARES BACK.");
-            explanation.setText(question.explanation());explanation.setVisible(true);
+            explanation.setVisible(true);
             Messages.set(apply,"APPLY MOVEMENT & CONTINUE  →");
             dialog.pack();dialog.setSize(Math.max(dialog.getWidth(),600),Math.min(720,dialog.getHeight()));
             dialog.setLocationRelativeTo(owner);
+            answered.set(true);
         };
         Runnable submit=()->{
             if(answered.get()){dialog.dispose();return;}
+            if (submitting.get()) return;
             int selected=-1;for(int i=0;i<4;i++)if(radio[i].isSelected()){selected=i;break;}
             if(selected<0){Messages.set(feedback,"Please select A, B, C or D.");return;}
-            if(session!=null) session.submitAnswer(pending, selected);
-            else showFeedback.accept(new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex()));
+            if (session != null) {
+                submitting.set(true);
+                try {
+                    session.submitAnswer(pending, selected);
+                } finally {
+                    submitting.set(false);
+                }
+                if (!answered.get()) {
+                    var recorded = session.submittedAnswer(pending);
+                    choice[0] = recorded.selected();
+                    correct.set(recorded.correct());
+                    for (JRadioButton option : radio) option.setEnabled(false);
+                    Messages.set(feedback, recorded.correct() ? "Correct answer recorded." : "Incorrect answer recorded.");
+                    Messages.set(apply, "APPLY MOVEMENT & CONTINUE  →");
+                    answered.set(true);
+                }
+            } else showFeedback.accept(new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex()));
         };
         apply.addActionListener(e->submit.run());
         GlobalHeader.install(dialog,root);dialog.setSize(670,660);dialog.setMinimumSize(new Dimension(580,500));
@@ -100,7 +129,7 @@ public final class QuestionDialog {
         Timer think=new Timer(850,event -> {
             radio[automaticAnswer].setSelected(true);
             submit.run();
-            finish.start();
+            if (answered.get()) finish.start();
         });
         think.setRepeats(false);
         if (automaticAnswer>=0) {
@@ -115,8 +144,16 @@ public final class QuestionDialog {
         try { dialog.setVisible(true); } finally {
             think.stop();
             finish.stop();
-            if(observer!=null) observer.setQuestionFeedback(null);
+            if(observer!=null) observer.clearQuestionFeedback(showFeedback);
         }
         return new Result(choice[0],correct.get());
+    }
+
+    private static String answerLabel(String text, boolean hebrew) {
+        if (text.length() <= 64 && text.indexOf('\n') < 0 && text.indexOf('\r') < 0) return "  " + text;
+        String escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\r\n", "\n").replace('\r', '\n').replace("\n", "<br>");
+        return "<html><div style='width: 420px' align='" + (hebrew ? "right" : "left") + "'>"
+                + escaped + "</div></html>";
     }
 }
