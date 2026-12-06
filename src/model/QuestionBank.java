@@ -51,7 +51,8 @@ public final class QuestionBank {
         Collections.shuffle(order, choiceRandom);
         Question displayed = new Question(original.id(), original.difficulty(), original.category(),
                 original.text(), order.stream().map(original.choices()::get).toList(),
-                order.indexOf(original.correctIndex()), original.explanation());
+                order.indexOf(original.correctIndex()), original.explanation(),
+                original.hebrew() == null ? null : original.hebrew().inOrder(order));
         return new Presentation(original, displayed, order);
     }
 

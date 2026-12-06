@@ -37,8 +37,7 @@ class QuestionBankIntegrityTest {
     void minimumAndDifficultyCoverageAreBothRequiredAtTheTsvBoundary() throws IOException {
         var repository = new QuestionRepository(directory.resolve("questions.tsv"));
         var questions = repository.readExcel();
-        repository.saveAll(questions);
-        var rows = records(directory.resolve("questions.tsv"));
+        var rows = LegacyQuestionFixture.rows(questions);
         var balanced = new ArrayList<>(rows);
         for (String level : List.of("easy", "medium", "hard")) {
             balanced.remove(balanced.stream().filter(row -> row.split("\t")[2].equals(level)).findFirst().orElseThrow());
@@ -63,7 +62,7 @@ class QuestionBankIntegrityTest {
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
         repository.saveAll(questions);
-        var rows = new ArrayList<>(records(file));
+        var rows = new ArrayList<>(LegacyQuestionFixture.rows(questions));
         String original = rows.get(0);
         rows.set(0, rows.get(1));
         assertThrows(IOException.class, () -> parse(rows));
@@ -79,9 +78,9 @@ class QuestionBankIntegrityTest {
         var q = badId.get(0);
         badId.set(0, new Question("split\nrecord", q.difficulty(), q.category(), q.text(),
                 q.choices(), q.correctIndex(), q.explanation()));
-        String saved = Files.readString(file);
+        byte[] saved = Files.readAllBytes(repository.workbookPath());
         assertThrows(IllegalArgumentException.class, () -> repository.saveAll(badId));
-        assertEquals(saved, Files.readString(file));
+        assertArrayEquals(saved, Files.readAllBytes(repository.workbookPath()));
     }
 
     @ParameterizedTest
@@ -96,26 +95,27 @@ class QuestionBankIntegrityTest {
         questions.set(0, distinct);
         repository.saveAll(questions);
         assertEquals(questions, repository.list());
-        String saved = Files.readString(file);
+        byte[] saved = Files.readAllBytes(repository.workbookPath());
 
         var invalid = new Question(question.id(), question.difficulty(), question.category(),
                 question.text(), List.of("Alpha", duplicate, "Gamma", "Delta"), 0, question.explanation());
         questions.set(0, invalid);
         assertTrue(assertThrows(IllegalArgumentException.class, () -> repository.saveAll(questions))
                 .getMessage().contains("four distinct answers"));
-        assertEquals(saved, Files.readString(file));
+        assertArrayEquals(saved, Files.readAllBytes(repository.workbookPath()));
         Path newFile = directory.resolve("new.tsv");
         assertThrows(IllegalArgumentException.class, () -> new QuestionRepository(newFile).saveAll(questions));
         assertFalse(Files.exists(newFile));
 
-        var rows = new ArrayList<>(records(file));
+        var rows = new ArrayList<>(LegacyQuestionFixture.rows(List.of(distinct)));
+        rows.addAll(LegacyQuestionFixture.rows(questions.subList(1, questions.size())));
         var fields = rows.get(0).split("\t", -1);
         fields[8] = java.util.Base64.getEncoder().encodeToString(duplicate.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         rows.set(0, String.join("\t", fields));
         Files.write(newFile, rows);
         var legacy = new QuestionRepository(newFile);
         assertTrue(assertThrows(IOException.class, legacy::list).getMessage().contains("four distinct answers"));
-        assertTrue(legacy.loadForPlay().recovered());
+        assertThrows(IOException.class, legacy::loadForPlay);
     }
 
     @Test
@@ -124,11 +124,11 @@ class QuestionBankIntegrityTest {
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
         repository.saveAll(questions);
-        Files.delete(file);
+        Files.delete(repository.workbookPath());
         var fallback = repository.loadForPlay();
         assertTrue(fallback.recovered());
         assertEquals(questions, fallback.questions());
-        assertFalse(Files.exists(file));
+        assertTrue(Files.exists(repository.workbookPath()));
         repository.saveAll(questions);
         assertFalse(repository.loadForPlay().recovered());
     }
@@ -139,9 +139,8 @@ class QuestionBankIntegrityTest {
         Path file = directory.resolve("questions.tsv");
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
-        Path fixture = directory.resolve("fixture.tsv");
-        new QuestionRepository(fixture).saveAll(questions);
-        Files.writeString(file, String.join(lineEnding, records(fixture)) + lineEnding);
+        String legacy = String.join(lineEnding, LegacyQuestionFixture.rows(questions)) + lineEnding;
+        Files.writeString(file, legacy);
         assertEquals(questions, repository.list());
         assertFalse(repository.loadForPlay().recovered());
 
@@ -150,7 +149,8 @@ class QuestionBankIntegrityTest {
         edited.set(0, new Question(q.id(), q.difficulty(), q.category(), q.text(), q.choices(),
                 (q.correctIndex() + 1) % 4, q.explanation()));
         repository.saveAll(edited);
-        assertTrue(Files.readString(file).startsWith("# SHA-256: "));
+        assertEquals(legacy, Files.readString(file));
+        assertArrayEquals(Files.readAllBytes(repository.backupPath()), Files.readAllBytes(repository.workbookPath()));
         assertEquals(edited, new QuestionRepository(file).list());
         repository.saveAll(questions);
         assertEquals(questions, new QuestionRepository(file).list());
@@ -161,7 +161,7 @@ class QuestionBankIntegrityTest {
         Path file = directory.resolve("questions.tsv");
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
-        repository.saveAll(questions);
+        LegacyQuestionFixture.signed(file, questions);
         var content = new ArrayList<>(Files.readAllLines(file));
         int row = 2;
         var fields = content.get(row).split("\t", -1);
@@ -172,34 +172,34 @@ class QuestionBankIntegrityTest {
         var reopened = new QuestionRepository(file);
         String changed = Files.readString(file);
         assertTrue(assertThrows(IOException.class, reopened::list).getMessage().contains("checksum"));
-        var recovered = reopened.loadForPlay();
-        assertTrue(recovered.recovered());
-        assertEquals(questions, recovered.questions());
+        assertThrows(IOException.class, reopened::loadForPlay);
         assertThrows(IOException.class, () -> reopened.saveAll(questions));
         assertEquals(changed, Files.readString(file));
     }
 
     @Test
-    void aMissingOrCorruptLocalFileDoesNotPreventGameplayOrGetReplaced() throws IOException {
-        Path file = directory.resolve("questions.tsv");
+    void aCorruptPrimaryUsesAuthenticatedBackupAndPreservesTheDamagedCopy() throws IOException {
+        Path file = directory.resolve("questions.xlsx");
         var repository = new QuestionRepository(file);
         var pristine = repository.loadForPlay();
         assertFalse(pristine.recovered());
         assertEquals(repository.readExcel(), pristine.questions());
-        assertFalse(Files.exists(file));
+        assertTrue(Files.exists(file));
 
         byte[] broken = {(byte) 0xc3, 0x28};
         Files.write(file, broken);
-        assertThrows(IOException.class, repository::list);
         var backup = repository.loadForPlay();
         assertTrue(backup.recovered());
         assertEquals(pristine.questions(), backup.questions());
+        try (var files = Files.newDirectoryStream(directory, "questions-corrupt-*.xlsx")) {
+            assertArrayEquals(broken, Files.readAllBytes(files.iterator().next()));
+        }
+        Files.write(file, broken);
+        Files.write(repository.backupPath(), broken);
+        assertThrows(IOException.class, repository::list);
         assertThrows(IOException.class, () -> repository.saveAll(backup.questions()));
         assertArrayEquals(broken, Files.readAllBytes(file));
-    }
-
-    private static List<String> records(Path path) throws IOException {
-        return Files.readAllLines(path).stream().filter(row -> row.startsWith("QUESTION\t")).toList();
+        assertArrayEquals(broken, Files.readAllBytes(repository.backupPath()));
     }
 
     private static List<Question> parse(List<String> rows) throws IOException {

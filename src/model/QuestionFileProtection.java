@@ -14,12 +14,14 @@ import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
 import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.UserPrincipalNotFoundException;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -28,6 +30,7 @@ import java.util.Set;
 /** Access controls for local saves and keyed detection of changes to saved banks. */
 final class QuestionFileProtection {
     private static final int KEY_LENGTH = 32;
+    private static final int TAG_HEX_LENGTH = 64;
     private static final Set<PosixFilePermission> OWNER_RW =
             Set.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
 
@@ -46,7 +49,8 @@ final class QuestionFileProtection {
     }
 
     static void protectExistingBank(Path file) throws IOException {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return;
+        var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!attributes.isRegularFile()) throw new IOException("The local question bank must be a regular file.");
         try {
             if (Files.getFileAttributeView(file, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS) == null
                     && Files.getFileAttributeView(file, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS) == null) {
@@ -59,6 +63,10 @@ final class QuestionFileProtection {
     }
 
     static String authenticate(Path bank, String content) throws IOException {
+        return authenticate(bank, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static String authenticate(Path bank, byte[] content) throws IOException {
         return HexFormat.of().formatHex(tag(loadOrCreateKey(bank), content));
     }
 
@@ -76,6 +84,14 @@ final class QuestionFileProtection {
     }
 
     static void verify(Path bank, String content, String expectedTag) throws IOException {
+        verify(bank, content.getBytes(StandardCharsets.UTF_8), expectedTag);
+        commitAuthentication(bank);
+    }
+
+    static void verify(Path bank, byte[] content, String expectedTag) throws IOException {
+        if (expectedTag == null || expectedTag.length() != TAG_HEX_LENGTH) {
+            throw new IOException("Question bank authentication failed.");
+        }
         byte[] expected;
         try {
             expected = HexFormat.of().parseHex(expectedTag);
@@ -91,11 +107,14 @@ final class QuestionFileProtection {
         if (!MessageDigest.isEqual(expected, tag(key, content))) {
             throw new IOException("Question bank authentication failed.");
         }
-        commitAuthentication(bank);
     }
 
     static boolean hasKey(Path bank) {
         return !Files.notExists(keyPath(bank), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    static boolean hasKeyArtifacts(Path bank) {
+        return hasKey(bank) || !Files.notExists(pendingKeyPath(bank), LinkOption.NOFOLLOW_LINKS);
     }
 
     private static Path keyPath(Path bank) {
@@ -124,15 +143,17 @@ final class QuestionFileProtection {
     }
 
     private static byte[] readKey(Path path) throws IOException {
-        var attributes = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class,
-                LinkOption.NOFOLLOW_LINKS);
+        var attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         if (!attributes.isRegularFile() || attributes.size() != KEY_LENGTH
                 || !ownedByCurrentUser(path) || !ownerOnly(path)) {
             throw new IOException("Invalid question bank authentication key.");
         }
         try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
             byte[] key = input.readNBytes(KEY_LENGTH + 1);
-            if (key.length != KEY_LENGTH) throw new IOException("Invalid question bank authentication key.");
+            if (key.length != KEY_LENGTH) {
+                Arrays.fill(key, (byte) 0);
+                throw new IOException("Invalid question bank authentication key.");
+            }
             return key;
         }
     }
@@ -154,13 +175,18 @@ final class QuestionFileProtection {
         try {
             return readEffectiveKey(bank);
         } catch (NoSuchFileException missing) {
-            byte[] key = new byte[KEY_LENGTH];
-            new SecureRandom().nextBytes(key);
             Path pending = pendingKeyPath(bank);
             Path temporary = Files.createTempFile(pending.getParent(), "cheetah-question-key-", ".tmp");
+            byte[] key = new byte[KEY_LENGTH];
             try {
                 restrictToOwner(temporary);
-                Files.write(temporary, key);
+                new SecureRandom().nextBytes(key);
+                try (var output = java.nio.channels.FileChannel.open(temporary,
+                        java.nio.file.StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+                    var buffer = java.nio.ByteBuffer.wrap(key);
+                    while (buffer.hasRemaining()) output.write(buffer);
+                    output.force(true);
+                }
                 try {
                     Files.move(temporary, pending);
                 } catch (FileAlreadyExistsException otherWriter) {
@@ -168,18 +194,21 @@ final class QuestionFileProtection {
                 }
                 return readEffectiveKey(bank);
             } finally {
+                Arrays.fill(key, (byte) 0);
                 Files.deleteIfExists(temporary);
             }
         }
     }
 
-    private static byte[] tag(byte[] key, String content) throws IOException {
+    private static byte[] tag(byte[] key, byte[] content) throws IOException {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));
-            return mac.doFinal(content.getBytes(StandardCharsets.UTF_8));
+            return mac.doFinal(content);
         } catch (GeneralSecurityException failure) {
             throw new IOException("Cannot authenticate the local question bank.", failure);
+        } finally {
+            Arrays.fill(key, (byte) 0);
         }
     }
 }

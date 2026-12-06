@@ -54,17 +54,19 @@ public final class QuestionEditorWorkflowTests {
         ((JTextArea)get(page,"explanation")).setText("A fixture explanation.");
         var choices=(JTextField[])get(page,"options");
         for(int i=0;i<4;i++)choices[i].setText("Option "+i);
-        Path local=root.resolve(".cheetah-ludo/questions.tsv");
+        var repository = new QuestionRepository();
+        Path local = repository.workbookPath();
+        byte[] initialized = Files.readAllBytes(local);
         JButton save=(JButton)get(page,"save");
         prompt.setText("How should a gardener prune dormant rose bushes in winter?");
         rejectDuplicateChoices(frame, save, choices);
-        check(!Files.exists(local),"A new question with duplicate choices does not write");
+        check(java.util.Arrays.equals(initialized, Files.readAllBytes(local)), "Duplicate choices do not change the workbook");
         prompt.setText(QuestionAnalysisTests.EXISTING.toUpperCase(java.util.Locale.ROOT));
         clickAndObserve(frame,save,"Duplicate question review",dialog->{
             check(button(dialog,"SAVE AS INTENTIONALLY DIFFERENT")==null,"Exact duplicates cannot be saved");
             button(dialog,"EDIT QUESTION").doClick(0);
         });
-        check(!Files.exists(local),"Exact duplicate did not write");
+        check(java.util.Arrays.equals(initialized, Files.readAllBytes(local)), "Exact duplicate did not write");
         prompt.setText(QuestionAnalysisTests.PARAPHRASE);
         clickAndObserve(frame,save,"Duplicate question review",dialog->{
             check(find(dialog,JTextArea.class).stream().anyMatch(a->a.getText().equals(QuestionAnalysisTests.EXISTING)),
@@ -75,7 +77,7 @@ public final class QuestionEditorWorkflowTests {
                     && a.getText().contains("Existing difficulty:")),"Measured score and source difficulty appear");
             button(dialog,"CANCEL").doClick(0);
         });
-        check(!Files.exists(local),"Cancel prevents a write");
+        check(java.util.Arrays.equals(initialized, Files.readAllBytes(local)), "Cancel prevents a write");
         JButton suggest=(JButton)get(page,"suggest");
         var difficulty=(JComboBox<?>)get(page,"difficulty");
         choices[0].setText("");
@@ -88,17 +90,23 @@ public final class QuestionEditorWorkflowTests {
         clickAndObserve(frame,suggest,"Difficulty recommendation",dialog->
                 button(dialog,"USE RECOMMENDATION").doClick(0));
         check(difficulty.getSelectedItem()==Difficulty.EASY,"Accept changes only the selected difficulty");
-        check(!Files.exists(local),"Recommendation does not save");
+        check(java.util.Arrays.equals(initialized, Files.readAllBytes(local)), "Recommendation does not save");
         difficulty.setSelectedItem(Difficulty.HARD);
+        ((JTextArea)get(page,"hebrewPrompt")).setText("מה מטרת הדרישה?");
+        ((JTextArea)get(page,"hebrewExplanation")).setText("הדרישה מתארת את התנהגות המערכת.");
+        var hebrewOptions = (JTextField[]) get(page,"hebrewOptions");
+        for (int i=0; i<4; i++) hebrewOptions[i].setText("אפשרות " + i);
         clickAndObserve(frame,save,"Duplicate question review",dialog->
                 button(dialog,"SAVE AS INTENTIONALLY DIFFERENT").doClick(0));
         var edited=new QuestionRepository().list().stream().filter(q->q.text().equals(QuestionAnalysisTests.PARAPHRASE)).findFirst().orElseThrow();
         check(edited.difficulty()==Difficulty.HARD,"Explicit save preserves the administrator's override");
+        check(edited.hebrew().prompt().equals("מה מטרת הדרישה?"), "Bilingual Admin save persists to the reopened workbook");
+        check(!java.util.Arrays.equals(initialized, Files.readAllBytes(local)), "Admin add changes the physical workbook");
         var list=(JList<?>)get(page,"list");
         list.setSelectedValue(edited,true);
-        String saved=Files.readString(local);
+        byte[] saved=Files.readAllBytes(local);
         rejectDuplicateChoices(frame, save, choices);
-        check(saved.equals(Files.readString(local)),"An edit with duplicate choices does not change the bank");
+        check(java.util.Arrays.equals(saved, Files.readAllBytes(local)), "An edit with duplicate choices does not change the bank");
         clickAndObserve(frame,suggest,"Difficulty recommendation",dialog->
                 button(dialog,"CANCEL").doClick(0));
         check(difficulty.getSelectedItem()==Difficulty.HARD,"Dismissing a suggestion leaves the edited difficulty");
@@ -123,18 +131,46 @@ public final class QuestionEditorWorkflowTests {
         clickAndObserve(frame,save,"Question bank",JDialog::dispose);
         check(new QuestionRepository().list().stream().anyMatch(q->q.id().equals(edited.id())
                 && q.text().equals(prompt.getText())),"Unrelated prompt saves through the edit workflow");
-        var repository=new QuestionRepository();
-        repository.saveAll(repository.list().stream().filter(q->!q.text().equals(QuestionAnalysisTests.EXISTING)).toList());
+        String deleted = repository.list().stream().filter(q->q.text().equals(QuestionAnalysisTests.EXISTING))
+                .findFirst().orElseThrow().id();
+        byte[] beforeDelete = Files.readAllBytes(local);
+        controller.deleteQuestion(deleted);
+        check(!java.util.Arrays.equals(beforeDelete, Files.readAllBytes(local)), "Admin delete rewrites the workbook");
+        check(repository.list().stream().noneMatch(q -> q.id().equals(deleted)), "Admin delete survives a new read");
         controller.questionAdmin();
         ((JButton)get(page,"add")).doClick(0);
         prompt.setText(QuestionAnalysisTests.PARAPHRASE);
         ((JTextArea)get(page,"explanation")).setText("An explanation for this draft.");
         for(int i=0;i<4;i++) choices[i].setText("Option "+i);
-        clickAndObserve(frame,save,"Duplicate question review",dialog->{
-            check(find(dialog,JTextArea.class).stream().anyMatch(a->a.getText().equals(QuestionAnalysisTests.EXISTING)),
-                    "Original Excel question still participates after local deletion");
-            button(dialog,"CANCEL").doClick(0);
-        });
+        clickAndObserve(frame,save,"Question bank",JDialog::dispose);
+        check(new QuestionRepository().list().stream().anyMatch(q->q.text().equals(QuestionAnalysisTests.PARAPHRASE)),
+                "A removed factory question does not compete with the authoritative workbook during analysis");
+        byte[] latest = Files.readAllBytes(local);
+        check(java.util.Arrays.equals(latest, Files.readAllBytes(repository.backupPath())), "Backup contains the latest Admin changes");
+        Files.delete(local);
+        var recovered = new QuestionRepository().loadForPlay();
+        check(recovered.recovered(), "Gameplay recovers without a primary");
+        check(recovered.questions().stream().noneMatch(q->q.id().equals(deleted)), "Recovery preserves Admin deletion");
+        check(recovered.questions().stream().anyMatch(q->q.id().equals(edited.id()) && q.hebrew()!=null),
+                "Recovery preserves the edited bilingual question");
+        check(java.util.Arrays.equals(latest, Files.readAllBytes(local)), "Recovery restores the exact Excel workbook bytes");
+
+        controller.logoutAdmin();
+        var unauthorized = new JButton("Synthetic unauthorized save");
+        unauthorized.addActionListener(event -> controller.saveQuestion(edited));
+        clickAndObserve(frame, unauthorized, "CHEETAH LUDO  •  ERROR", JDialog::dispose);
+        check(java.util.Arrays.equals(latest, Files.readAllBytes(local)), "Unauthenticated call cannot change the workbook");
+        check(java.util.Arrays.equals(latest, Files.readAllBytes(repository.backupPath())), "Unauthenticated call cannot change the backup");
+
+        var start = GameController.class.getDeclaredMethod("startSession", SetupDialog.Config.class,
+                int.class, List.class);
+        start.setAccessible(true);
+        start.invoke(controller, new SetupDialog.Config(Difficulty.HARD, List.of("Player", "Computer"),
+                List.of(PlayerColor.RED, PlayerColor.BLUE), List.of(AiLevel.HUMAN, AiLevel.HARD)), 0, List.of());
+        var matchBank = (QuestionBank) get(controller, "questions");
+        check(matchBank.all().stream().noneMatch(q -> q.id().equals(deleted)), "Mixed human and AI match reads the workbook deletion");
+        check(matchBank.all().stream().anyMatch(q -> q.id().equals(edited.id()) && q.hebrew()!=null),
+                "Mixed human and AI match shares the recovered bilingual workbook entries");
     }
 
     private static void rejectDuplicateChoices(GameFrame frame,JButton save,JTextField[] choices) {
