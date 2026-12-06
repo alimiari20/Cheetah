@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * First player selection (SRS 3.2.4.3.1 - 3.2.4.3.3).
@@ -68,6 +70,31 @@ class FirstPlayerSelectionTest {
         selection.roll(1);
         assertEquals(FirstPlayerSelection.Result.WINNER, selection.roll(2));
         assertEquals(1, selection.winner());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {3, 4})
+    void repeatedFullRosterTiesNarrowWithoutReinstatingEliminatedPlayers(int players) {
+        var selection = new FirstPlayerSelection(players);
+        for (int round = 1; round <= 2; round++) {
+            assertEquals(round, selection.round());
+            for (int i = 0; i < players; i++) {
+                assertEquals(i, selection.currentRoller());
+                assertEquals(i == players - 1 ? FirstPlayerSelection.Result.TIE
+                        : FirstPlayerSelection.Result.NEXT_PLAYER, selection.roll(6));
+            }
+        }
+        for (int i = 0; i < players; i++) {
+            assertEquals(i, selection.currentRoller());
+            selection.roll(i == 0 || i == players - 1 ? 4 : 3);
+        }
+        assertEquals(List.of(0, players - 1), selection.contenders());
+        assertEquals(4, selection.round());
+        assertEquals(FirstPlayerSelection.Result.NEXT_PLAYER, selection.roll(2));
+        assertEquals(players - 1, selection.currentRoller());
+        assertEquals(FirstPlayerSelection.Result.WINNER, selection.roll(5));
+        assertEquals(players - 1, selection.winner());
+        assertEquals(-1, selection.currentRoller());
     }
 
     @Test

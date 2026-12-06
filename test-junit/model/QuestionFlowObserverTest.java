@@ -686,6 +686,73 @@ class QuestionFlowObserverTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void chainedTurnLossCoalescesAndOnlyTheAffectedPlayerSkips(boolean ai, @TempDir Path directory)
+            throws Exception {
+        onDesktop(directory, Difficulty.MEDIUM, scriptedDraws(
+                new int[]{6, 3, 100, 6, 100, 6, 3, 6, 3, 6, 3},
+                new int[]{5, 1, 10, 0, 60, 0, 0, 0, 0, 0, 0}), fixture -> {
+            fixture.mark(10, "surprise", "");
+            fixture.mark(PlayerColor.BLUE, 21, "surprise", "");
+            fixture.start(4, 22);
+            fixture.useHumanControls();
+            @SuppressWarnings("unchecked")
+            var roles = (Map<PlayerColor, AiLevel>) assertDoesNotThrow(
+                    () -> field("playerControls").get(fixture.controller));
+            roles.put(PlayerColor.BLUE, ai ? AiLevel.HARD : AiLevel.HUMAN);
+            fixture.frame.setPlayerControls(roles);
+            assertFalse(fixture.game.applyTurnLoss(PlayerColor.BLUE));
+            fixture.frame.showGame();
+            fixture.controller.roll();
+            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            assertEquals(1, fixture.game.pendingExtraRolls());
+
+            fixture.dismissDialogs(() -> fixture.clickPiece(fixture.game.findPiece("blue-0")),
+                    "SURPRISE EFFECT", 2);
+            assertEquals(21, fixture.game.findPiece("blue-0").pathIndex());
+            assertEquals(0, fixture.game.temporaryEffectDepth());
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertFalse(fixture.game.hasSkippedTurn(PlayerColor.RED));
+            assertTrue(fixture.game.hasSkippedTurn(PlayerColor.BLUE));
+            assertEquals(1, fixture.game.consecutiveSixes());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+
+            fixture.controller.roll();
+            fixture.controller.pass();
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertFalse(fixture.game.hasSkippedTurn(PlayerColor.BLUE));
+            fixture.controller.roll();
+            fixture.controller.pass();
+            assertEquals(PlayerColor.BLUE, fixture.game.current().color());
+            assertEquals(1, fixture.game.events().stream().filter(e -> e.contains("Human forfeits")).count());
+
+            if (ai) {
+                var loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+                var poll = new Timer(25, event -> {
+                    if (fixture.game.current().color() == PlayerColor.RED) loop.exit();
+                });
+                var deadline = new Timer(6000, event -> loop.exit());
+                deadline.setRepeats(false);
+                poll.start();
+                deadline.start();
+                try {
+                    assertTrue(loop.enter());
+                } finally {
+                    poll.stop();
+                    deadline.stop();
+                }
+            } else {
+                fixture.controller.roll();
+                fixture.controller.pass();
+            }
+            assertEquals(PlayerColor.RED, fixture.game.current().color(),
+                    "The affected player can roll normally on their following turn");
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+            assertTrue(fixture.game.events().stream().anyMatch(e -> e.contains("Human rolled")));
+        });
+    }
+
     @Test
     void controllerRecordsAndReloadsNestedSurpriseSequence(@TempDir Path directory) throws Exception {
         onDesktop(directory, Difficulty.MEDIUM, scriptedDraws(

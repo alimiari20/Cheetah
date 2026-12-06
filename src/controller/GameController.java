@@ -742,7 +742,7 @@ view.setOpponentSelectionIds(Set.of());
                 && !activeControl().automated();
     }
 
-    /** The current player's 30 seconds are over: skip the rest of the turn. */
+    /** Resolves an accepted roll or skips an unrolled turn when the clock expires. */
     @Override
     public void timeOut() {
         if (!canRunHumanTimerAction()) return;
@@ -752,8 +752,12 @@ view.setOpponentSelectionIds(Set.of());
             performRoll();                              // the surprise UltraBoost roll is compulsory too;
             return;                                     // the timer then asks for the move on its next tick
         }
-        if (session.phase() == GameSession.Phase.SELECT_PIECE && !session.legalPieceIds().isEmpty()) {
-            performSelection(AiMoveStrategy.forLevel(AiLevel.EASY).choose(engine, session, aiRandom));
+        if (session.phase() == GameSession.Phase.SELECT_PIECE) {
+            if (session.legalPieceIds().isEmpty()) {
+                performPass();
+            } else {
+                performSelection(AiMoveStrategy.forLevel(AiLevel.EASY).choose(engine, session, aiRandom));
+            }
             return;
         }
         tryAction(() -> {

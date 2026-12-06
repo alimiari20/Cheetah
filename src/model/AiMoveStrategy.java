@@ -1,6 +1,7 @@
 package model;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -97,7 +98,7 @@ public interface AiMoveStrategy {
         Board board = game.board();
         if (board.isHome(opponent.color(), square)) return 0;
         Set<String> blocks = GameEngine.opponentDoubleBlocks(game, opponent.color());
-        boolean[] reaches = new boolean[31];
+        Set<Integer> reaches = new HashSet<>();
         for (Piece foe : opponent.pieces()) {
             if (foe.state() != Piece.State.TRACK) continue;
             List<String> path = foe.route(board);
@@ -106,22 +107,19 @@ public interface AiMoveStrategy {
             if (offset < 0) continue;
             int target = first + offset;
             int distance = offset + 1;
-            if (distance <= 0 || distance >= reaches.length) continue;
+            if (!hard && distance > 6) continue;
             if (path.subList(foe.pathIndex() + 1, target + 1).stream().noneMatch(blocks::contains)) {
-                reaches[distance] = true;
-                if (!hard && distance <= 6) return .20;
+                if (!hard) return .20;
+                reaches.add(distance);
             }
         }
         if (!hard) return 0;
         int outcomes = 0;
-        int sides = Math.max(1, game.difficulty().specialSides());
-        for (int regular = 1; regular <= 6; regular++) {
-            for (int special = 1; special <= sides; special++) {
-                int movement = sides == 1 ? regular : regular * (special - 1);
-                if (reaches[movement]) outcomes++;
-            }
+        var rolls = DiceStrategies.forDifficulty(game.difficulty()).profile().outcomes();
+        for (DiceRoll roll : rolls) {
+            if (reaches.contains(roll.movement())) outcomes++;
         }
-        return (double) outcomes / (6 * sides);
+        return (double) outcomes / rolls.size();
     }
 
     private static double finishPotential(Board board, Piece piece, int index) {

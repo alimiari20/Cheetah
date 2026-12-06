@@ -460,13 +460,13 @@ public final class GameFrame extends JFrame implements GameObserver {
         renderedAutomated=automated;
         rollButton.setEnabled(!automated && session.phase()==GameSession.Phase.ROLL);
         DiceRoll roll=session.dice();regularFace.setValue(roll==null?0:roll.regular());specialFace.setValue(roll==null?0:roll.special());
-        DiceStrategy nextStrategy = roll == null ? GameEngine.nextDiceStrategy(session) : null;
-        boolean showSpecial = roll == null ? !(nextStrategy instanceof EasyDiceStrategy)
+        DiceProfile nextProfile = roll == null ? GameEngine.nextDiceStrategy(session).profile() : null;
+        boolean showSpecial = roll == null ? nextProfile.hasSpecialDie()
                 : session.difficulty() != Difficulty.EASY || roll.ultraBoost();
         specialDieLabel.setVisible(showSpecial);
         specialFace.setVisible(showSpecial);
 
-        boolean ultra = roll == null ? nextStrategy instanceof UltraBoostDiceStrategy : roll.ultraBoost();
+        boolean ultra = roll == null ? nextProfile.isUltraBoost() : roll.ultraBoost();
         String boost = ultra ? "ULTRABOOST" : "BOOST";
         Messages.set(specialDieLabel,showSpecial && roll != null ? boost+"  ×"+roll.multiplier() : boost);   // multiplier shown next to its die
         multiplier.setText(showSpecial && roll != null ? "×" + roll.multiplier() : "");
