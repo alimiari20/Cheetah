@@ -86,13 +86,25 @@ public final class Main {
         }
     }
 
+    /** Copy of the evaluation verifiers packaged inside the JAR (salted PBKDF2 verifiers only, never the secrets). */
+    private static final String PACKAGED_BUNDLE = "/security/admin-evaluation.verifiers";
+
     public static Path evaluationBundlePath() throws IOException {
+        Path beside;
         try {
             Path application = Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             Path directory = Files.isDirectory(application) ? application : application.getParent();
-            return directory.resolve("admin-evaluation.verifiers");
+            beside = directory.resolve("admin-evaluation.verifiers");
         } catch (URISyntaxException | IllegalArgumentException ex) {
             throw new IOException("Unable to locate the evaluation credential bundle.", ex);
+        }
+        if (Files.isRegularFile(beside)) return beside;   // a bundle next to the JAR still comes first
+        try (var input = Main.class.getResourceAsStream(PACKAGED_BUNDLE)) {
+            if (input == null) return beside;             // nothing packaged: the usual "missing" message
+            Path copy = Files.createTempFile("cheetah-evaluation-", ".verifiers");
+            copy.toFile().deleteOnExit();
+            Files.write(copy, input.readNBytes(1025));
+            return copy;
         }
     }
 
