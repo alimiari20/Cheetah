@@ -24,9 +24,16 @@ class SpecialSquareTopologyTest {
         long perimeterProtection = outskirts.stream().filter(c -> c.symbol().equals("star")).count();
         long perimeterQuestions = outskirts.stream().filter(c -> c.symbol().equals("question")).count();
         long perimeterSurprises = outskirts.stream().filter(c -> c.symbol().equals("surprise")).count();
-        assertEquals(difficulty == Difficulty.EASY ? List.of(0L, 0L, 0L)
-                : difficulty == Difficulty.MEDIUM ? List.of(4L, 6L, 2L) : List.of(4L, 3L, 1L),
-                List.of(perimeterProtection, perimeterQuestions, perimeterSurprises));
+        if (difficulty == Difficulty.EASY) {
+            // SRS 3.2.2.3.2 and 3.2.2.3.6: Easy has one 52-square track, and it touches the board's
+            // edge, so a protection square may land there. Easy has no question or surprise squares.
+            assertEquals(4L, board.cells().stream().filter(c -> c.symbol().equals("star")).count());
+            assertEquals(List.of(0L, 0L), List.of(perimeterQuestions, perimeterSurprises));
+            assertTrue(board.cells().stream().noneMatch(c -> c.symbol().equals("question") || c.symbol().equals("surprise")));
+        } else {
+            assertEquals(difficulty == Difficulty.MEDIUM ? List.of(4L, 6L, 2L) : List.of(4L, 3L, 1L),
+                    List.of(perimeterProtection, perimeterQuestions, perimeterSurprises));
+        }
         for (var cell : template.cells()) {
             if (!cell.type().equals("track") || !cell.arrow().equals("-") || cell.symbol().equals("start")) {
                 assertEquals(cell, board.cell(cell.id()));
