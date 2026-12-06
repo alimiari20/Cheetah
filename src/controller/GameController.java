@@ -604,7 +604,9 @@ view.setOpponentSelectionIds(Set.of());
                             return;
                         }
                         refreshQuestionEditor();
-                        Dialogs.showMessageDialog(view,"Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
+                        Dialogs.showMessageDialog(view, questionAnalysis.lastCheckWasTextOnly()
+                                ? "Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked."
+                                : "Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
                     } catch (InterruptedException ex) {
                         Thread.currentThread().interrupt();
                     } catch (java.util.concurrent.ExecutionException ex) {
