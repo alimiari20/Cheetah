@@ -52,7 +52,7 @@ public final class BoardPanel extends JPanel {
         cancelCapture();
         lifeTimer.stop();
         glowTimer.stop();
-        hopTimer.stop();
+        cancelHop();
         super.removeNotify();
     }
 
@@ -171,10 +171,29 @@ public final class BoardPanel extends JPanel {
     private List<String> hopSquares=List.of();                        // squares it hops over, start to end
     private long hopStartedAt;
     private double hopStepMillis;
-    private final javax.swing.Timer hopTimer=new javax.swing.Timer(15,e->repaint());
+    private final javax.swing.Timer hopTimer=new javax.swing.Timer(15,e->tickHop());
+
+    void cancelHop() {
+        hopTimer.stop();
+        hopPieceId = null;
+        hopSquares = List.of();
+        hopStartedAt = 0;
+        hopStepMillis = 0;
+    }
+
+    private void tickHop() {
+        if (hopPieceId == null) return;
+        if (hopProgress() >= hopSquares.size() - 1) cancelHop();
+        repaint();
+    }
+
+    private double hopProgress() {
+        return (System.currentTimeMillis() - hopStartedAt) / hopStepMillis;
+    }
+
     public void setSession(GameSession value) {
         if (session != value) cancelCapture();
-        if(value!=watchedSession){watchedSession=value;lastPathIndex.clear();hopPieceId=null;}
+        if(value!=watchedSession){cancelHop();watchedSession=value;lastPathIndex.clear();}
         else if(value!=null) startHopIfMoved(value);
         if(value!=null) for(Player player:value.players()) for(Piece piece:player.pieces()) lastPathIndex.put(piece.id(),piece.pathIndex());
         session=value;
@@ -200,9 +219,9 @@ public final class BoardPanel extends JPanel {
     /** Draws the hopping hero between two squares with a small jump; returns false when the hop has finished. */
     private boolean drawHop(Graphics2D d,double x,double y,double s){
         int steps=hopSquares.size()-1;
-        double progress=(System.currentTimeMillis()-hopStartedAt)/hopStepMillis;
+        double progress=hopProgress();
         Piece piece=session.findPiece(hopPieceId);
-        if(piece==null || steps<1 || progress>=steps){hopPieceId=null;hopTimer.stop();return false;}
+        if(piece==null || steps<1 || progress>=steps){cancelHop();return false;}
         int k=(int)progress; double t=progress-k;
         Board.Position a=Board.Position.parse(hopSquares.get(k)), b=Board.Position.parse(hopSquares.get(k+1));
         double ax=x+(a.column()-.5)*s, ay=y+(a.row()-.5)*s, bx=x+(b.column()-.5)*s, by=y+(b.row()-.5)*s;
@@ -550,7 +569,7 @@ private void drawCastles(Graphics2D d, Board board,
         }
         boolean hopping=hopPieceId!=null;
         if(hopping && playback!=null && playback.animation.hides(session.findPiece(hopPieceId))) {
-            hopPieceId=null;hopTimer.stop();hopping=false;            // a capture is playing: its animation moves this hero
+            cancelHop();hopping=false;                            // a capture is playing: its animation moves this hero
         }
         for(Player player:session.players()) {
             double[] yard=castleArea(board,player.color(),x,y,s);

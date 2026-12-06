@@ -38,6 +38,85 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class QuestionFlowObserverTest {
+    @ParameterizedTest
+    @CsvSource({"29999,true", "30000,true", "30001,true", "29999,false", "30000,false", "30001,false"})
+    void questionDeadlineCallbacksCannotAdvanceOrRecordTheAnswerTwice(
+            long elapsed, boolean correct, @TempDir Path directory) throws Exception {
+        onDesktop(directory, scriptedDraws(new int[]{6}, new int[]{5}), fixture -> {
+            fixture.mark(10, "question", "green");
+            fixture.start(4, -1);
+            fixture.useHumanControls();
+            fixture.frame.showGame();
+            fixture.frame.render(fixture.game);
+            fixture.controller.roll();
+            var timer = (Timer) viewField(fixture.frame, "turnTimer");
+            var callback = timer.getActionListeners()[0];
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            var opened = new java.util.concurrent.atomic.AtomicBoolean();
+            var answer = new Timer(10, event -> {
+                for (var window : fixture.frame.getOwnedWindows()) {
+                    if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
+                    try {
+                        assertEquals(Messages.get("QUESTION SQUARE"), dialog.getTitle());
+                        assertTrue(opened.compareAndSet(false, true));
+                        assertEquals(10, fixture.attacker().pathIndex());
+                        assertEquals(1, fixture.game.pendingExtraRolls());
+                        var before = List.copyOf(fixture.game.events());
+                        var elapsedField = GameFrame.class.getDeclaredField("turnElapsed");
+                        elapsedField.setAccessible(true);
+                        elapsedField.setLong(fixture.frame, elapsed);
+                        callback.actionPerformed(null);
+                        fixture.controller.timeOut();
+                        assertEquals(before, fixture.game.events());
+                        assertEquals(1, fixture.game.turn());
+                        var choices = components(dialog, JRadioButton.class);
+                        int right = fixture.easyQuestion.correctIndex();
+                        choices.get(correct ? right : (right + 1) % choices.size()).doClick(0);
+                        var submit = components(dialog, JButton.class).stream()
+                                .filter(b -> b.getText().equals(Messages.get("CHECK ANSWER")))
+                                .findFirst().orElseThrow();
+                        submit.doClick(0);
+                        callback.actionPerformed(null);
+                        fixture.controller.timeOut();
+                        assertEquals(10, fixture.attacker().pathIndex(), "Movement waits for modal continuation");
+                        submit.doClick(0);
+                        submit.doClick(0);
+                    } catch (Throwable error) {
+                        failure.set(error);
+                        dialog.dispose();
+                    }
+                }
+            });
+            answer.start();
+            try {
+                fixture.controller.selectPiece("red-0");
+            } finally {
+                answer.stop();
+            }
+            if (failure.get() != null) throw new AssertionError(failure.get());
+            assertTrue(opened.get());
+            assertEquals(correct ? 11 : 9, fixture.attacker().pathIndex());
+            assertEquals(1, fixture.events.stream().filter(GameEvent.QuestionAnswered.class::isInstance).count());
+            assertEquals(PlayerColor.RED, fixture.game.current().color());
+            assertEquals(1, fixture.game.turn());
+            assertEquals(1, fixture.game.consecutiveSixes());
+            assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
+            try {
+                var recorder = field("recorder").get(fixture.controller);
+                var framesField = ReplayRecorder.class.getDeclaredField("frames");
+                framesField.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                var frames = (List<Replay.Frame>) framesField.get(recorder);
+                assertEquals(1, frames.stream().filter(f -> f.kind() == Replay.Kind.QUESTION).count());
+                var after = List.copyOf(frames);
+                callback.actionPerformed(null);
+                assertEquals(after, frames);
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+        });
+    }
+
     @Test
     void easyRollMoveAndHandoffKeepBoardAndTurnDisplaysSynchronized(@TempDir Path directory) throws Exception {
         onDesktop(directory, scriptedDraws(new int[]{6}, new int[]{1}), fixture -> {

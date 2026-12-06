@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.function.ToIntFunction;
 
 /**
  * Creates a new, per-match assignment of special squares over the UNCHANGED
@@ -53,8 +54,17 @@ public final class SpecialSquareGenerator {
      */
     public Board generate(Board template, Random random, List<Placement> placements) {
         Objects.requireNonNull(template, "template");
+        int extraRings = template.difficulty().extraPlacementRings();
+        return generate(template, random, placements, cell ->
+                ORIGINAL_TRACK - Math.max(0, extraRings - distanceFromEdge(template.size(), cell)));
+    }
+
+    /** Applies the same eligibility and placement rules with a supplied track classifier. */
+    Board generate(Board template, Random random, List<Placement> placements, ToIntFunction<Board.Cell> trackFor) {
+        Objects.requireNonNull(template, "template");
         Objects.requireNonNull(random, "random");
         Objects.requireNonNull(placements, "placements");
+        Objects.requireNonNull(trackFor, "trackFor");
 
         // Work on a copy. In particular, NEVER mutate the cached preview board.
         Map<String, Board.Cell> cells = new HashMap<>();
@@ -69,7 +79,7 @@ public final class SpecialSquareGenerator {
             // Only ordinary shared-track cells can ever be chosen. The board's
             // arrows, starts, home paths and geometry are immutable.
             if ("track".equals(cell.type()) && "-".equals(cell.symbol())) {
-                int lane = lane(template.difficulty(), template.size(), cell);
+                int lane = trackFor.applyAsInt(cell);
                 available.computeIfAbsent(lane, key -> new ArrayList<>()).add(cell.id());
             }
         }
@@ -84,13 +94,10 @@ public final class SpecialSquareGenerator {
         return template.withCells(cells);
     }
 
-    private static int lane(Difficulty difficulty, int size, Board.Cell cell) {
-        if (difficulty == Difficulty.EASY) return 2;
-        int distance = Math.min(
+    private static int distanceFromEdge(int size, Board.Cell cell) {
+        return Math.min(
             Math.min(cell.row() - 1, cell.column() - 1),
             Math.min(size - cell.row(), size - cell.column()));
-        if (difficulty == Difficulty.MEDIUM) return distance == 0 ? 1 : 2;
-        return distance == 0 ? 0 : distance == 1 ? 1 : 2;
     }
 
     private static boolean isMovableSpecial(String symbol) {

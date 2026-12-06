@@ -193,6 +193,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         stopTurnTimer();
         replayPage.close();
         boardPanel.cancelCapture();
+        boardPanel.cancelHop();
         clock.stop();
         if (actions != null) actions.gameAvailabilityChanged();
         super.dispose();
@@ -207,6 +208,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             stopTurnTimer();
             clock.stop();
             boardPanel.cancelCapture();
+            boardPanel.cancelHop();
             if(paused)setPaused(false);
         }else if(clockSession!=null){
             updateTurnTimer(clockSession,renderedAutomated);

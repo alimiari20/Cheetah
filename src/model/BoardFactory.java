@@ -3,6 +3,7 @@ package model;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import java.util.function.Function;
 
 import static model.SpecialSquareGenerator.MIDDLE_TRACK;
 import static model.SpecialSquareGenerator.ORIGINAL_TRACK;
@@ -23,11 +24,15 @@ import model.SpecialSquareGenerator.Placement;
  */
 public abstract class BoardFactory {
 
-    private final BoardRepository repository;
+    private final Function<Difficulty, Board> templateFor;
     private final SpecialSquareGenerator generator = new SpecialSquareGenerator();
 
     protected BoardFactory(BoardRepository repository) {
-        this.repository = Objects.requireNonNull(repository, "repository");
+        this(Objects.requireNonNull(repository, "repository")::load);
+    }
+
+    BoardFactory(Function<Difficulty, Board> templateFor) {
+        this.templateFor = Objects.requireNonNull(templateFor, "templateFor");
     }
 
     /** Returns the factory that creates boards of the given difficulty. */
@@ -46,7 +51,7 @@ public abstract class BoardFactory {
 
     /** Shared step: loads the fixed board diagram and places the given special squares. */
     protected final Board randomBoard(Random random, Placement... placements) {
-        return generator.generate(repository.load(difficulty()), random, List.of(placements));
+        return generator.generate(templateFor.apply(difficulty()), random, List.of(placements));
     }
 
     private static final class EasyBoardFactory extends BoardFactory {
