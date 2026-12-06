@@ -296,6 +296,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Minimum 30: deletion disabled=>המינימום הוא 30 שאלות. המחיקה מושבתת.
         Minimum 30 • {0} above minimum=>מינימום 30 שאלות • {0} שאלות מעל המינימום
         Question saved successfully.=>השאלה נשמרה בהצלחה.
+        Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked.=>השאלה נשמרה. בדיקת הדמיון במשמעות אינה זמינה במחשב זה, ולכן נבדקו רק כפילויות מדויקות.
         Question deleted.=>השאלה נמחקה.
         Question bank=>מאגר שאלות
         Question not found.=>השאלה לא נמצאה.
