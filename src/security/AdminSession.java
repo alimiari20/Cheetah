@@ -26,6 +26,13 @@ public final class AdminSession {
         }
     }
 
+    /** A capability for work started by the currently authenticated EDT session. */
+    public BooleanSupplier captureAuthorization() {
+        requireAuthenticated();
+        long generation = signInGeneration;
+        return () -> authenticated && generation == signInGeneration;
+    }
+
     public void logout() {
         signInGeneration++;
         authenticated = false;

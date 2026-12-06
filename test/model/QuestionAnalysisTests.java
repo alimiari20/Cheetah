@@ -30,12 +30,13 @@ public final class QuestionAnalysisTests {
         var missing=Files.createTempDirectory("missing-question-model-");
         try {
             System.setProperty("cheetah.questionModel",missing.toString());
-            try {
-                new QuestionAnalysis().duplicate(draft("new",PARAPHRASE),bank);
-                throw new AssertionError("Missing model cannot silently skip the check");
-            } catch (java.io.IOException expected) {
-                check(expected.getMessage().equals("Offline question analysis is unavailable."),"Visible model error");
-            }
+            // Without the model the save is not blocked: the exact-text check still runs and the
+            // administrator is told that only exact duplicates were checked (not silent).
+            var withoutModel=new QuestionAnalysis();
+            check(withoutModel.duplicate(draft("new",PARAPHRASE),bank).isEmpty()
+                    && withoutModel.lastCheckWasTextOnly(),"Missing model falls back to the exact-text check");
+            check(withoutModel.duplicate(draft(" EXACT: ", "WHAT does a functional requirement describe!!"),bank)
+                    .orElseThrow().exact(),"Exact duplicate is still found without the model");
         } finally {
             if(model==null)System.clearProperty("cheetah.questionModel");
             else System.setProperty("cheetah.questionModel",model);

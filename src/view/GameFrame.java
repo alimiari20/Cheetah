@@ -41,6 +41,10 @@ public final class GameFrame extends JFrame implements GameObserver {
         questionFeedback = feedback;
     }
 
+    void clearQuestionFeedback(Consumer<GameEvent.QuestionAnswered> feedback) {
+        if (questionFeedback == feedback) questionFeedback = null;
+    }
+
     @Override public void update(GameEvent event) {
         if (event instanceof GameEvent.QuestionAnswered answer && questionFeedback != null) {
             questionFeedback.accept(answer);
@@ -232,7 +236,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     public void markReplayUnavailable(int id){historyPage.markReplayUnavailable(id);}
     public void showReplay(Replay replay){replayPage.open(replay);show("REPLAY");}
-    public void showQuestionAdmin(List<Question> questions){adminPage.showQuestions(questions);show("ADMIN");}
+    public void showQuestionAdmin(List<Question> questions){adminPage.openQuestions(questions);show("ADMIN");}
     public boolean isQuestionAdminVisible(){return "ADMIN".equals(currentScreen);}
     public void setQuestionAnalysisBusy(boolean busy){adminPage.analysisBusy(busy);}
     public void applySuggestedDifficulty(Difficulty difficulty){adminPage.applySuggestedDifficulty(difficulty);}

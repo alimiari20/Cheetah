@@ -27,6 +27,7 @@ public final class QuestionAnalysis {
                     "Reason through multiple interacting steps to predict the result and explain it.",
                     "Evaluate alternative designs under several constraints and explain the consequences."));
     private QuestionEmbeddings embeddings;
+    private boolean textOnly;
     private final Map<String,float[]> cache = new LinkedHashMap<>(128,.75f,true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String,float[]> entry) { return size()>512; }
     };
@@ -38,7 +39,15 @@ public final class QuestionAnalysis {
             if (normalize(q.text()).equals(normalized)) return Optional.of(new Match(q,1,true));
         }
         if (candidates.isEmpty()) return Optional.empty();
-        vector(draft.text());
+        try {
+            vector(draft.text());
+        } catch (IOException modelMissing) {
+            // The AI model files are optional (they are not shipped with the JAR).
+            // Without them the exact-text check above is the duplicate check, and saving still works.
+            textOnly = true;
+            return Optional.empty();
+        }
+        textOnly = false;
         Match best=null;
         for (Question q:candidates) {
             if (negative(draft.text())!=negative(q.text())) continue;
@@ -47,6 +56,9 @@ public final class QuestionAnalysis {
         }
         return Optional.ofNullable(best);
     }
+
+    /** True when the last duplicate check could only compare exact text (the AI model is not available). */
+    public synchronized boolean lastCheckWasTextOnly() { return textOnly; }
 
     public synchronized double similarity(String a,String b) throws IOException {
         return cosine(vector(expand(a,b)),vector(expand(b,a)));

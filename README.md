@@ -65,11 +65,11 @@ The PDF is a visual prototype with many demonstrations of specific SRS test scen
 
 ### Sign in to an evaluation installation
 
-The complete evaluation package includes `dist/admin-evaluation.verifiers` beside `dist/CheetahLudo.jar`. Select **Admin Login** and enter the dedicated evaluation password and Authentication Code provided separately. The first login imports the two salted verifiers only if the OS profile has no account. Sign-in works offline.
+`dist/CheetahLudo.jar` contains the salted verifiers of the dedicated evaluation account, so **Admin Login** opens on any computer with only the JAR. Enter the evaluation password and Authentication Code listed in section 1.5 of the Iteration 2 system report. The first login imports the two salted verifiers only if the OS profile has no account. A file `admin-evaluation.verifiers` placed beside the JAR is used instead of the built-in copy. Sign-in works offline.
 
 The administrator account belongs to the operating-system profile. Use separate OS accounts when players and administrators need separate trust boundaries. If this profile already has a Cheetah Ludo administrator, use the existing account or use a fresh OS profile for independent evaluation.
 
-To prepare a dedicated evaluation bundle, run `java -jar dist/CheetahLudo.jar --create-evaluation-verifiers dist/admin-evaluation.verifiers` in an interactive terminal. Enter two unique, high-entropy evaluation secrets at the masked prompts. Keep the bundle out of version control and distribute it only in the intended evaluation package. Anyone holding the bundle can attempt offline guesses. Do not reuse personal credentials or copy a personal credential file.
+To prepare a dedicated evaluation bundle, run `java -jar dist/CheetahLudo.jar --create-evaluation-verifiers dist/admin-evaluation.verifiers` in an interactive terminal. Enter two unique, high-entropy evaluation secrets at the masked prompts. To change the built-in evaluation account, replace `src/security/admin-evaluation.verifiers` with the new bundle and rebuild the JAR. Anyone holding the bundle can attempt offline guesses. Do not reuse personal credentials or copy a personal credential file.
 
 For a separate local installation without an evaluation bundle, the authorized owner can run `java -jar CheetahLudo.jar --setup-admin` from an interactive terminal.
 
@@ -109,7 +109,7 @@ The Model and Controller do not depend on the specific theme, so you can redesig
 
 Game history: `${user.home}/.cheetah-ludo/history.csv`
 
-Edited questions: `${user.home}/.cheetah-ludo/questions.tsv`
+Question bank: `${user.home}/.cheetah-ludo/questions.xlsx`, with a backup copy `questions.backup.xlsx` (created from `src/data/questions_Cheetah.xlsx` on first start; edit questions only from the Admin screen)
 
 Local question files and their authentication keys use owner-only file permissions on supported file systems. An HMAC-SHA-256 tag authenticates saved question data. Gameplay can fall back to bundled questions when the local bank is damaged or missing. Legacy unsigned banks remain readable and gain authentication when saved.
 

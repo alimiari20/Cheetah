@@ -84,6 +84,9 @@ public final class SpecialSquareGenerator {
             }
         }
         for (List<String> candidates : available.values()) {
+            // The template's cells come from Map.copyOf, whose order changes on every run.
+            // Sorting first makes the same Random give the same board (reproducible tests).
+            Collections.sort(candidates);
             Collections.shuffle(candidates, random);
         }
 

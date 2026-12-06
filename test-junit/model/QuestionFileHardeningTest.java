@@ -24,12 +24,11 @@ class QuestionFileHardeningTest {
 
     @Test
     void protectsExistingLegacyDataWithoutAuthenticatingOrRewritingIt() throws IOException {
-        Path fixture = directory.resolve("fixture.tsv");
-        var source = new QuestionRepository(fixture);
+        var source = new QuestionRepository(directory.resolve("fixture.xlsx"));
         var questions = source.readExcel();
-        source.saveAll(questions);
         Path file = directory.resolve("questions.tsv");
-        byte[] legacy = legacyFrom(fixture).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] legacy = (String.join("\n", LegacyQuestionFixture.rows(questions)) + "\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(file, legacy);
         widenReadAccess(file);
 
@@ -40,8 +39,9 @@ class QuestionFileHardeningTest {
         assertFalse(Files.exists(key(file)));
         repository.saveAll(questions);
         assertEquals(questions, repository.list());
-        assertTrue(Files.exists(key(file)));
-        assertTrue(isOwnerOnly(key(file)));
+        assertFalse(Files.exists(key(file)));
+        assertTrue(isOwnerOnly(key(repository.workbookPath())));
+        assertArrayEquals(legacy, Files.readAllBytes(file));
     }
 
     @Test
@@ -49,28 +49,27 @@ class QuestionFileHardeningTest {
         Path file = directory.resolve("questions.tsv");
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
-        repository.saveAll(questions);
+        LegacyQuestionFixture.signed(file, questions);
         String stripped = legacyFrom(file);
         Files.writeString(file, stripped);
 
         assertEquals("Question bank authentication failed.",
                 assertThrows(IOException.class, repository::list).getMessage());
-        assertTrue(repository.loadForPlay().recovered());
-        assertEquals(questions, repository.loadForPlay().questions());
+        assertThrows(IOException.class, repository::loadForPlay);
         assertThrows(IOException.class, () -> repository.saveAll(questions));
         assertEquals(stripped, Files.readString(file));
     }
 
     @Test
     void refusesToTrustAKeyWithBroadenedPermissions() throws IOException {
-        Path file = directory.resolve("questions.tsv");
+        Path file = directory.resolve("questions.xlsx");
         var repository = new QuestionRepository(file);
         repository.saveAll(repository.readExcel());
         widenReadAccess(key(file));
         assertFalse(isOwnerOnly(key(file)));
-        assertEquals("Question bank authentication key is unavailable.",
-                assertThrows(IOException.class, repository::list).getMessage());
-        assertTrue(repository.loadForPlay().recovered());
+        var failure = assertThrows(IOException.class, repository::list);
+        assertEquals("Question bank authentication key is unavailable.", failure.getCause().getMessage());
+        assertThrows(IOException.class, repository::loadForPlay);
         assertFalse(isOwnerOnly(key(file)), "Reading must not silently re-trust an exposed key");
     }
 
@@ -79,24 +78,31 @@ class QuestionFileHardeningTest {
         Path file = directory.resolve("questions.tsv");
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
-        repository.saveAll(questions);
+        LegacyQuestionFixture.signed(file, questions);
         String authenticated = Files.readString(file);
         String legacy = legacyFrom(file);
         Path pending = directory.resolve("questions.tsv.auth-key.pending");
         Files.move(key(file), pending);
 
         Files.writeString(file, legacy);
-        assertEquals(questions, repository.list());
+        assertEquals(questions, new QuestionRepository(file).list());
         assertFalse(Files.exists(key(file)), "Reading the old legacy bank must not authenticate it");
 
+        Path corruptedFolder = Files.createDirectory(directory.resolve("second"));
+        file = corruptedFolder.resolve("questions.tsv");
+        Files.copy(pending, corruptedFolder.resolve("questions.tsv.auth-key.pending"));
+        QuestionFileProtection.restrictToOwner(corruptedFolder.resolve("questions.tsv.auth-key.pending"));
+        var reopened = new QuestionRepository(file);
+
         Files.writeString(file, authenticated.replaceFirst("HMAC=[0-9a-f]", "HMAC=x"));
-        assertThrows(IOException.class, repository::list);
+        assertThrows(IOException.class, reopened::list);
         assertFalse(Files.exists(key(file)));
 
         Files.writeString(file, authenticated);
-        assertEquals(questions, repository.list());
-        assertTrue(isOwnerOnly(key(file)));
-        assertFalse(Files.exists(pending));
+        assertEquals(questions, reopened.list());
+        assertTrue(isOwnerOnly(key(reopened.workbookPath())));
+        assertFalse(Files.exists(key(file)), "Migration must not promote or change the old pending key");
+        assertTrue(Files.exists(corruptedFolder.resolve("questions.tsv.auth-key.pending")));
     }
 
     private static Path key(Path bank) {

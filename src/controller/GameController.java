@@ -125,10 +125,10 @@ public final class GameController
         try {
             bank = questionRepository.loadForPlay();
         } catch (IOException ex) {
-            throw new IllegalStateException("No valid question bank is available.", ex);
+            throw new IllegalStateException(ex.getMessage(), ex);
         }
         if (bank.recovered()) {
-            Dialogs.showMessageDialog(view, "The usual question bank could not be loaded. This match will use bundled questions.",
+            Dialogs.showMessageDialog(view, "The question workbook was recovered from its authenticated backup.",
                     "Question bank", JOptionPane.WARNING_MESSAGE);
         }
         questions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
@@ -446,6 +446,7 @@ view.setOpponentSelectionIds(Set.of());
     @Override
     public void logoutAdmin() {
         adminSession.logout();
+        invalidateQuestionEditor();
         view.setAdminMode(false);
     }
 
@@ -497,20 +498,18 @@ view.setOpponentSelectionIds(Set.of());
 
         tryAction(() -> {
             requireAdmin();
+            invalidateQuestionEditor();
 
             try {
 
-                view.showQuestionAdmin(
-
-                    questionRepository.list()
-
-                );
+                editorQuestions = questionRepository.list();
+                view.showQuestionAdmin(editorQuestions);
 
             } catch (IOException ex) {
 
                 throw new IllegalStateException(
 
-                    "Cannot read local questions",
+                    ex.getMessage(),
 
                     ex
 
@@ -524,15 +523,18 @@ view.setOpponentSelectionIds(Set.of());
 
     private final QuestionAnalysis questionAnalysis = new QuestionAnalysis();
     private boolean questionAnalysisBusy;
+    private long questionEditorVersion;
+    private List<Question> editorQuestions;
+    private record QuestionOperation(long editorVersion, java.util.function.BooleanSupplier authorized) {}
     private record QuestionSave(List<Question> baseline,List<Question> update,
-                                Optional<QuestionAnalysis.Match> duplicate) {}
+                                Question comparisonDraft, Optional<QuestionAnalysis.Match> duplicate) {}
 
     @Override
     public void suggestQuestionDifficulty(String editingId,String prompt,List<String> choices,int correctIndex) {
         tryAction(() -> {
             requireAdmin();
             if(questionAnalysisBusy || !view.isQuestionAdminVisible()) return;
-            setQuestionAnalysisBusy(true);
+            var operation = startQuestionOperation();
             new SwingWorker<QuestionAnalysis.DifficultySuggestion,Void>() {
                 @Override protected QuestionAnalysis.DifficultySuggestion doInBackground() throws IOException {
                     return questionAnalysis.suggest(editingId,prompt,choices,correctIndex,questionRepository.list());
@@ -540,18 +542,20 @@ view.setOpponentSelectionIds(Set.of());
 
                 @Override protected void done() {
                     try {
-                        if (!view.isQuestionAdminVisible() || !adminSession.isAuthenticated()) return;
+                        if (!canCompleteQuestionOperation(operation)) return;
                         var suggestion=get();
                         if (QuestionReviewDialog.confirmDifficulty(view,suggestion)
-                                && view.isQuestionAdminVisible() && adminSession.isAuthenticated()) {
+                                && canCompleteQuestionOperation(operation)) {
                             view.applySuggestedDifficulty(suggestion.difficulty());
                         }
                     } catch (InterruptedException ex) {
                         Thread.currentThread().interrupt();
                     } catch (java.util.concurrent.ExecutionException ex) {
-                        view.showError(new IllegalStateException(ex.getCause().getMessage(),ex.getCause()));
+                        if (canCompleteQuestionOperation(operation)) {
+                            view.showError(new IllegalStateException(ex.getCause().getMessage(),ex.getCause()));
+                        }
                     } finally {
-                        setQuestionAnalysisBusy(false);
+                        finishQuestionOperation(operation);
                     }
                 }
             }.execute();
@@ -562,11 +566,12 @@ view.setOpponentSelectionIds(Set.of());
     public void saveQuestion(Question question) {
         tryAction(() -> {
             requireAdmin();
-            if (questionAnalysisBusy || !view.isQuestionAdminVisible()) return;
-            setQuestionAnalysisBusy(true);
+            if (questionAnalysisBusy || !view.isQuestionAdminVisible() || editorQuestions == null) return;
+            var operation = startQuestionOperation();
+            var displayed = editorQuestions;
             new SwingWorker<QuestionSave,Void>() {
                 @Override protected QuestionSave doInBackground() throws IOException {
-                    var baseline = questionRepository.list();
+                    var baseline = displayed;
                     var updated = new ArrayList<>(baseline);
                     int index = -1;
                     for(int i=0;i<updated.size();i++) if (updated.get(i).id().equals(question.id())) {
@@ -577,32 +582,41 @@ view.setOpponentSelectionIds(Set.of());
                     else updated.set(index,question);
                     QuestionRepository.validate(updated);
                     var candidates = new LinkedHashSet<>(baseline);
-                    candidates.addAll(questionRepository.readExcel());
-                    return new QuestionSave(baseline,updated,questionAnalysis.duplicate(question,List.copyOf(candidates)));
+                    var localized = question.hebrew() == null ? question : hebrewForAnalysis(question);
+                    var duplicate = questionAnalysis.duplicate(question, List.copyOf(candidates));
+                    if (duplicate.isPresent()) return new QuestionSave(baseline, updated, question, duplicate);
+                    var hebrewCandidates = new ArrayList<>(candidates);
+                    candidates.stream().filter(candidate -> candidate.hebrew() != null)
+                            .map(GameController::hebrewForAnalysis).forEach(hebrewCandidates::add);
+                    return new QuestionSave(baseline, updated, localized,
+                            questionAnalysis.duplicate(localized, hebrewCandidates));
                 }
 
                 @Override protected void done() {
                     try {
-                        if (!view.isQuestionAdminVisible() || !adminSession.isAuthenticated()) return;
+                        if (!canCompleteQuestionOperation(operation)) return;
                         QuestionSave pending=get();
                         if (pending.duplicate().isPresent()
-                                && !QuestionReviewDialog.confirmDuplicate(view,question,pending.duplicate().get())) return;
-                        requireAdmin();
-                        if (!questionRepository.list().equals(pending.baseline())) {
+                                && !QuestionReviewDialog.confirmDuplicate(view,pending.comparisonDraft(),pending.duplicate().get())) return;
+                        if (!canCompleteQuestionOperation(operation)) return;
+                        if (!questionRepository.saveIfUnchanged(pending.baseline(), pending.update())) {
                             Dialogs.showMessageDialog(view,"The question bank changed during analysis. Please save again.");
                             return;
                         }
-                        questionRepository.saveAll(pending.update());
-                        view.updateQuestionAdmin(questionRepository.list());
-                        Dialogs.showMessageDialog(view,"Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
+                        refreshQuestionEditor();
+                        Dialogs.showMessageDialog(view, questionAnalysis.lastCheckWasTextOnly()
+                                ? "Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked."
+                                : "Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
                     } catch (InterruptedException ex) {
                         Thread.currentThread().interrupt();
                     } catch (java.util.concurrent.ExecutionException ex) {
-                        view.showError(new IllegalStateException(ex.getCause().getMessage(),ex.getCause()));
+                        if (canCompleteQuestionOperation(operation)) {
+                            view.showError(new IllegalStateException(ex.getCause().getMessage(),ex.getCause()));
+                        }
                     } catch (IOException | RuntimeException ex) {
-                        view.showError(ex);
+                        if (canCompleteQuestionOperation(operation)) view.showError(ex);
                     } finally {
-                        setQuestionAnalysisBusy(false);
+                        finishQuestionOperation(operation);
                     }
                 }
             }.execute();
@@ -614,19 +628,50 @@ view.setOpponentSelectionIds(Set.of());
         view.setQuestionAnalysisBusy(busy);
     }
 
+    private static Question hebrewForAnalysis(Question question) {
+        return new Question(question.id(), question.difficulty(), question.category(), question.prompt(true),
+                question.answers(true), question.correctIndex(), question.rationale(true));
+    }
+
+    private QuestionOperation startQuestionOperation() {
+        var operation = new QuestionOperation(questionEditorVersion, adminSession.captureAuthorization());
+        setQuestionAnalysisBusy(true);
+        return operation;
+    }
+
+    private boolean canCompleteQuestionOperation(QuestionOperation operation) {
+        return operation.editorVersion() == questionEditorVersion
+                && operation.authorized().getAsBoolean() && view.isQuestionAdminVisible();
+    }
+
+    private void finishQuestionOperation(QuestionOperation operation) {
+        if (operation.editorVersion() == questionEditorVersion) setQuestionAnalysisBusy(false);
+    }
+
+    private void invalidateQuestionEditor() {
+        questionEditorVersion++;
+        editorQuestions = null;
+        if (questionAnalysisBusy) setQuestionAnalysisBusy(false);
+    }
+
+    private void refreshQuestionEditor() throws IOException {
+        editorQuestions = questionRepository.list();
+        view.updateQuestionAdmin(editorQuestions);
+    }
+
     @Override
     public void deleteQuestion(String questionId) {
         if (questionAnalysisBusy) return;
         tryAction(() -> {
             requireAdmin();
+            if (!view.isQuestionAdminVisible() || editorQuestions == null) return;
 
           
 
             try {
 
-                List<Question> list =
-
-                    new ArrayList<>(questionRepository.list());
+                List<Question> baseline = editorQuestions;
+                List<Question> list = new ArrayList<>(baseline);
 
                 if (!list.removeIf(
 
@@ -640,13 +685,12 @@ view.setOpponentSelectionIds(Set.of());
 
                 }
 
-                questionRepository.saveAll(list);
+                if (!questionRepository.saveIfUnchanged(baseline, list)) {
+                    Dialogs.showMessageDialog(view, "The question bank changed during analysis. Please save again.");
+                    return;
+                }
 
-                view.updateQuestionAdmin(
-
-                    questionRepository.list()
-
-                );
+                refreshQuestionEditor();
 
                 Dialogs.showMessageDialog(
 
@@ -975,7 +1019,7 @@ private void resolveSpecial(
                 CaptureMove.Before before = CaptureMove.observe(session, pieceId);
                 var accepted = engine.applyPendingQuestion(session, pieceId, pending);
                 refreshCapture(before, Replay.Kind.QUESTION,
-                        new Replay.Answer(accepted.question(), accepted.selected(), accepted.correct()), null, 0);
+                        new Replay.Answer(accepted.question().primaryOnly(), accepted.selected(), accepted.correct()), null, 0);
             } finally {
                 session.cancelQuestion(pending);
             }

@@ -32,6 +32,8 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private final JTextField category=UiKit.field("Software Engineering");
     private final JTextArea prompt=UiKit.area("",3),explanation=UiKit.area("",2);
     private final JTextField[] options=new JTextField[4];
+    private final JTextArea hebrewPrompt=UiKit.area("",3), hebrewExplanation=UiKit.area("",2);
+    private final JTextField[] hebrewOptions=new JTextField[4];
     private final JComboBox<Difficulty> difficulty=new JComboBox<>(Difficulty.questionLevels().toArray(Difficulty[]::new));
     private final JComboBox<String> correct=new JComboBox<>(new String[]{"Option A","Option B","Option C","Option D"});
     private final JLabel total=MenuStyle.label("QUESTION BANK",12,Font.BOLD,ACCENT);
@@ -44,6 +46,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private JButton add,delete,save,suggest;
     private List<Question> all=List.of();
     private String editId;
+    private long formVersion;
 
     QuestionAdminPage(Runnable back,Consumer<Question> saveAction,Consumer<String> deleteAction,SuggestAction suggestAction) {
         super(new BorderLayout(12,15));this.saveAction=saveAction;this.deleteAction=deleteAction;
@@ -123,6 +126,21 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         }
         form.add(label("CORRECT ANSWER"));form.add(correct);form.add(Box.createVerticalStrut(6));
         form.add(label("EXPLANATION"));form.add(scroll(explanation,62));
+        form.add(Box.createVerticalStrut(10));
+        form.add(label("HEBREW TRANSLATION (OPTIONAL)"));
+        form.add(label("HEBREW QUESTION"));
+        form.add(scroll(hebrewPrompt,75));
+        Messages.bind(hebrewPrompt, () -> hebrewPrompt.setComponentOrientation(ComponentOrientation.RIGHT_TO_LEFT));
+        for (int i = 0; i < hebrewOptions.length; i++) {
+            form.add(label("HEBREW OPTION " + (char)('A' + i)));
+            var field = UiKit.field("");
+            hebrewOptions[i] = field;
+            Messages.bind(field, () -> field.setComponentOrientation(ComponentOrientation.RIGHT_TO_LEFT));
+            form.add(field);
+        }
+        form.add(label("HEBREW EXPLANATION"));
+        form.add(scroll(hebrewExplanation,62));
+        Messages.bind(hebrewExplanation, () -> hebrewExplanation.setComponentOrientation(ComponentOrientation.RIGHT_TO_LEFT));
         JScrollPane formScroll=new JScrollPane(form);formScroll.setOpaque(false);formScroll.getViewport().setOpaque(false);
         formScroll.setBorder(BorderFactory.createEmptyBorder());formScroll.getVerticalScrollBar().setUnitIncrement(16);
         outer.add(formScroll,BorderLayout.CENTER);
@@ -132,8 +150,10 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         delete.addActionListener(e->{
             if(editId==null){Dialogs.showMessageDialog(this,"Select an existing question to delete.");return;}
             if(all.size()<=30){Dialogs.showMessageDialog(this,"Cannot delete: the bank must contain at least 30 questions.");return;}
+            String deleting = editId;
+            long version = formVersion;
             int answer=Dialogs.showConfirmDialog(this,"Delete this question? This cannot be undone.","Confirm deletion",JOptionPane.YES_NO_OPTION);
-            if(answer==JOptionPane.YES_OPTION)deleteAction.accept(editId);
+            if(answer==JOptionPane.YES_OPTION && isShowing() && version == formVersion) deleteAction.accept(deleting);
         });
         buttons.add(delete);buttons.add(save);outer.add(buttons,BorderLayout.SOUTH);
         return outer;
@@ -142,30 +162,64 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private JScrollPane scroll(JTextArea area,int height){JScrollPane sc=new JScrollPane(area);sc.setPreferredSize(new Dimension(150,height));
        sc.setMaximumSize(new Dimension(Integer.MAX_VALUE,height));Theme.lineBorder(sc,null);return sc;}
     public void showQuestions(List<Question> questions){
+        formVersion++;
         this.all=List.copyOf(questions);Messages.set(total,"QUESTION BANK  •  "+all.size()+" QUESTIONS");
         Messages.set(note,all.size()==30?"Minimum 30: deletion disabled":"Minimum 30 • "+(all.size()-30)+" above minimum");
         filter();
     }
+
+    void openQuestions(List<Question> questions) {
+        search.setText("");
+        showQuestions(questions);
+        beginNew();
+    }
     private void filter(){
         String needle=search.getText().trim().toLowerCase(Locale.ROOT);
         entries.clear();for(Question q:all){
-            String haystack=(q.text()+" "+q.category()+" "+q.difficulty().name()).toLowerCase(Locale.ROOT);
+            String haystack=(q.text()+" "+q.prompt(true)+" "+q.category()+" "+q.difficulty().name()).toLowerCase(Locale.ROOT);
             if(haystack.contains(needle))entries.addElement(q);
         }
     }
     private void beginNew(){
+        formVersion++;
         editId=null;list.clearSelection();difficulty.setSelectedItem(Difficulty.EASY);
         category.setText("Software Engineering");prompt.setText("");explanation.setText("");
         for(JTextField f:options)if(f!=null)f.setText("");correct.setSelectedIndex(0);
+        fillHebrew(null);
     }
     private void fill(Question q){
+        formVersion++;
         editId=q.id();difficulty.setSelectedItem(q.difficulty());category.setText(q.category());
         prompt.setText(q.text());explanation.setText(q.explanation());correct.setSelectedIndex(q.correctIndex());
         for(int i=0;i<4;i++)options[i].setText(q.choices().get(i));
+        fillHebrew(q.hebrew());
     }
+
+    private void fillHebrew(QuestionTranslation translation) {
+        hebrewPrompt.setText(translation == null ? "" : translation.prompt());
+        hebrewExplanation.setText(translation == null ? "" : translation.explanation());
+        for (int i = 0; i < hebrewOptions.length; i++) {
+            hebrewOptions[i].setText(translation == null ? "" : translation.choices().get(i));
+        }
+    }
+
     private void save(){
+        String translatedPrompt = hebrewPrompt.getText().strip();
+        String translatedExplanation = hebrewExplanation.getText().strip();
+        List<String> translatedAnswers = Arrays.stream(hebrewOptions).map(field -> field.getText().strip()).toList();
+        QuestionTranslation translation = null;
+        if (!translatedPrompt.isEmpty() || !translatedExplanation.isEmpty()
+                || translatedAnswers.stream().anyMatch(answer -> !answer.isEmpty())) {
+            try {
+                translation = new QuestionTranslation(translatedPrompt, translatedAnswers, translatedExplanation);
+            } catch (IllegalArgumentException invalid) {
+                Dialogs.showMessageDialog(this, invalid.getMessage());
+                return;
+            }
+        }
         Question q=new Question(editId==null?"q-local-"+UUID.randomUUID():editId,(Difficulty)difficulty.getSelectedItem(),
-             category.getText().trim(),prompt.getText().trim(),answerValues(),correct.getSelectedIndex(),explanation.getText().trim());
+             category.getText().trim(),prompt.getText().trim(),answerValues(),correct.getSelectedIndex(),
+             explanation.getText().trim(),translation);
         saveAction.accept(q);
     }
 
@@ -179,6 +233,9 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         for(JComponent component:List.of(add,delete,save,suggest,list,search,category,prompt,explanation,difficulty,correct))
             component.setEnabled(!busy);
         for(JTextField option:options) option.setEnabled(!busy);
+        hebrewPrompt.setEnabled(!busy);
+        hebrewExplanation.setEnabled(!busy);
+        for (JTextField option : hebrewOptions) option.setEnabled(!busy);
         if(busy) Messages.set(note,"Analyzing question offline…");
         else Messages.set(note,all.size()==30?"Minimum 30: deletion disabled":"Minimum 30 • "+(all.size()-30)+" above minimum");
     }
