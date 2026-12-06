@@ -5,6 +5,7 @@ import java.util.*;
 
 /** The single source of truth for one match. */
 public final class GameSession implements GameSubject {
+    private static final System.Logger OBSERVER_LOG = System.getLogger(GameSession.class.getName());
     public enum Phase { ROLL, SELECT_PIECE, FINISHED }
     private final Board board;
     private final List<Player> players;
@@ -113,16 +114,42 @@ public final class GameSession implements GameSubject {
     public List<PlayerColor> ranking() { return Collections.unmodifiableList(ranking); }
     public Instant started() { return started; }
 
-    @Override public void addObserver(GameObserver observer) {
+    @Override public synchronized void addObserver(GameObserver observer) {
         observers.add(Objects.requireNonNull(observer));
     }
 
-    @Override public void removeObserver(GameObserver observer) {
+    @Override public synchronized void removeObserver(GameObserver observer) {
         observers.remove(observer);
     }
 
+    private final Deque<GameEvent> queuedEvents = new ArrayDeque<>();
+    private boolean deliveringEvents;
+
+    /** Publishes on the session owner's thread (the EDT in desktop play). */
     @Override public void notifyObservers(GameEvent event) {
-        for (GameObserver observer : List.copyOf(observers)) observer.update(event);
+        queuedEvents.addLast(Objects.requireNonNull(event));
+        if (deliveringEvents) return;
+        deliveringEvents = true;
+        try {
+            while (!queuedEvents.isEmpty()) {
+                GameEvent next = queuedEvents.removeFirst();
+                for (GameObserver observer : observerSnapshot()) {
+                    try {
+                        observer.update(next);
+                    } catch (RuntimeException failure) {
+                        OBSERVER_LOG.log(System.Logger.Level.WARNING, "Game observer failed ({0}).",
+                                failure.getClass().getSimpleName());
+                    }
+                }
+            }
+        } finally {
+            queuedEvents.clear();
+            deliveringEvents = false;
+        }
+    }
+
+    private synchronized List<GameObserver> observerSnapshot() {
+        return List.copyOf(observers);
     }
 
     private PendingQuestion pendingQuestion;
@@ -258,6 +285,13 @@ public final class GameSession implements GameSubject {
         if (pending.answer != null) throw new IllegalStateException("This question has already been answered.");
         pending.answer = gradeAnswer(pending.question, selected);
         notifyObservers(pending.answer);
+    }
+
+    /** Reads the authoritative answer for presentation recovery without publishing or consuming it. */
+    public GameEvent.QuestionAnswered submittedAnswer(PendingQuestion pending) {
+        requireActiveQuestion(pending);
+        if (pending.answer == null) throw new IllegalStateException("This question has not been answered.");
+        return pending.answer;
     }
 
     public void cancelQuestion(PendingQuestion pending) {
