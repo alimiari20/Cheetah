@@ -10,6 +10,11 @@ public interface DiceStrategy {
     /** Rolls the normal die and any extra die provided by this strategy. */
     DiceRoll roll(Random random);
 
+    /** Describes the dice before rolling. Special-die strategies override the standard profile. */
+    default DiceProfile profile() {
+        return DiceProfile.STANDARD;
+    }
+
     /**
      * The selected piece determines movement: a HOME piece uses only the
      * normal die, while a shared-track piece uses the dice policy.

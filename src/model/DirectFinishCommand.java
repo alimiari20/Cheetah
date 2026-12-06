@@ -18,8 +18,10 @@ public class DirectFinishCommand implements SurpriseCommand {
 	}
 	
 	@Override
-	public void execute() {
+	public Result execute() {
+	    session.requireSurpriseAuthorization(this);
 	    engine.finishPieceDirectly(session, piece);
+	    return Result.noMovement();
 	}
 
 }

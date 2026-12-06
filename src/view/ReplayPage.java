@@ -116,7 +116,6 @@ final class ReplayPage extends UiKit.GradientPage {
         playing = false;
         timer.stop();
         board.cancelCapture();
-        board.clearThunderAnimation();
         syncControls();
     }
 
@@ -141,23 +140,6 @@ final class ReplayPage extends UiKit.GradientPage {
         for (var motion : motions) {
             if (motion.captured()) victims.add(Replay.piece(projection,motion.piece()));
             else attacker = motion;
-        }
-        var frame = replay.frames().get(index);
-        if (frame.kind() == Replay.Kind.TELEPORT && attacker != null) {
-            var path = attacker.route();
-            board.playTeleport(Replay.piece(projection, attacker.piece()),
-                    new ThunderEffects.Teleport(path.get(0), path.get(path.size()-1)),
-                    SPEEDS[speed.getSelectedIndex()]);
-            return;
-        }
-        if (!frame.thunderPieces().isEmpty() && index > 0) {
-            var previous = replay.frames().get(index - 1);
-            for (int i = 0; i < frame.thunderPieces().size(); i++) {
-                if (previous.thunderPieces().get(i).shielded() && !frame.thunderPieces().get(i).shielded()
-                        && previous.positions().get(i).equals(frame.positions().get(i))) {
-                    board.showShieldBreak(Replay.piece(projection, i).squareId(replay.board()));
-                }
-            }
         }
         if (!victims.isEmpty() && attacker != null) {
             var route = attacker.route().stream().map(Board.Position::parse).toList();
@@ -198,8 +180,6 @@ final class ReplayPage extends UiKit.GradientPage {
             case OPPONENT -> "Recorded opponent move";
             case TURN -> "Turn continued";
             case FINISH -> "Final rankings";
-            case THUNDER_LANDING -> "Recorded Thunder landing";
-            case TELEPORT -> "Recorded teleportation";
         }));
         for (String message:frame.messages()) line(text,Messages.get(message));
         if (frame.kind()==Replay.Kind.ROLL && frame.dice()!=null) {
@@ -214,7 +194,7 @@ final class ReplayPage extends UiKit.GradientPage {
         if (frame.ultraBoostPending()) line(text,Messages.get("UltraBoost pending"));
         if (!frame.doubleBlocks().isEmpty())
             line(text,Messages.get("Double Blocks: "+String.join(", ",frame.doubleBlocks())));
-        if (frame.surprise()==SurpriseOutcome.OPPONENT_BACKWARD && frame.opponentDie()==0)
+        if (frame.surprise()==SurpriseOutcome.OPPONENT_BACKWARD && frame.kind()==Replay.Kind.SURPRISE)
             line(text,Messages.get("Surprise: opponent moves backward"));
         for (var motion:frame.motions()) {
             var player=replay.players().get(motion.piece()/4);

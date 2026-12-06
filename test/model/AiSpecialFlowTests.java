@@ -61,6 +61,9 @@ public final class AiSpecialFlowTests {
             captureOrBlock(board,ai,false);
             captureOrBlock(board,ai,true);
             sixes(board,ai);
+            sixesWithoutLegalMovement(board,ai,6);
+            sixesWithoutLegalMovement(board,ai,1);
+            loseNextTurnAfterSix(board,ai);
         }
         for (int i=0;i<LEVELS.size();i++) for (var outcome : SurpriseOutcome.values()) {
             surprise(Difficulty.values()[(i+outcome.ordinal())%3],LEVELS.get(i),outcome);
@@ -75,6 +78,16 @@ public final class AiSpecialFlowTests {
         }
         System.out.println("AI special-flow cases passed: "+cases+
                 " (all 3 boards and levels; questions, 6 surprises, forced chains, captures, blocks, sixes and rankings).");
+        for (Difficulty board : Difficulty.values()) {
+            sixesWithoutLegalMovement(board,AiLevel.HUMAN,6);
+            sixesWithoutLegalMovement(board,AiLevel.HUMAN,1);
+            begin(fixture(board),AiLevel.HUMAN,script(board,1),answers(AiLevel.EASY,1,true));
+            frame.showGame();
+            controller.timeOut();
+            check(game.current().color()==PlayerColor.BLUE && game.phase()==GameSession.Phase.ROLL,
+                    "An ordinary human timeout still passes the turn");
+        }
+        System.out.println("Human no-move six and ordinary timeout cases passed: 9.");
     }
 
     private void observerSessionLifecycle() {
@@ -160,7 +173,7 @@ public final class AiSpecialFlowTests {
     private void question(Difficulty board,AiLevel ai,Difficulty color,boolean correct) {
         var fixture = fixture(board);
         var red = fixture.path(PlayerColor.RED);
-        fixture.mark(red.get(10),"question",switch(color){case EASY->"green";case MEDIUM->"yellow";case HARD, THUNDER->"red";});
+        fixture.mark(red.get(10),"question",switch(color){case EASY->"green";case MEDIUM->"yellow";case HARD->"red";});
         begin(fixture,ai,script(board,1), answers(ai,1,correct));
         hero(PlayerColor.RED,0).place(game.board(),9);
         handOff("question "+board+" "+ai+" "+color+" correct="+correct);
@@ -229,6 +242,31 @@ public final class AiSpecialFlowTests {
         hero(PlayerColor.RED,0).place(game.board(),9);
         handOff("surprise into question");
         check(hero(PlayerColor.RED,0).pathIndex()==8,"Surprise triggers question without interaction");
+    }
+
+    private void loseNextTurnAfterSix(Difficulty board, AiLevel ai) {
+        var fixture = fixture(board);
+        fixture.mark(fixture.path(PlayerColor.RED).get(10), "surprise", "");
+        begin(fixture, ai, script(board, 6, 60), answers(ai, 1, true));
+        hero(PlayerColor.RED, 0).place(game.board(), 4);
+        int home = game.board().path(PlayerColor.RED).size() - 1;
+        game.current().pieces().subList(1, 4).forEach(piece -> piece.place(game.board(), home));
+        handOff("six into Lose Next Turn");
+        var rolls = frames().stream().filter(f -> f.kind() == Replay.Kind.ROLL).toList();
+        check(rolls.size() == 1 && rolls.get(0).extraRolls() == 1, "AI earned but did not take the bonus");
+        var effect = frames().stream().filter(f -> f.surprise() == SurpriseOutcome.LOSE_NEXT_TURN)
+                .findFirst().orElseThrow();
+        check(effect.extraRolls() == 0 && effect.messages().stream().anyMatch(e -> e.contains("loses a pending extra roll")),
+                "Replay records cancellation on the surprise frame");
+        int previousFrames = frames().size();
+        dice.set(script(board, 1, script(board, 1)));
+        controller.roll();
+        controller.pass();
+        check(game.current().color() == PlayerColor.RED, "AI gets its next regular turn");
+        handOff("AI regular turn after cancellation");
+        check(frames().subList(previousFrames, frames().size()).stream()
+                .anyMatch(f -> f.kind() == Replay.Kind.ROLL && f.currentPlayer() == 0),
+                "Replay records the AI taking its next regular turn");
     }
 
     private void forcedChain(Difficulty board,AiLevel ai,boolean bonus) {
@@ -309,6 +347,67 @@ public final class AiSpecialFlowTests {
         handOff("third consecutive six");
         check(game.events().stream().anyMatch(e->e.contains("third roll canceled")) && game.consecutiveSixes()==0,
                 "Third six cancels AI turn");
+    }
+
+    private void sixesWithoutLegalMovement(Difficulty board,AiLevel control,int lastFace) {
+        var fixture=fixture(board);
+        begin(fixture,control,script(board,6,script(board,6,script(board,lastFace))),answers(AiLevel.EASY,1,true));
+        var bluePath=game.board().path(PlayerColor.BLUE);
+        int blockedStart=bluePath.indexOf(game.board().start(PlayerColor.RED));
+        check(blockedStart>=0,"Fixture requires a shared starting square");
+        hero(PlayerColor.BLUE,0).place(game.board(),blockedStart);
+        hero(PlayerColor.BLUE,1).place(game.board(),blockedStart);
+        int initialTurn=game.turn();
+
+        if (control.automated()) {
+            handOff("two no-move sixes followed by "+lastFace);
+        } else {
+            frame.showGame();
+            for (int count=1;count<=2;count++) {
+                controller.roll();
+                check(game.legalPieceIds().isEmpty() && game.pendingExtraRolls()==1
+                        && game.consecutiveSixes()==count,"No-move six must earn a bonus and advance the streak");
+                controller.pass();
+                check(game.current().color()==PlayerColor.RED && game.turn()==initialTurn
+                        && game.phase()==GameSession.Phase.ROLL && game.consecutiveSixes()==count,
+                        "Passing with no move exposes the bonus to the same player");
+            }
+            controller.roll();
+            if(lastFace!=6) {
+                check(game.consecutiveSixes()==0 && game.pendingExtraRolls()==0 && game.legalPieceIds().isEmpty(),
+                        "A non-six resets the streak before the no-move pass");
+                controller.pass();
+            }
+        }
+
+        var rolls=frames().stream().filter(f->f.kind()==Replay.Kind.ROLL).toList();
+        var passes=frames().stream().filter(f->f.kind()==Replay.Kind.PASS).toList();
+        check(rolls.stream().map(f->f.dice().regular()).toList().equals(List.of(6,6,lastFace)),
+                "Only the three actual regular die results are recorded");
+        check(passes.size()==(lastFace==6?2:3),"Only the canceled third six hands off without a pass");
+        for(int i=0;i<2;i++) {
+            var roll=rolls.get(i);
+            var pass=passes.get(i);
+            check(roll.currentPlayer()==0 && roll.turn()==initialTurn && roll.extraRolls()==1
+                    && roll.sixes()==i+1 && pass.currentPlayer()==0 && pass.turn()==initialTurn
+                    && pass.phase()==GameSession.Phase.ROLL && pass.sixes()==i+1,
+                    "Each no-move pass preserves the player and streak and makes the bonus available");
+        }
+        if(lastFace!=6) {
+            var nonSix=rolls.get(2);
+            check(nonSix.currentPlayer()==0 && nonSix.phase()==GameSession.Phase.SELECT_PIECE
+                    && nonSix.sixes()==0 && nonSix.extraRolls()==0,
+                    "The non-six resets the streak before the controller passes");
+        }
+        check(game.events().stream().anyMatch(e->e.contains("third roll canceled"))==(lastFace==6),
+                "Only a third consecutive six is canceled");
+        check(game.current().color()==PlayerColor.BLUE && game.turn()==initialTurn+1
+                && game.phase()==GameSession.Phase.ROLL && game.consecutiveSixes()==0
+                && game.pendingExtraRolls()==0,"The correct player receives a fresh turn");
+        check(game.findPlayer(PlayerColor.RED).pieces().stream().allMatch(p->p.state()==Piece.State.CASTLE)
+                && hero(PlayerColor.BLUE,0).pathIndex()==blockedStart && hero(PlayerColor.BLUE,1).pathIndex()==blockedStart
+                && frames().stream().noneMatch(f->f.kind()==Replay.Kind.MOVE),
+                "The no-move sequence never moves or captures a piece");
     }
 
     private void finish(Difficulty board,AiLevel ai) {

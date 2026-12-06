@@ -97,6 +97,11 @@ public final class TutorialWindowTests {
                 check(tutorial.getBounds().equals(tutorial.getGraphicsConfiguration().getBounds()), "fullscreen");
                 button(tutorial, "Exit fullscreen").doClick(0);
                 check(tutorial.getBounds().equals(original), "restore window");
+                int surpriseTime = 0;
+                for (var shot : new TutorialScript().shots()) {
+                    if (shot.caption().equals(TutorialScript.LOSE_NEXT_TURN_RULE)) break;
+                    surpriseTime += shot.duration();
+                }
                 for (boolean dark : new boolean[]{false, true}) {
                     Theme.applyAppearance(dark);
                     for (boolean hebrew : new boolean[]{true, false}) {
@@ -105,8 +110,23 @@ public final class TutorialWindowTests {
                         check(all(tutorial, BoardPanel.class).get(0).getComponentOrientation().isLeftToRight(),
                                 "board geometry mirrored");
                         var captions = all(tutorial, JTextArea.class);
+                        slider.setValue(0);
                         check(captions.get(0).getText().equals(new TutorialScript().shots().get(0).caption().in(hebrew)),
                                 "localized subtitle");
+                        slider.setValue(surpriseTime);
+                        var lossRule = TutorialScript.LOSE_NEXT_TURN_RULE.in(hebrew);
+                        check(captions.get(0).getText().equals(lossRule), "localized Lose Next Turn subtitle");
+                        check(all(tutorial, JLabel.class).stream().anyMatch(label ->
+                                label.getText().equals(hebrew ? "הפסד ההטלה הבאה" : "Lose Next Turn")),
+                                "localized surprise tile");
+                        check(all(rules, JTextArea.class).stream().anyMatch(area -> area.getText().contains(lossRule)),
+                                "localized Lose Next Turn written rules");
+                        var opponentRule = TutorialScript.OPPONENT_BACKWARD_RULE.in(hebrew);
+                        check(all(tutorial, JLabel.class).stream()
+                                .anyMatch(label -> opponentRule.equals(label.getToolTipText())),
+                                "localized Opponent Backward tutorial explanation");
+                        check(all(rules, JTextArea.class).stream().anyMatch(area -> area.getText().contains(opponentRule)),
+                                "localized Opponent Backward written rules");
                         var play = button(tutorial, hebrew ? "ניגון" : "Play");
                         check(play.isShowing(), "localized play button");
                     }

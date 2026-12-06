@@ -4,7 +4,7 @@ import java.util.*;
 
 /** A completed game's immutable presentation data. No engine or repositories are needed to play it. */
 public record Replay(Board board, List<Participant> players, List<Frame> frames) {
-    public enum Kind { START, ROLL, PASS, MOVE, QUESTION, SURPRISE, OPPONENT, TURN, FINISH, THUNDER_LANDING, TELEPORT }
+    public enum Kind { START, ROLL, PASS, MOVE, QUESTION, SURPRISE, OPPONENT, TURN, FINISH }
     public record Participant(String name, PlayerColor color, AiLevel control) {}
     public record Answer(Question question, int selected, boolean correct) {
         public Answer {
@@ -18,29 +18,17 @@ public record Replay(Board board, List<Participant> players, List<Frame> frames)
     public record Motion(int piece, List<String> route, boolean captured) {
         public Motion { route = List.copyOf(route); }
     }
-    public record ThunderPiece(List<String> route, int frozenTurn, boolean shielded) {
-        public ThunderPiece { route = List.copyOf(route); }
-    }
     public record Frame(Kind kind, long elapsedMillis, int turn, int currentPlayer, GameSession.Phase phase,
                         DiceRoll dice, int extraRolls, boolean ultraBoostPending, int sixes,
                         List<Integer> positions, List<PlayerColor> ranking, List<String> doubleBlocks,
                         List<String> messages, List<Motion> motions, Answer answer,
-                        SurpriseOutcome surprise, int opponentDie, List<ThunderPiece> thunderPieces) {
-        public Frame(Kind kind, long elapsedMillis, int turn, int currentPlayer, GameSession.Phase phase,
-                     DiceRoll dice, int extraRolls, boolean ultraBoostPending, int sixes,
-                     List<Integer> positions, List<PlayerColor> ranking, List<String> doubleBlocks,
-                     List<String> messages, List<Motion> motions, Answer answer,
-                     SurpriseOutcome surprise, int opponentDie) {
-            this(kind, elapsedMillis, turn, currentPlayer, phase, dice, extraRolls, ultraBoostPending,
-                    sixes, positions, ranking, doubleBlocks, messages, motions, answer, surprise, opponentDie, List.of());
-        }
+                        SurpriseOutcome surprise, int opponentDie) {
         public Frame {
             positions = List.copyOf(positions);
             ranking = List.copyOf(ranking);
             doubleBlocks = List.copyOf(doubleBlocks);
             messages = List.copyOf(messages);
             motions = List.copyOf(motions);
-            thunderPieces = List.copyOf(thunderPieces);
         }
     }
 
@@ -67,16 +55,10 @@ public record Replay(Board board, List<Participant> players, List<Frame> frames)
                 throw new IllegalArgumentException("Invalid replay frame");
             }
             previous = frame.elapsedMillis();
-            if (board.difficulty() == Difficulty.THUNDER
-                    ? frame.thunderPieces().size() != frame.positions().size() : !frame.thunderPieces().isEmpty()) {
-                throw new IllegalArgumentException("Invalid Thunder replay state");
-            }
             for (int i=0; i<frame.positions().size(); i++) {
                 int index = frame.positions().get(i);
                 PlayerColor color = players.get(i/4).color();
-                List<String> route = frame.thunderPieces().isEmpty() ? List.of() : frame.thunderPieces().get(i).route();
-                if (index < -1 || index >= (route.isEmpty() ? board.path(color).size() : route.size())
-                        || route.stream().anyMatch(id -> board.cell(id) == null)) {
+                if (index < -1 || index >= board.path(color).size()) {
                     throw new IllegalArgumentException("Invalid replay position");
                 }
             }
@@ -104,12 +86,6 @@ public record Replay(Board board, List<Participant> players, List<Frame> frames)
         for (int i=0; i<frame.positions().size(); i++) {
             int position = frame.positions().get(i);
             Piece piece = piece(projection, i);
-            if (!frame.thunderPieces().isEmpty()) {
-                var data = frame.thunderPieces().get(i);
-                if (!data.route().isEmpty()) piece.route(data.route());
-                piece.frozenTurn(data.frozenTurn());
-                piece.shielded(data.shielded());
-            }
             if (position >= 0) piece.place(board, position);
         }
         return projection;

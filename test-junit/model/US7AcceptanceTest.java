@@ -1,7 +1,8 @@
 package model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 import java.util.List;
 import java.util.Map;
@@ -22,8 +23,12 @@ class US7AcceptanceTest {
 
     /** A real match: the controller calls startNewGame, which builds a new random board. */
     private GameSession newGame(Difficulty difficulty) {
+        return newGame(difficulty, 11);
+    }
+
+    private GameSession newGame(Difficulty difficulty, long seed) {
         return engine.startNewGame(difficulty, List.of("Raghad", "Lana", "Ali", "Kabya"), 0,
-                List.of(PlayerColor.values()), new Random());
+                List.of(PlayerColor.values()), new Random(seed));
     }
 
     private static Map<String, Long> specialSquares(Board board) {
@@ -68,12 +73,50 @@ class US7AcceptanceTest {
 
     @Test
     void twoGamesInARowHaveDifferentLayouts() {
-        // SRS 3.2.2.3.6: special squares are placed randomly at the start of each game.
-        boolean different = false;
-        Board first = newGame(Difficulty.HARD).board();
-        for (int i = 0; i < 5 && !different; i++) {
-            different = !first.cells().equals(newGame(Difficulty.HARD).board().cells());
+        // Distinct layouts for these controlled inputs, not a claim that random layouts cannot repeat.
+        for (Difficulty difficulty : Difficulty.values()) {
+            Board first = newGame(difficulty, 11).board();
+            Board second = newGame(difficulty, 37).board();
+            assertEquals(first.size(), second.size());
+            for (PlayerColor color : PlayerColor.values()) {
+                assertEquals(first.path(color), second.path(color));
+                assertEquals(first.home(color), second.home(color));
+                assertEquals(first.start(color), second.start(color));
+            }
+            assertNotEquals(layout(first), layout(second), difficulty.name());
         }
-        assertTrue(different, "five new games all had the same layout");
+    }
+
+    @Test
+    void identicalAssignmentsInIndependentBoardsCompareEqual() {
+        Board first = newGame(Difficulty.HARD, 11).board();
+        Board second = newGame(Difficulty.HARD, 11).board();
+        assertNotSame(first, second);
+        assertNotSame(first.cells(), second.cells());
+        assertEquals(layout(first), layout(second));
+    }
+
+    @Test
+    void changingOneSpecialAssignmentChangesTheStructuralLayout() {
+        Board original = newGame(Difficulty.HARD).board();
+        var cells = original.cells().stream().collect(Collectors.toMap(Board.Cell::id, c -> c));
+        var question = original.cells().stream().filter(c -> c.symbol().equals("question")).findFirst().orElseThrow();
+        String color = question.specialColor().equals("red") ? "green" : "red";
+        cells.put(question.id(), new Board.Cell(question.row(), question.column(), question.type(),
+                question.color(), question.symbol(), question.arrow(), color));
+        Board changed = original.withCells(cells);
+        assertEquals(layout(original).keySet(), layout(changed).keySet());
+        assertNotEquals(layout(original), layout(changed));
+    }
+
+    private record Assignment(String symbol, String color) {}
+
+    private static Map<String, Assignment> layout(Board board) {
+        return board.cells().stream()
+                .filter(c -> switch (c.symbol()) {
+                    case "star", "question", "surprise" -> true;
+                    default -> false;
+                })
+                .collect(Collectors.toMap(Board.Cell::id, c -> new Assignment(c.symbol(), c.specialColor())));
     }
 }

@@ -35,7 +35,6 @@ class BoardFactoryTest {
         assertEquals(15, create(Difficulty.EASY, 1).size());
         assertEquals(17, create(Difficulty.MEDIUM, 1).size());
         assertEquals(19, create(Difficulty.HARD, 1).size());
-        assertEquals(23, create(Difficulty.THUNDER, 1).size());
     }
 
     /** Factory Method: every difficulty has its own concrete factory class. */

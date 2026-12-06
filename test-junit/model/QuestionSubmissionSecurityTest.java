@@ -22,7 +22,7 @@ class QuestionSubmissionSecurityTest {
         assertThrows(IllegalStateException.class, () -> game().submitAnswer(pending, 0));
         assertThrows(IllegalArgumentException.class, () -> game.submitAnswer(pending, -1));
         assertThrows(IllegalArgumentException.class, () -> game.submitAnswer(pending, 4));
-        assertThrows(IllegalStateException.class, () -> engine.applyPendingQuestion(game, piece.id(), pending, options -> 0));
+        assertThrows(IllegalStateException.class, () -> engine.applyPendingQuestion(game, piece.id(), pending));
         game.turn(game.turn() + 1);
         assertThrows(IllegalStateException.class, () -> game.submitAnswer(pending, 0));
         assertTrue(seen.isEmpty());
@@ -41,13 +41,13 @@ class QuestionSubmissionSecurityTest {
         assertThrows(IllegalStateException.class, () -> engine.beginQuestion(game, piece.id(), question(Difficulty.EASY)));
         game.submitAnswer(pending, 1);
         assertThrows(IllegalStateException.class, () -> game.submitAnswer(pending, 0));
-        assertThrows(IllegalArgumentException.class, () -> engine.applyPendingQuestion(game, other.id(), pending, options -> 0));
+        assertThrows(IllegalArgumentException.class, () -> engine.applyPendingQuestion(game, other.id(), pending));
         assertEquals(from, other.pathIndex());
-        var answer = engine.applyPendingQuestion(game, piece.id(), pending, options -> 0);
+        var answer = engine.applyPendingQuestion(game, piece.id(), pending);
         assertFalse(answer.correct());
         assertEquals(1, answer.selected());
         assertEquals(from - 1, piece.pathIndex());
-        assertThrows(IllegalStateException.class, () -> engine.applyPendingQuestion(game, piece.id(), pending, options -> 0));
+        assertThrows(IllegalStateException.class, () -> engine.applyPendingQuestion(game, piece.id(), pending));
         assertEquals(from - 1, piece.pathIndex());
         assertEquals(List.of(answer), events);
     }
@@ -60,12 +60,16 @@ class QuestionSubmissionSecurityTest {
         assertEquals(Difficulty.EASY, engine.questionLandingDifficulty(game, piece.id()));
         assertThrows(IllegalArgumentException.class, () -> engine.beginQuestion(game, piece.id(), question(Difficulty.HARD)));
         assertThrows(IllegalArgumentException.class, () -> engine.beginQuestion(game, opponent.id(), question(Difficulty.EASY)));
+        var initiatingQuestion = engine.beginQuestion(game, piece.id(), question(Difficulty.EASY));
+        game.submitAnswer(initiatingQuestion, 0);
+        assertTrue(engine.applyPendingQuestion(game, piece.id(), initiatingQuestion).correct());
         game.beginTemporaryEffect(1);
         assertThrows(IllegalArgumentException.class, () -> engine.beginQuestion(game, piece.id(), question(Difficulty.EASY)));
+        placeOnQuestion(game, opponent);
         var pending = engine.beginQuestion(game, opponent.id(), question(Difficulty.EASY));
         int from = opponent.pathIndex();
         game.submitAnswer(pending, 0);
-        assertTrue(engine.applyPendingQuestion(game, opponent.id(), pending, options -> 0).correct());
+        assertTrue(engine.applyPendingQuestion(game, opponent.id(), pending).correct());
         assertEquals(from + 1, opponent.pathIndex());
     }
 
@@ -76,7 +80,12 @@ class QuestionSubmissionSecurityTest {
         var cancelled = engine.beginQuestion(game, piece.id(), question(Difficulty.EASY));
         game.submitAnswer(cancelled, 0);
         game.cancelQuestion(cancelled);
-        assertThrows(IllegalStateException.class, () -> engine.applyPendingQuestion(game, piece.id(), cancelled, options -> 0));
+        assertThrows(IllegalStateException.class, () -> engine.applyPendingQuestion(game, piece.id(), cancelled));
+        assertThrows(IllegalStateException.class, () -> engine.beginQuestion(game, piece.id(), question(Difficulty.EASY)));
+        engine.completeMove(game);
+        engine.roll(game, one());
+        engine.pass(game);
+        placeOnQuestion(game, piece);
         var stale = engine.beginQuestion(game, piece.id(), question(Difficulty.EASY));
         piece.place(game.board(), piece.pathIndex() + 1);
         assertThrows(IllegalStateException.class, () -> game.submitAnswer(stale, 0));
@@ -99,9 +108,21 @@ class QuestionSubmissionSecurityTest {
         return new GameSession(board.withCells(cells), original.players());
     }
 
-    private static Piece placeOnQuestion(GameSession game, Piece piece) {
-        piece.place(game.board(), 10);
+    private Piece placeOnQuestion(GameSession game, Piece piece) {
+        if (piece.color() == game.current().color()) {
+            piece.place(game.board(), 9);
+            engine.roll(game, one());
+            engine.move(game, piece.id());
+        } else {
+            piece.place(game.board(), 10);
+        }
         return piece;
+    }
+
+    private static Random one() {
+        return new Random() {
+            @Override public int nextInt(int bound) { return 0; }
+        };
     }
 
     private static Question question(Difficulty level) {

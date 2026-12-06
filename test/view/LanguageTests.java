@@ -30,6 +30,10 @@ public final class LanguageTests {
                     "Names without a message key remain intact");
             check(Messages.get("Surprise: Alice loses their next turn!").contains("Alice מפסיד"),
                     "Surprise translation preserves name");
+            check(Messages.get("Surprise: Alice loses a pending extra roll!")
+                    .equals("הפתעה: ההטלה הנוספת שהמתינה לAlice מתבטלת!"), "Pending roll message");
+            check(Messages.get("Surprise: Alice loses their next regular turn!")
+                    .equals("הפתעה: Alice מפסיד את תורו הרגיל הבא!"), "Regular skip message");
             check(Messages.get("Alice moved piece 2 by 3 squares and captured Bob's 1.").contains("כלי 1 של Bob"),
                     "Capture translation preserves player names");
             var engine = new GameEngine(new BoardRepository());

@@ -34,7 +34,7 @@ class US10AcceptanceTest {
             GameSession session = game();
             Piece piece = session.findPiece("red-0");
             piece.place(session.board(), 8);
-            GameEngine.SurpriseFeedback feedback = engine.applySurprise(session, piece.id(), outcome, new Fixed(0));
+            GameEngine.SurpriseFeedback feedback = SurpriseFixture.apply(engine, session, piece.id(), outcome, new Fixed(0));
             assertEquals(outcome, feedback.outcome());
             assertTrue(feedback.message() != null && !feedback.message().isBlank(), outcome + " message");
         }
@@ -45,7 +45,7 @@ class US10AcceptanceTest {
         GameSession session = game();
         Piece opponent = session.findPiece("green-0");
         opponent.place(session.board(), 15);
-        new OpponentBackwardCommand(engine, session, opponent, 5).execute();   // die 5 -> 3 squares
+        SurpriseFixture.opponent(engine, session, opponent, 5).execute();   // die 5 -> 3 squares
         assertEquals(12, opponent.pathIndex());
     }
 
@@ -56,8 +56,8 @@ class US10AcceptanceTest {
         Piece second = session.findPiece("red-1");
         first.place(session.board(), 8);
         second.place(session.board(), 9);
-        engine.applySurprise(session, first.id(), SurpriseOutcome.RETURN_TO_CASTLE, new Fixed(0));
-        engine.applySurprise(session, second.id(), SurpriseOutcome.DIRECT_FINISH, new Fixed(0));
+        SurpriseFixture.apply(engine, session, first.id(), SurpriseOutcome.RETURN_TO_CASTLE, new Fixed(0));
+        SurpriseFixture.apply(engine, session, second.id(), SurpriseOutcome.DIRECT_FINISH, new Fixed(0));
         assertEquals(Piece.State.CASTLE, first.state());
         assertEquals(Piece.State.FINISHED, second.state());
     }

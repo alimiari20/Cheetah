@@ -44,12 +44,8 @@ final class TutorialWindow extends JDialog {
     private Rectangle normalBounds;
 
     TutorialWindow(Window owner) {
-        this(owner, false);
-    }
-
-    TutorialWindow(Window owner, boolean thunderOnly) {
         super(owner, ModalityType.APPLICATION_MODAL);
-        script = new TutorialScript(thunderOnly);
+        script = new TutorialScript();
         playback = new TutorialPlayback(script);
         timeline = new JSlider(0, script.duration());
         chapters = new JComboBox<>(script.chapters().toArray(TutorialScript.Text[]::new));
@@ -329,9 +325,10 @@ final class TutorialWindow extends JDialog {
                     tile(stack, stage == 0 ? "Surprise square" : "Move back 3",
                             stage == 0 ? "משבצת הפתעה" : "שלוש משבצות לאחור", SURPRISE);
                 } else {
-                    tile(stack, "Skip your next turn", "דילוג על התור הבא", SURPRISE);
+                    tile(stack, "Lose Next Turn", "הפסד ההטלה הבאה", SURPRISE);
                     tile(stack, "Immediate UltraBoost roll", "הטלת אולטרה־בוסט מיידית", SURPRISE);
-                    tile(stack, "Move an opponent backward", "הזזת יריב לאחור", SURPRISE);
+                    tile(stack, "Roll, then choose an opponent", "הטילו ואז בחרו כלי יריב", SURPRISE)
+                            .setToolTipText(TutorialScript.OPPONENT_BACKWARD_RULE.in(Messages.isHebrew()));
                 }
             }
             case CLOCK -> {
@@ -360,12 +357,6 @@ final class TutorialWindow extends JDialog {
                         stage == 0 ? "3 מתוך 4 בבית" : "4 מתוך 4 בבית   ·   נועה מנצחת!", SUCCESS);
             }
             case AI, DICE, THIRD_SIX -> addDice(stack, shot);
-            case THUNDER, THUNDER_PORTAL -> {
-                tile(stack, "Teleportation portal", "שער מעבר", ACCENT);
-                tile(stack, "Crossroads", "צומת דרכים", TEXT);
-                tile(stack, "Thunder trap", "מלכודת רעם", TEXT);
-                tile(stack, "Energy shield", "מגן אנרגיה", TEXT);
-            }
         }
         demo.add(stack, BorderLayout.NORTH);
         Messages.refresh(demo);
@@ -434,13 +425,14 @@ final class TutorialWindow extends JDialog {
                 first ? RED_TEXT : GREEN_TEXT);
     }
 
-    private void tile(JPanel stack, String english, String hebrew, Theme.Tone color) {
+    private JLabel tile(JPanel stack, String english, String hebrew, Theme.Tone color) {
         var label = new JLabel(language(english, hebrew));
         label.setFont(Theme.font(14, Font.BOLD));
         Theme.foreground(label, color);
         var card = MenuStyle.card(new BorderLayout(), 8);
         card.add(label, BorderLayout.CENTER);
         stack.add(card);
+        return label;
     }
 
     private static String language(String english, String hebrew) {

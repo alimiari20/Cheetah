@@ -49,8 +49,9 @@ public final class AiOpponentTests {
                     .map(piece -> piece.state() + ":" + piece.pathIndex()).toList()), "Evaluation is read-only");
             Piece piece = game.findPiece(id);
             int landing = ENGINE.previewLandingIndex(game, piece);
-            ENGINE.move(game,id);
+            var move = ENGINE.move(game,id);
             check(piece.pathIndex() == landing, "Read-only preview agrees with engine movement");
+            SurpriseFixture.resolveForMovementSimulation(ENGINE, game, id, move.squareId(), dice);
             if (level.automated()) selected++;
             ENGINE.completeMove(game);
         }

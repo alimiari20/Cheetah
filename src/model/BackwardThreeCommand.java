@@ -6,8 +6,6 @@ public class BackwardThreeCommand implements SurpriseCommand {
     private final GameSession session;
     private final Piece piece;
 
-    private GameEngine.MoveFeedback result;
-
     public BackwardThreeCommand(
             GameEngine engine,
             GameSession session,
@@ -19,11 +17,8 @@ public class BackwardThreeCommand implements SurpriseCommand {
     }
 
     @Override
-    public void execute() {
-        result = engine.moveBackward(session, piece, 3);
-    }
-
-    public GameEngine.MoveFeedback getResult() {
-        return result;
+    public Result execute() {
+        session.requireSurpriseAuthorization(this);
+        return Result.moved(engine.moveBackward(session, piece, 3));
     }
 }

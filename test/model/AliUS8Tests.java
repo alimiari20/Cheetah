@@ -122,7 +122,7 @@ public final class AliUS8Tests {
             GameSession s=game(Difficulty.MEDIUM);
             engine.roll(s,new Fixed(5,2));engine.move(s,"red-0");
             equal(1,s.pendingExtraRolls());
-            engine.applySurprise(s,"red-0",SurpriseOutcome.ULTRABOOST,new Fixed(0));
+            SurpriseFixture.apply(engine, s,"red-0",SurpriseOutcome.ULTRABOOST,new Fixed(0));
             engine.completeMove(s);
             equal(1,s.pendingExtraRolls());truth(s.isUltraNextRoll());
             DiceRoll ultra=engine.roll(s,new Fixed(1,5));
@@ -137,7 +137,7 @@ public final class AliUS8Tests {
         test("SRS 3.2.3.3.9 special six adds bonus but not regular six count", () -> {
             GameSession s=game(Difficulty.EASY);
             engine.roll(s,new Fixed(5));engine.move(s,"red-0");
-            engine.applySurprise(s,"red-0",SurpriseOutcome.ULTRABOOST,new Fixed(0));
+            SurpriseFixture.apply(engine, s,"red-0",SurpriseOutcome.ULTRABOOST,new Fixed(0));
             engine.completeMove(s);
             engine.roll(s,new Fixed(5,0)); // surprise 6, zero multiplier
             equal(1,s.consecutiveSixes()); // original normal six only
@@ -150,7 +150,7 @@ public final class AliUS8Tests {
         test("SRS 3.2.3.3.9 special die never resets regular streak", () -> {
             GameSession s=game(Difficulty.MEDIUM);
             engine.roll(s,new Fixed(5,2));engine.move(s,"red-0");
-            engine.applySurprise(s,"red-0",SurpriseOutcome.ULTRABOOST,new Fixed(0));
+            SurpriseFixture.apply(engine, s,"red-0",SurpriseOutcome.ULTRABOOST,new Fixed(0));
             engine.completeMove(s);
             engine.roll(s,new Fixed(1,0));engine.pass(s);
             equal(1,s.consecutiveSixes());

@@ -1,6 +1,7 @@
 package model;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -29,8 +30,8 @@ public interface AiMoveStrategy {
     /** This policy receives only the displayed prompt and choices, never the answer key. */
     static int answer(AiLevel level, Difficulty difficulty, String prompt, List<String> choices, Random random) {
         int chance = switch (level) {
-            case MEDIUM -> switch (difficulty) { case EASY -> 65; case MEDIUM -> 45; case HARD, THUNDER -> 25; };
-            case HARD -> switch (difficulty) { case EASY -> 90; case MEDIUM -> 75; case HARD, THUNDER -> 55; };
+            case MEDIUM -> switch (difficulty) { case EASY -> 65; case MEDIUM -> 45; case HARD -> 25; };
+            case HARD -> switch (difficulty) { case EASY -> 90; case MEDIUM -> 75; case HARD -> 55; };
             default -> 0;
         };
         if (random.nextInt(100) >= chance) return random.nextInt(choices.size());
@@ -66,10 +67,6 @@ public interface AiMoveStrategy {
 
     private static double score(GameEngine engine, GameSession game, Piece piece, boolean hard) {
         Board board = game.board();
-        if (game.difficulty() == Difficulty.THUNDER && piece.state() != Piece.State.CASTLE) {
-            return engine.thunderMoves(game, piece).stream()
-                    .mapToDouble(move -> thunderScore(game, piece, move, hard)).max().orElseThrow();
-        }
         List<String> track = board.path(piece.color());
         int index = engine.previewLandingIndex(game, piece);
         String square = track.get(index);
@@ -92,53 +89,6 @@ public interface AiMoveStrategy {
         return value + (hard ? finishPotential(board, piece, index) : 0);
     }
 
-    static int chooseThunderRoute(AiLevel level, GameEngine engine, GameSession game, String pieceId,
-                                  Random random) {
-        Piece piece = game.findPiece(pieceId);
-        return chooseThunderPlan(level, game, piece, engine.thunderMoves(game, piece), random);
-    }
-
-    static int chooseThunderShiftRoute(AiLevel level, GameSession game, Piece piece, int steps, Random random) {
-        var moves = ThunderRoutes.moves(game.board(), piece, steps,
-                GameEngine.opponentDoubleBlocks(game, piece.color()), true);
-        return chooseThunderPlan(level, game, piece, moves, random);
-    }
-
-    private static int chooseThunderPlan(AiLevel level, GameSession game, Piece piece,
-                                         List<ThunderRoutes.Move> moves, Random random) {
-        if (level == AiLevel.EASY) return random.nextInt(moves.size());
-        int best = 0;
-        for (int i = 1; i < moves.size(); i++) {
-            if (thunderScore(game, piece, moves.get(i), level == AiLevel.HARD)
-                    > thunderScore(game, piece, moves.get(best), level == AiLevel.HARD)) best = i;
-        }
-        return best;
-    }
-
-    private static double thunderScore(GameSession game, Piece piece, ThunderRoutes.Move move, boolean hard) {
-        var board = game.board();
-        int index = piece.pathIndex() + move.steps();
-        String target = move.path().get(index);
-        if (ThunderEffects.shieldGuard(game, piece, target) != null) return -50;
-        int remaining = move.path().size() - index - 1;
-        if (remaining == 0) return 180;
-        double score = (board.path(piece.color()).size() - remaining) * .25 + move.steps();
-        if (board.isSafe(target)) score += 8;
-        score += switch (board.cell(target).symbol()) {
-            case "trap" -> -25;
-            case "shield" -> piece.shielded() ? 0 : 16;
-            case "portal" -> -3;
-            default -> 0;
-        };
-        if (hard && occupying(game.current(), board, target, piece) == 1) score += 14;
-        if (!board.isSafe(target)) for (Player opponent : game.players()) {
-            if (opponent.color() == piece.color()) continue;
-            if (occupying(opponent, board, target, null) == 1) score += 25;
-            if (!piece.shielded()) score -= threat(game, opponent, target, hard) * (hard ? 55 : 20);
-        }
-        return score;
-    }
-
     private static long occupying(Player player, Board board, String square, Piece exclude) {
         return player.pieces().stream().filter(p -> p != exclude && p.state() != Piece.State.CASTLE
                 && p.state() != Piece.State.FINISHED && square.equals(p.squareId(board))).count();
@@ -148,7 +98,7 @@ public interface AiMoveStrategy {
         Board board = game.board();
         if (board.isHome(opponent.color(), square)) return 0;
         Set<String> blocks = GameEngine.opponentDoubleBlocks(game, opponent.color());
-        boolean[] reaches = new boolean[31];
+        Set<Integer> reaches = new HashSet<>();
         for (Piece foe : opponent.pieces()) {
             if (foe.state() != Piece.State.TRACK) continue;
             List<String> path = foe.route(board);
@@ -157,22 +107,19 @@ public interface AiMoveStrategy {
             if (offset < 0) continue;
             int target = first + offset;
             int distance = offset + 1;
-            if (distance <= 0 || distance >= reaches.length) continue;
+            if (!hard && distance > 6) continue;
             if (path.subList(foe.pathIndex() + 1, target + 1).stream().noneMatch(blocks::contains)) {
-                reaches[distance] = true;
-                if (!hard && distance <= 6) return .20;
+                if (!hard) return .20;
+                reaches.add(distance);
             }
         }
         if (!hard) return 0;
         int outcomes = 0;
-        int sides = Math.max(1, game.difficulty().specialSides());
-        for (int regular = 1; regular <= 6; regular++) {
-            for (int special = 1; special <= sides; special++) {
-                int movement = sides == 1 ? regular : regular * (special - 1);
-                if (reaches[movement]) outcomes++;
-            }
+        var rolls = DiceStrategies.forDifficulty(game.difficulty()).profile().outcomes();
+        for (DiceRoll roll : rolls) {
+            if (reaches.contains(roll.movement())) outcomes++;
         }
-        return (double) outcomes / (6 * sides);
+        return (double) outcomes / rolls.size();
     }
 
     private static double finishPotential(Board board, Piece piece, int index) {

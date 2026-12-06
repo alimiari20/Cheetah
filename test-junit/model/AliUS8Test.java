@@ -231,7 +231,7 @@ class AliUS8Test {
 
         assertEquals(1, session.pendingExtraRolls());
 
-        engine.applySurprise(session, "red-0", SurpriseOutcome.ULTRABOOST, new FixedDice(0));
+        SurpriseFixture.apply(engine, session, "red-0", SurpriseOutcome.ULTRABOOST, new FixedDice(0));
 
         engine.completeMove(session);
 
@@ -261,7 +261,7 @@ class AliUS8Test {
         engine.roll(session, new FixedDice(5));
         engine.move(session, "red-0");
 
-        engine.applySurprise(session, "red-0", SurpriseOutcome.ULTRABOOST, new FixedDice(0));
+        SurpriseFixture.apply(engine, session, "red-0", SurpriseOutcome.ULTRABOOST, new FixedDice(0));
 
         engine.completeMove(session);
 
@@ -283,7 +283,7 @@ class AliUS8Test {
         engine.roll(session, new FixedDice(5, 2));
         engine.move(session, "red-0");
 
-        engine.applySurprise(session, "red-0", SurpriseOutcome.ULTRABOOST, new FixedDice(0));
+        SurpriseFixture.apply(engine, session, "red-0", SurpriseOutcome.ULTRABOOST, new FixedDice(0));
 
         engine.completeMove(session);
 
