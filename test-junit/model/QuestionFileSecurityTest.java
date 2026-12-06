@@ -22,13 +22,14 @@ class QuestionFileSecurityTest {
 
     @Test
     void localBankAndKeyHaveOwnerOnlyAccessAndSurviveLegitimateEdits() throws Exception {
-        Path file = directory.resolve("questions.tsv");
+        Path file = directory.resolve("questions.xlsx");
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
         repository.saveAll(questions);
-        Path key = directory.resolve("questions.tsv.auth-key");
+        Path key = directory.resolve("questions.xlsx.auth-key");
         byte[] originalKey = Files.readAllBytes(key);
         assertOwnerOnly(file);
+        assertOwnerOnly(repository.backupPath());
         assertOwnerOnly(key);
         repository.saveAll(questions);
         assertArrayEquals(originalKey, Files.readAllBytes(key));
@@ -41,7 +42,7 @@ class QuestionFileSecurityTest {
         Path file = directory.resolve("questions.tsv");
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
-        repository.saveAll(questions);
+        LegacyQuestionFixture.signed(file, questions);
         var original = Files.readAllLines(file);
         var row = original.get(2).split("\t", -1);
         row[3] = Integer.toString((Integer.parseInt(row[3]) + 1) % 4);
@@ -55,7 +56,7 @@ class QuestionFileSecurityTest {
 
         assertEquals("Question bank authentication failed.",
                 assertThrows(IOException.class, () -> new QuestionRepository(file).list()).getMessage());
-        assertEquals(questions, repository.loadForPlay().questions());
+        assertThrows(IOException.class, repository::loadForPlay);
         assertThrows(IOException.class, () -> repository.saveAll(questions));
         assertEquals(altered, Files.readString(file));
     }
@@ -64,7 +65,7 @@ class QuestionFileSecurityTest {
     void strippingOnlyTheAuthenticationTagDoesNotDowngradeAnAuthenticatedBank() throws Exception {
         Path file = directory.resolve("questions.tsv");
         var repository = new QuestionRepository(file);
-        repository.saveAll(repository.readExcel());
+        LegacyQuestionFixture.signed(file, repository.readExcel());
         String original = Files.readString(file);
         Files.writeString(file, original.replaceFirst(" HMAC=[0-9a-f]{64}", ""));
         assertEquals("Question bank authentication failed.",
@@ -73,17 +74,17 @@ class QuestionFileSecurityTest {
 
     @Test
     void anAuthenticatedBankCannotSilentlyRegenerateAMissingKey() throws Exception {
-        Path file = directory.resolve("questions.tsv");
+        Path file = directory.resolve("questions.xlsx");
         var repository = new QuestionRepository(file);
         var questions = repository.readExcel();
         repository.saveAll(questions);
-        String original = Files.readString(file);
-        Path key = directory.resolve("questions.tsv.auth-key");
+        byte[] original = Files.readAllBytes(file);
+        Path key = directory.resolve("questions.xlsx.auth-key");
         Files.delete(key);
         assertThrows(IOException.class, repository::list);
         assertThrows(IOException.class, () -> repository.saveAll(questions));
         assertFalse(Files.exists(key));
-        assertEquals(original, Files.readString(file));
+        assertArrayEquals(original, Files.readAllBytes(file));
     }
 
     private static void assertOwnerOnly(Path file) throws IOException {
