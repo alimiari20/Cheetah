@@ -247,6 +247,67 @@ public final class BoardPanel extends JPanel {
         double size=square*n;
         double x=(getWidth()-size)/2;
         double y=(getHeight()-size)/2;
+        paintStill(d,board,n,square,size,x,y);
+        if (!tutorialHighlights.isEmpty()) {
+            d.setStroke(new BasicStroke((float)Math.max(1.5, square * .10)));
+            for (String id : tutorialHighlights) {
+                var position = Board.Position.parse(id);
+                double left = x + (position.column() - .93) * square;
+                double top = y + (position.row() - .93) * square;
+                var outline = new RoundRectangle2D.Double(left, top, square * .86, square * .86, 6, 6);
+                d.setColor(new Color(24, 27, 47, 100));
+                d.fill(outline);
+                d.setColor(Theme.Tone.PRIMARY.color());
+                d.draw(outline);
+            }
+        }
+        drawPieces(d,board,x,y,square);
+        paintTutorial(d,x,y,square);
+        if (playback != null) playback.animation.paint(d, x, y, square, playback.progress());
+        d.setColor(new Color(66,87,114));
+        d.setStroke(new BasicStroke(2f));
+        d.draw(new RoundRectangle2D.Double(x-1,y-1,size+2,size+2,6,6));
+        d.dispose();
+    }
+
+    // The squares, castles, HOME and icons stay the same between frames, so they are painted once
+    // into an image. Animation frames copy that image and draw only the heroes on top.
+    private java.awt.image.BufferedImage stillImage;
+    private List<Object> stillKey;
+
+    private void paintStill(Graphics2D d,Board board,int n,double square,double size,double x,double y) {
+        AffineTransform at=d.getTransform();
+        double scale=at.getScaleX();                                   // 1 on a normal screen, more on HiDPI
+        int w=(int)Math.ceil(getWidth()*scale)+1, h=(int)Math.ceil(getHeight()*scale)+1;
+        int left=(int)Math.floor(at.getTranslateX()), top=(int)Math.floor(at.getTranslateY());
+        boolean plain=scale>0 && scale==at.getScaleY() && at.getShearX()==0 && at.getShearY()==0;
+        if(!plain || w<=0 || h<=0 || (long)w*h>16_000_000L) {          // unusual target: paint directly
+            drawStill(d,board,n,square,size,x,y);
+            return;
+        }
+        int cells=0;
+        for(int row=1;row<=n;row++)for(int col=1;col<=n;col++) cells=31*cells+board.cell(row,col).hashCode();
+        List<Object> key=List.of(w,h,scale,at.getTranslateX()-left,at.getTranslateY()-top,
+                board.difficulty(),cells,Theme.isDarkMode(),Messages.isHebrew());
+        if(!key.equals(stillKey)) {
+            stillImage=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            stillKey=key;
+            Graphics2D still=stillImage.createGraphics();
+            still.setRenderingHints(d.getRenderingHints());
+            still.translate(-left,-top);
+            still.transform(at);                                       // same pixel grid as painting on the screen
+            drawStill(still,board,n,square,size,x,y);
+            still.dispose();
+        }
+        Graphics2D pixels=(Graphics2D)d.create();
+        pixels.setTransform(new AffineTransform());
+        pixels.drawImage(stillImage,left,top,null);
+        pixels.dispose();
+        d.setStroke(new BasicStroke(1.5f));                            // same pen and font drawStill leaves behind
+        d.setFont(Theme.font(Math.max(10f,(float)(square*.37)),Font.BOLD));
+    }
+
+    private void drawStill(Graphics2D d,Board board,int n,double square,double size,double x,double y) {
         d.setColor(new Color(0,0,0,50));
         d.fill(new RoundRectangle2D.Double(x-6,y-2,size+18,size+19,16,16));
         d.setColor(new Color(255,184,11));
@@ -276,26 +337,6 @@ public final class BoardPanel extends JPanel {
             if("-".equals(cell.symbol())) continue;
             drawSymbol(d,cell,x+(col-.5)*square,y+(row-.5)*square,square);
         }
-        if (!tutorialHighlights.isEmpty()) {
-            d.setStroke(new BasicStroke((float)Math.max(1.5, square * .10)));
-            for (String id : tutorialHighlights) {
-                var position = Board.Position.parse(id);
-                double left = x + (position.column() - .93) * square;
-                double top = y + (position.row() - .93) * square;
-                var outline = new RoundRectangle2D.Double(left, top, square * .86, square * .86, 6, 6);
-                d.setColor(new Color(24, 27, 47, 100));
-                d.fill(outline);
-                d.setColor(Theme.Tone.PRIMARY.color());
-                d.draw(outline);
-            }
-        }
-        drawPieces(d,board,x,y,square);
-        paintTutorial(d,x,y,square);
-        if (playback != null) playback.animation.paint(d, x, y, square, playback.progress());
-        d.setColor(new Color(66,87,114));
-        d.setStroke(new BasicStroke(2f));
-        d.draw(new RoundRectangle2D.Double(x-1,y-1,size+2,size+2,6,6));
-        d.dispose();
     }
 
     private Color cellFill(Board.Cell c) {
@@ -892,6 +933,54 @@ private void drawCastles(Graphics2D d, Board board,
     // In combat the moving weapon is drawn at the hand. Omit its resting artwork.
     private static final int[] WEAPON_COLUMN = {26, 28, 27, 33};
     static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
+                          boolean blink, boolean restingWeapon) {
+        java.awt.image.BufferedImage sprite=null;
+        AffineTransform at=d.getTransform();
+        double scale=at.getScaleX();
+        String[] art=HEROES[Math.floorMod(number,HEROES.length)];
+        double reach=Math.max(art.length,art[0].length())*diameter*1.3/38.0+4;   // the hero fits in cx,cy +- reach
+        int side=(int)Math.ceil(2*reach*scale)+2;
+        int left=(int)Math.floor(at.getTranslateX()+(cx-reach)*scale), top=(int)Math.floor(at.getTranslateY()+(cy-reach)*scale);
+        boolean plain=scale>0 && scale==at.getScaleY() && at.getShearX()==0 && at.getShearY()==0 && side<=1024
+                && d.getComposite() instanceof AlphaComposite c && c.getRule()==AlphaComposite.SRC_OVER && c.getAlpha()==1f;
+        if(plain) {
+            // A hero that stands still is asked for again with exactly the same key: from the second
+            // time on it is copied from an image. A moving hero has a new key each frame and is painted directly.
+            HeroKey key=new HeroKey(Math.floorMod(number,HEROES.length),outfit.getRGB(),diameter,blink,restingWeapon,scale,
+                    at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top);
+            synchronized(HERO_SPRITES) {
+                sprite=HERO_SPRITES.get(key);
+                if(sprite==null) {
+                    if(HERO_SPRITES.size()>400) HERO_SPRITES.clear();
+                    HERO_SPRITES.put(key,SEEN_ONCE);
+                } else if(sprite==SEEN_ONCE) {
+                    sprite=new java.awt.image.BufferedImage(side,side,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D g=sprite.createGraphics();
+                    g.setRenderingHints(d.getRenderingHints());
+                    g.translate(-left,-top);
+                    g.transform(at);                                  // same pixel grid as painting on the screen
+                    paintHeroPixels(g,number,outfit,cx,cy,diameter,blink,restingWeapon);
+                    g.dispose();
+                    HERO_SPRITES.put(key,sprite);
+                }
+            }
+        }
+        if(sprite==null || sprite==SEEN_ONCE) {
+            paintHeroPixels(d,number,outfit,cx,cy,diameter,blink,restingWeapon);
+            return;
+        }
+        Graphics2D pixels=(Graphics2D)d.create();
+        pixels.setTransform(new AffineTransform());
+        pixels.drawImage(sprite,left,top,null);
+        pixels.dispose();
+    }
+    private record HeroKey(int who,int outfit,double diameter,boolean blink,boolean restingWeapon,
+                           double scale,double offsetX,double offsetY) {}
+    private static final Map<HeroKey,java.awt.image.BufferedImage> HERO_SPRITES=new HashMap<>();
+    private static final java.awt.image.BufferedImage SEEN_ONCE=
+            new java.awt.image.BufferedImage(1,1,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+
+    private static void paintHeroPixels(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
                           boolean blink, boolean restingWeapon) {
         int who=Math.floorMod(number,HEROES.length);
         String[] art=HEROES[who];
