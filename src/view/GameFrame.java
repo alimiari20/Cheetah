@@ -116,7 +116,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private static final int AUTO_PASS_MILLIS=1500;
     // turn timer: each player has 30 seconds; a coloured line around their card runs down
     private static final int TURN_SECONDS=30;
-    private final Timer turnTimer=new Timer(40,e->tickTurnTimer());
+    private final Timer turnTimer=new Timer(100,e->tickTurnTimer());   // the time itself comes from the clock, not from the ticks
     private GameSession timerSession;
     private Player timerPlayer;
     private int timerTurn,timerEffectDepth;

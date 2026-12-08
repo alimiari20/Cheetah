@@ -60,7 +60,7 @@ final class PlayerMenuPage extends MenuStyle.Page {
             PlayerColor.RED, PlayerColor.YELLOW, PlayerColor.GREEN, PlayerColor.BLUE
         };
         private long start;
-        private final Timer motion = new Timer(40, event -> repaint());
+        private final Timer motion = new Timer(66, event -> repaint());   // 15 frames a second for the slow floating
         private java.awt.image.BufferedImage backdrop;      // the still part of the artwork, painted once
         private int backdropKey;
 
@@ -88,21 +88,22 @@ final class PlayerMenuPage extends MenuStyle.Page {
                 return;
             }
             double screenScale = Math.max(1, g.getTransform().getScaleX());
-            g.drawImage(backdrop(getWidth(), getHeight(), screenScale), 0, 0, getWidth(), getHeight(), null);
+            // The backdrop is already in screen pixels: copy it as it is instead of scaling it on every frame.
+            java.awt.geom.AffineTransform screen = g.getTransform();
+            Graphics2D plain = (Graphics2D) g.create();
+            plain.setTransform(new java.awt.geom.AffineTransform());
+            plain.drawImage(backdrop(getWidth(), getHeight(), screenScale),
+                    (int) Math.round(screen.getTranslateX()), (int) Math.round(screen.getTranslateY()), null);
+            plain.dispose();
             g.translate(getWidth() / 2.0, getHeight() / 2.0);
             g.scale(size / 400, size / 400);
             double time = (System.nanoTime() - start) / 1_000_000_000.0;
-            float glow = (float) (Math.sin(time * 1.2) * .07 + .93);
-            g.setColor(new Color(ACCENT.color().getRed(), ACCENT.color().getGreen(), ACCENT.color().getBlue(), (int) (95 * glow)));
-            g.drawOval(-150, -150, 300, 300);
-            g.drawOval(-166, -166, 332, 332);
-            g.rotate(Math.PI / 4);
-            g.drawRoundRect(-106, -106, 212, 212, 23, 23);
-            g.rotate(-Math.PI / 4);
+            double pixel = g.getTransform().getScaleY();   // screen pixels in one artwork unit
             for (int i = 0; i < TEAMS.length; i++) {
                 double x = i % 2 == 0 ? -66 : 66;
                 double y = i < 2 ? -58 : 66;
-                y += 2.6 * Math.sin(time * 1.5 + i);
+                // Float in whole screen pixels: the few positions repeat, so each hero is copied from its cached image.
+                y += Math.round(2.6 * Math.sin(time * 1.5 + i) * pixel) / pixel;
                 g.setColor(new Color(0, 0, 0, 90));
                 g.fill(new Ellipse2D.Double(x - 50, y + 41, 100, 15));
                 BoardPanel.paintHero(g, i, Theme.player(TEAMS[i]), x, y, 102, false);
@@ -110,12 +111,12 @@ final class PlayerMenuPage extends MenuStyle.Page {
             g.dispose();
         }
 
-        /** Card surface and gradient disc. Rebuilt only when the size, screen scale or theme changes. */
+        /** Card surface, gradient disc and the gold rings. Rebuilt only when the size, screen scale or theme changes. */
         private Image backdrop(int width, int height, double screenScale) {
             int pixelWidth = (int) Math.ceil(width * screenScale);
             int pixelHeight = (int) Math.ceil(height * screenScale);
             int key = java.util.Objects.hash(pixelWidth, pixelHeight,
-                    SURFACE.color(), BORDER.color(), SECONDARY.color());
+                    SURFACE.color(), BORDER.color(), SECONDARY.color(), ACCENT.color());
             if (backdrop == null || key != backdropKey) {
                 backdrop = new java.awt.image.BufferedImage(pixelWidth, pixelHeight,
                         java.awt.image.BufferedImage.TYPE_INT_RGB);
@@ -133,6 +134,12 @@ final class PlayerMenuPage extends MenuStyle.Page {
                             Theme.blend(SURFACE.color(), BORDER.color(), .65f), SECONDARY.color(), SURFACE.color()
                         }));
                 g.fillOval(-193, -193, 386, 386);
+                // The rings used to be drawn on every frame with a pulse of a few percent that the eye cannot see.
+                g.setColor(new Color(ACCENT.color().getRed(), ACCENT.color().getGreen(), ACCENT.color().getBlue(), 88));
+                g.drawOval(-150, -150, 300, 300);
+                g.drawOval(-166, -166, 332, 332);
+                g.rotate(Math.PI / 4);
+                g.drawRoundRect(-106, -106, 212, 212, 23, 23);
                 g.dispose();
             }
             return backdrop;
