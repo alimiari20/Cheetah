@@ -60,7 +60,7 @@ public final class ReplayRepository {
         try (var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(path(entry.gameId())))))) {
             String magic = in.readUTF();
             if (!MAGIC.equals(magic) || in.readInt() != entry.gameId()
-                    || !in.readUTF().equals(entry.date()) || in.readLong() != entry.seconds()) return Optional.empty();
+                    || !HistoryRepository.normalizedDate(in.readUTF()).equals(HistoryRepository.normalizedDate(entry.date())) || in.readLong() != entry.seconds()) return Optional.empty();
             Board board = readBoard(in);
             var players = new ArrayList<Replay.Participant>();
             for (int n = count(in, 4); n > 0; n--) {

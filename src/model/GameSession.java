@@ -10,6 +10,7 @@ public final class GameSession implements GameSubject {
     private final Board board;
     private final List<Player> players;
     private final Instant started = Instant.now();
+    private Instant finished;
     private final List<String> events = new ArrayList<>();
     private final List<PlayerColor> ranking = new ArrayList<>();
     private final EnumSet<PlayerColor> skips = EnumSet.noneOf(PlayerColor.class);
@@ -113,6 +114,7 @@ public final class GameSession implements GameSubject {
     public Set<String> legalPieceIds() { return Collections.unmodifiableSet(legalPieceIds); }
     public List<PlayerColor> ranking() { return Collections.unmodifiableList(ranking); }
     public Instant started() { return started; }
+    Instant finished() { return finished; }
 
     @Override public synchronized void addObserver(GameObserver observer) {
         observers.add(Objects.requireNonNull(observer));
@@ -343,7 +345,10 @@ public final class GameSession implements GameSubject {
         if (replayObserver != null) replayObserver.accept(value);
     }
     void observeReplay(java.util.function.Consumer<String> observer) { replayObserver = observer; }
-    void phase(Phase value) { phase = value; }
+    void phase(Phase value) {
+        if (value == Phase.FINISHED && finished == null) finished = Instant.now();
+        phase = value;
+    }
     void dice(DiceRoll value) { dice = value; }
     boolean applyTurnLoss(PlayerColor color) {
         boolean canceledExtraRoll = cancelPendingRoll(color);

@@ -9,6 +9,7 @@ import java.util.List;
 
 public final class AdminCredentialRepository {
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
+    private static final String TWO_FACTOR_HEADER = "CHEETAH-ADMIN-2 " + ALGORITHM;
     private final Path file;
 
     public AdminCredentialRepository() {
@@ -43,7 +44,7 @@ public final class AdminCredentialRepository {
     void save(Account account) throws IOException {
         Path temp = Files.createTempFile(file.getParent(), "admin-credentials-", ".tmp");
         try {
-            Files.write(temp, encodeAccount(ALGORITHM, account));
+            Files.write(temp, encodeAccount(TWO_FACTOR_HEADER, account));
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);
@@ -54,7 +55,7 @@ public final class AdminCredentialRepository {
     void installFirst(Account account) throws IOException {
         Path temp = Files.createTempFile(file.getParent(), "admin-credentials-", ".tmp");
         try {
-            Files.write(temp, encodeAccount(ALGORITHM, account));
+            Files.write(temp, encodeAccount(TWO_FACTOR_HEADER, account));
             Files.move(temp, file);
         } finally {
             Files.deleteIfExists(temp);
@@ -86,8 +87,15 @@ public final class AdminCredentialRepository {
     }
 
     Account load() throws IOException {
-        List<String> lines = Files.readAllLines(file);
-        if ((lines.size() != 3 && lines.size() != 5) || !ALGORITHM.equals(lines.get(0))) {
+        List<String> lines;
+        try (var input = Files.newInputStream(file)) {
+            byte[] bytes = input.readNBytes(1025);
+            if (bytes.length > 1024) throw new IOException("Invalid administrator credentials file.");
+            lines = new String(bytes, java.nio.charset.StandardCharsets.US_ASCII).lines().toList();
+        }
+        boolean legacy = !lines.isEmpty() && ALGORITHM.equals(lines.get(0));
+        boolean twoFactor = !lines.isEmpty() && TWO_FACTOR_HEADER.equals(lines.get(0));
+        if (!(legacy && (lines.size() == 3 || lines.size() == 5) || twoFactor && lines.size() == 5)) {
             throw new IOException("Invalid administrator credentials file.");
         }
 

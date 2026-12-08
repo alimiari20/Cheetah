@@ -71,7 +71,7 @@ public final class HistoryPage extends UiKit.GradientPage {
         this.records=List.copyOf(entries);Messages.set(count,"COMPLETED MATCHES  •  "+records.size());
         model.setRowCount(0);
         for(HistoryRepository.Entry e:records) {
-            String date=e.date().length()>19?e.date().substring(0,19).replace('T',' '):e.date();
+            String date=e.date();
             String difficulty = e.difficulty().equalsIgnoreCase("thunder") ? Messages.get("Thunder") : e.difficulty();
             model.addRow(new Object[]{date,difficulty,e.players(),e.winner(),String.format("%02d:%02d:%02d",e.seconds()/3600,(e.seconds()/60)%60,e.seconds()%60)});
         }
@@ -98,11 +98,11 @@ public final class HistoryPage extends UiKit.GradientPage {
         HistoryRepository.Entry e=selectedEntry();
         updateReplayControl(e);
         if(e==null)return;
-        String[] names=e.ranking().split(" > ");
+        List<String> names=e.placements();
         Messages.bind(details, () -> {
             StringBuilder text=new StringBuilder();
-            for(int i=0;i<names.length;i++) {
-                text.append(i==0?"🏆  ":"#"+(i+1)+"  ").append(names[i]);
+            for(int i=0;i<names.size();i++) {
+                text.append(i==0?"🏆  ":"#"+(i+1)+"  ").append(names.get(i));
                 if(i==0) text.append("  •  ").append(Messages.get("WINNER"));
                 text.append("\n");
             }

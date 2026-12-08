@@ -48,6 +48,7 @@ public final class AdminAuthService {
             byte[] salt,
             byte[] expectedHash) {
 
+        if (password == null || password.length == 0) return false;
         byte[] actualHash = hashPassword(password, salt);
 
         try {
@@ -88,8 +89,8 @@ public final class AdminAuthService {
     }
 
     private static void validateNewAccount(char[] password, char[] code) {
-        if (password.length < 12) {
-            throw new IllegalArgumentException("Password must contain at least 12 characters.");
+        if (password == null || password.length < 12 || isBlank(password)) {
+            throw new IllegalArgumentException("Password must contain at least 12 characters and cannot be blank.");
         }
         validateCode(code);
         if (Arrays.equals(password, code)) {
@@ -141,7 +142,7 @@ public final class AdminAuthService {
     public AttemptStatus attempts(Factor factor) throws IOException {
         var state = lockout(factor).load();
         long remainingMillis = Math.max(0, state.lockedUntil() - System.currentTimeMillis());
-        return new AttemptStatus(MAX_ATTEMPTS - state.failedAttempts(), (remainingMillis + 999) / 1000);
+        return new AttemptStatus(remainingMillis > 0 ? 0 : MAX_ATTEMPTS - state.failedAttempts(), (remainingMillis + 999) / 1000);
     }
 
     public boolean verify(Factor factor, char[] value) throws IOException {
@@ -213,7 +214,7 @@ public final class AdminAuthService {
     }
 
     private static void validateCode(char[] code) {
-        if (code.length < MIN_CODE_LENGTH || code.length > 128 || isBlank(code)) {
+        if (code == null || code.length < MIN_CODE_LENGTH || code.length > 128 || isBlank(code)) {
             throw new IllegalArgumentException("Use an Authentication Code of 16 to 128 characters.");
         }
     }

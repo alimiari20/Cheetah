@@ -1,0 +1,260 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="model.US8RegressionTest" time="3.67" tests="197" errors="0" skipped="0" failures="0">
+  <properties>
+    <property name="java.specification.version" value="17"/>
+    <property name="sun.jnu.encoding" value="UTF-8"/>
+    <property name="java.class.path" value="/Users/macbookpro/Documents/GitHub/Cheetah/target/test-classes:/Users/macbookpro/Documents/GitHub/Cheetah/target/classes:/Users/macbookpro/.m2/repository/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar:/Users/macbookpro/.m2/repository/ai/djl/huggingface/tokenizers/0.33.0/tokenizers-0.33.0.jar:/Users/macbookpro/.m2/repository/ai/djl/api/0.33.0/api-0.33.0.jar:/Users/macbookpro/.m2/repository/com/google/code/gson/gson/2.13.1/gson-2.13.1.jar:/Users/macbookpro/.m2/repository/com/google/errorprone/error_prone_annotations/2.38.0/error_prone_annotations-2.38.0.jar:/Users/macbookpro/.m2/repository/net/java/dev/jna/jna/5.14.0/jna-5.14.0.jar:/Users/macbookpro/.m2/repository/org/apache/commons/commons-compress/1.27.1/commons-compress-1.27.1.jar:/Users/macbookpro/.m2/repository/commons-codec/commons-codec/1.17.1/commons-codec-1.17.1.jar:/Users/macbookpro/.m2/repository/commons-io/commons-io/2.16.1/commons-io-2.16.1.jar:/Users/macbookpro/.m2/repository/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter/5.11.4/junit-jupiter-5.11.4.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter-api/5.11.4/junit-jupiter-api-5.11.4.jar:/Users/macbookpro/.m2/repository/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar:/Users/macbookpro/.m2/repository/org/junit/platform/junit-platform-commons/1.11.4/junit-platform-commons-1.11.4.jar:/Users/macbookpro/.m2/repository/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter-params/5.11.4/junit-jupiter-params-5.11.4.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter-engine/5.11.4/junit-jupiter-engine-5.11.4.jar:/Users/macbookpro/.m2/repository/org/junit/platform/junit-platform-engine/1.11.4/junit-platform-engine-1.11.4.jar:"/>
+    <property name="sun.awt.enableExtraMouseButtons" value="true"/>
+    <property name="java.vm.vendor" value="Eclipse Adoptium"/>
+    <property name="sun.arch.data.model" value="64"/>
+    <property name="sun.font.fontmanager" value="sun.font.CFontManager"/>
+    <property name="java.vendor.url" value="https://adoptium.net/"/>
+    <property name="user.timezone" value="Asia/Jerusalem"/>
+    <property name="os.name" value="Mac OS X"/>
+    <property name="java.vm.specification.version" value="17"/>
+    <property name="sun.java.launcher" value="SUN_STANDARD"/>
+    <property name="user.country" value="IL"/>
+    <property name="sun.boot.library.path" value="/private/tmp/cheetah-i3.l0ZWTK/jdk/Contents/Home/lib"/>
+    <property name="sun.java.command" value="/Users/macbookpro/Documents/GitHub/Cheetah/target/surefire/surefirebooter-20261208215545243_3.jar /Users/macbookpro/Documents/GitHub/Cheetah/target/surefire 2026-12-08T21-55-45_141-jvmRun1 surefire-20261208215545243_1tmp surefire_0-20261208215545243_2tmp"/>
+    <property name="http.nonProxyHosts" value="local|*.local|169.254/16|*.169.254/16"/>
+    <property name="jdk.debug" value="release"/>
+    <property name="surefire.test.class.path" value="/Users/macbookpro/Documents/GitHub/Cheetah/target/test-classes:/Users/macbookpro/Documents/GitHub/Cheetah/target/classes:/Users/macbookpro/.m2/repository/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar:/Users/macbookpro/.m2/repository/ai/djl/huggingface/tokenizers/0.33.0/tokenizers-0.33.0.jar:/Users/macbookpro/.m2/repository/ai/djl/api/0.33.0/api-0.33.0.jar:/Users/macbookpro/.m2/repository/com/google/code/gson/gson/2.13.1/gson-2.13.1.jar:/Users/macbookpro/.m2/repository/com/google/errorprone/error_prone_annotations/2.38.0/error_prone_annotations-2.38.0.jar:/Users/macbookpro/.m2/repository/net/java/dev/jna/jna/5.14.0/jna-5.14.0.jar:/Users/macbookpro/.m2/repository/org/apache/commons/commons-compress/1.27.1/commons-compress-1.27.1.jar:/Users/macbookpro/.m2/repository/commons-codec/commons-codec/1.17.1/commons-codec-1.17.1.jar:/Users/macbookpro/.m2/repository/commons-io/commons-io/2.16.1/commons-io-2.16.1.jar:/Users/macbookpro/.m2/repository/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter/5.11.4/junit-jupiter-5.11.4.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter-api/5.11.4/junit-jupiter-api-5.11.4.jar:/Users/macbookpro/.m2/repository/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar:/Users/macbookpro/.m2/repository/org/junit/platform/junit-platform-commons/1.11.4/junit-platform-commons-1.11.4.jar:/Users/macbookpro/.m2/repository/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter-params/5.11.4/junit-jupiter-params-5.11.4.jar:/Users/macbookpro/.m2/repository/org/junit/jupiter/junit-jupiter-engine/5.11.4/junit-jupiter-engine-5.11.4.jar:/Users/macbookpro/.m2/repository/org/junit/platform/junit-platform-engine/1.11.4/junit-platform-engine-1.11.4.jar:"/>
+    <property name="sun.cpu.endian" value="little"/>
+    <property name="user.home" value="/tmp/cheetah-i3.l0ZWTK/home"/>
+    <property name="user.language" value="en"/>
+    <property name="java.specification.vendor" value="Oracle Corporation"/>
+    <property name="java.version.date" value="2026-11-17"/>
+    <property name="java.home" value="/private/tmp/cheetah-i3.l0ZWTK/jdk/Contents/Home"/>
+    <property name="file.separator" value="/"/>
+    <property name="basedir" value="/Users/macbookpro/Documents/GitHub/Cheetah"/>
+    <property name="java.vm.compressedOopsMode" value="Zero based"/>
+    <property name="line.separator" value="&#10;"/>
+    <property name="java.vm.specification.vendor" value="Oracle Corporation"/>
+    <property name="java.specification.name" value="Java Platform API Specification"/>
+    <property name="surefire.real.class.path" value="/Users/macbookpro/Documents/GitHub/Cheetah/target/surefire/surefirebooter-20261208215545243_3.jar"/>
+    <property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/>
+    <property name="ftp.nonProxyHosts" value="local|*.local|169.254/16|*.169.254/16"/>
+    <property name="java.runtime.version" value="17.0.21.1+2"/>
+    <property name="user.name" value="macbookpro"/>
+    <property name="path.separator" value=":"/>
+    <property name="os.version" value="26.5.2"/>
+    <property name="java.runtime.name" value="OpenJDK Runtime Environment"/>
+    <property name="file.encoding" value="UTF-8"/>
+    <property name="java.vm.name" value="OpenJDK 64-Bit Server VM"/>
+    <property name="java.vendor.version" value="Temurin-17.0.21.1+2"/>
+    <property name="java.util.prefs.userRoot" value="/tmp/cheetah-i3.l0ZWTK/preferences"/>
+    <property name="localRepository" value="/Users/macbookpro/.m2/repository"/>
+    <property name="java.vendor.url.bug" value="https://github.com/adoptium/adoptium-support/issues"/>
+    <property name="java.io.tmpdir" value="/var/folders/27/zpk56bts083_mvw4_hxnq_lw0000gp/T/"/>
+    <property name="java.version" value="17.0.21.1"/>
+    <property name="user.dir" value="/Users/macbookpro/Documents/GitHub/Cheetah"/>
+    <property name="os.arch" value="x86_64"/>
+    <property name="java.vm.specification.name" value="Java Virtual Machine Specification"/>
+    <property name="native.encoding" value="UTF-8"/>
+    <property name="java.library.path" value="/Users/macbookpro/Library/Java/Extensions:/Library/Java/Extensions:/Network/Library/Java/Extensions:/System/Library/Java/Extensions:/usr/lib/java:."/>
+    <property name="java.vm.info" value="mixed mode"/>
+    <property name="java.vendor" value="Eclipse Adoptium"/>
+    <property name="java.vm.version" value="17.0.21.1+2"/>
+    <property name="java.specification.maintenance.version" value="1"/>
+    <property name="sun.io.unicode.encoding" value="UnicodeBig"/>
+    <property name="socksNonProxyHosts" value="local|*.local|169.254/16|*.169.254/16"/>
+    <property name="java.class.version" value="61.0"/>
+  </properties>
+  <testcase name="legalMovementPreservesFullMovePriorityAndHomeOvershootRules" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="mediumDiceLabelShowsThePendingSurpriseAndReturnsToBoostAfterTheRoll" classname="model.US8RegressionTest" time="2.931"/>
+  <testcase name="gameFrameShowsLegalMovementForTheTargetedPiece" classname="model.US8RegressionTest" time="0.192"/>
+  <testcase name="legalMovementUsesEachPieceAndMatchesTheTruncatedMove" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="inspectingSurpriseDiceLeavesItPendingUntilTheOwnersRoll" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[1]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[2]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[3]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[4]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[5]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[6]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[7]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[8]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[9]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[10]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[11]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[12]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[13]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[14]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[15]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[16]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[17]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[18]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[19]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[20]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[21]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[22]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[23]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[24]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[25]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[26]" classname="model.US8RegressionTest" time="0.004"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[27]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[28]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[29]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[30]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[31]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[32]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[33]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[34]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[35]" classname="model.US8RegressionTest" time="0.004"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[36]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[37]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[38]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[39]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[40]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[41]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[42]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[43]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[44]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[45]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[46]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[47]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[48]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[49]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[50]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[51]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[52]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[53]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[54]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[55]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[56]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[57]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[58]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[59]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[60]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[61]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[62]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[63]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[64]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[65]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[66]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[67]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[68]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[69]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[70]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[71]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[72]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[73]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[74]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[75]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[76]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[77]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[78]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[79]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[80]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[81]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[82]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[83]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[84]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[85]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[86]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[87]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[88]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[89]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[90]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[91]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[92]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[93]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[94]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[95]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[96]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[97]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[98]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[99]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[100]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[101]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[102]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[103]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[104]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[105]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[106]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[107]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[108]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[109]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[110]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[111]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[112]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[113]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[114]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[115]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[116]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[117]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[118]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[119]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[120]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[121]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[122]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[123]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[124]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[125]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[126]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[127]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[128]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[129]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[130]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[131]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[132]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[133]" classname="model.US8RegressionTest" time="0.005"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[134]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[135]" classname="model.US8RegressionTest" time="0.006"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[136]" classname="model.US8RegressionTest" time="0.004"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[137]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[138]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[139]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[140]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[141]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[142]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[143]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[144]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[145]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[146]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[147]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[148]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[149]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[150]" classname="model.US8RegressionTest" time="0.004"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[151]" classname="model.US8RegressionTest" time="0.008"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[152]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[153]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[154]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[155]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[156]" classname="model.US8RegressionTest" time="0.007"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[157]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[158]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[159]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[160]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[161]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[162]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[163]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[164]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[165]" classname="model.US8RegressionTest" time="0.004"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[166]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[167]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[168]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[169]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[170]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[171]" classname="model.US8RegressionTest" time="0.007"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[172]" classname="model.US8RegressionTest" time="0.004"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[173]" classname="model.US8RegressionTest" time="0.004"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[174]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[175]" classname="model.US8RegressionTest" time="0.005"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[176]" classname="model.US8RegressionTest" time="0.007"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[177]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[178]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[179]" classname="model.US8RegressionTest" time="0.001"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[180]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[181]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[182]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[183]" classname="model.US8RegressionTest" time="0.005"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[184]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[185]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[186]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[187]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[188]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[189]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[190]" classname="model.US8RegressionTest" time="0.002"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[191]" classname="model.US8RegressionTest" time="0.003"/>
+  <testcase name="turnsFollowTheBoardForEverySelectionAndStarter(List, int)[192]" classname="model.US8RegressionTest" time="0.001"/>
+</testsuite>

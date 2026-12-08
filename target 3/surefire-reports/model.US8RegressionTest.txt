@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: model.US8RegressionTest
+-------------------------------------------------------------------------------
+Tests run: 197, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.670 s -- in model.US8RegressionTest
