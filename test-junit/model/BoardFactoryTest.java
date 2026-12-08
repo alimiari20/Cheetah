@@ -1,6 +1,8 @@
 package model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -12,7 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * Raghad Tarabeh / Iteration 2 / US7 + US11.
+ * Raghad Tarabeh / Iteration 2 / US7 + US11; Iteration 3 unit-test class (12 tests).
  * Tests BoardFactory (Factory Method) and the random board generation (SDP risk R1):
  * 100 generated boards for every difficulty.
  */
@@ -95,6 +97,31 @@ class BoardFactoryTest {
     void sameSeedGivesSameBoard() {
         for (Difficulty d : Difficulty.values()) {
             assertEquals(specialSquares(create(d, 42)), specialSquares(create(d, 42)));
+        }
+    }
+
+    /** Iteration 3: a missing difficulty is rejected (white-box test WB-RT-02, node 3). */
+    @Test
+    void missingDifficultyIsRejected() {
+        NullPointerException error = assertThrows(NullPointerException.class,
+                () -> BoardFactory.forDifficulty(null, repository));
+        assertEquals("difficulty", error.getMessage());
+    }
+
+    /** Iteration 3: each difficulty gets the right concrete factory (white-box test WB-RT-02, nodes 5–7). */
+    @Test
+    void eachDifficultyGetsTheMatchingConcreteFactory() {
+        assertEquals("EasyBoardFactory", BoardFactory.forDifficulty(Difficulty.EASY, repository).getClass().getSimpleName());
+        assertEquals("MediumBoardFactory", BoardFactory.forDifficulty(Difficulty.MEDIUM, repository).getClass().getSimpleName());
+        assertEquals("HardBoardFactory", BoardFactory.forDifficulty(Difficulty.HARD, repository).getClass().getSimpleName());
+    }
+
+    /** Iteration 3: the factory method creates a new, separate board object on every call. */
+    @Test
+    void everyCallCreatesANewBoardObject() {
+        for (Difficulty d : Difficulty.values()) {
+            BoardFactory factory = BoardFactory.forDifficulty(d, repository);
+            assertNotSame(factory.createBoard(new Random(7)), factory.createBoard(new Random(7)), d.name());
         }
     }
 
