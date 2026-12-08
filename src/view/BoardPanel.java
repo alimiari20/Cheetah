@@ -58,17 +58,32 @@ public final class BoardPanel extends JPanel {
 
     private float glowPhase = 0f;
     private int lifeTick;                                  // drives the blinking and the bouncing "move me" arrow
-    private final javax.swing.Timer lifeTimer = new javax.swing.Timer(150, e -> { if (session != null) { lifeTick++; repaint(); } });
+    private final javax.swing.Timer lifeTimer = new javax.swing.Timer(150, e -> tickLife());
     private Set<String> opponentSelectionIds = Set.of();
     private final javax.swing.Timer glowTimer =
-        new javax.swing.Timer(40, e -> {
+        new javax.swing.Timer(80, e -> {                   // 12 frames a second are enough for a slow pulse
         	if (session != null &&
         	        (!session.legalPieceIds().isEmpty()
         	        || !opponentSelectionIds.isEmpty())) {
-                glowPhase += 0.12f;
+                glowPhase += 0.24f;                        // twice the step, so the pulse keeps its speed
                 repaint();
             }
         });
+
+    /** Idle animation: only the heroes that open or close their eyes are painted again, not the whole board. */
+    private void tickLife() {
+        if (session == null || !isShowing()) return;
+        java.awt.Window window = javax.swing.SwingUtilities.getWindowAncestor(this);
+        if (window != null && !window.isActive()) return;  // paused, behind a dialog or in the background
+        lifeTick++;
+        for (Hit hit : hitTargets) {
+            int phase = Math.floorMod(hit.id().hashCode(), 40);
+            if ((lifeTick + phase) % 30 == 0 || (lifeTick - 1 + phase) % 30 == 0) {
+                int reach = (int) Math.ceil(hit.radius() * 1.4) + 2;
+                repaint((int) hit.x() - reach, (int) hit.y() - reach, 2 * reach, 2 * reach);
+            }
+        }
+    }
     private Consumer<String> onSelect = id -> {};
     private Consumer<String> onPreview = id -> {};
     private final List<Hit> hitTargets = new ArrayList<>();
@@ -171,7 +186,7 @@ public final class BoardPanel extends JPanel {
     private List<String> hopSquares=List.of();                        // squares it hops over, start to end
     private long hopStartedAt;
     private double hopStepMillis;
-    private final javax.swing.Timer hopTimer=new javax.swing.Timer(15,e->tickHop());
+    private final javax.swing.Timer hopTimer=new javax.swing.Timer(33,e->tickHop());   // 30 frames a second
 
     void cancelHop() {
         hopTimer.stop();
