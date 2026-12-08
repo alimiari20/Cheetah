@@ -61,8 +61,12 @@ final class PlayerMenuPage extends MenuStyle.Page {
         };
         private long start;
         private final Timer motion = new Timer(40, event -> repaint());
+        private java.awt.image.BufferedImage backdrop;      // the still part of the artwork, painted once
+        private int backdropKey;
 
         HeroArtwork() {
+            // Opaque: each animation frame repaints only this component, not the card and page behind it.
+            setOpaque(true);
             setPreferredSize(new Dimension(380, 365));
             setMinimumSize(new Dimension(215, 310));
             addHierarchyListener(event -> {
@@ -83,15 +87,12 @@ final class PlayerMenuPage extends MenuStyle.Page {
                 g.dispose();
                 return;
             }
+            double screenScale = Math.max(1, g.getTransform().getScaleX());
+            g.drawImage(backdrop(getWidth(), getHeight(), screenScale), 0, 0, getWidth(), getHeight(), null);
             g.translate(getWidth() / 2.0, getHeight() / 2.0);
             g.scale(size / 400, size / 400);
             double time = (System.nanoTime() - start) / 1_000_000_000.0;
             float glow = (float) (Math.sin(time * 1.2) * .07 + .93);
-            g.setPaint(new RadialGradientPaint(new Point2D.Double(0, 0), 193,
-                    new float[]{0, .67f, 1}, new Color[]{
-                        Theme.blend(SURFACE.color(), BORDER.color(), .65f), SECONDARY.color(), SURFACE.color()
-                    }));
-            g.fillOval(-193, -193, 386, 386);
             g.setColor(new Color(ACCENT.color().getRed(), ACCENT.color().getGreen(), ACCENT.color().getBlue(), (int) (95 * glow)));
             g.drawOval(-150, -150, 300, 300);
             g.drawOval(-166, -166, 332, 332);
@@ -107,6 +108,34 @@ final class PlayerMenuPage extends MenuStyle.Page {
                 BoardPanel.paintHero(g, i, Theme.player(TEAMS[i]), x, y, 102, false);
             }
             g.dispose();
+        }
+
+        /** Card surface and gradient disc. Rebuilt only when the size, screen scale or theme changes. */
+        private Image backdrop(int width, int height, double screenScale) {
+            int pixelWidth = (int) Math.ceil(width * screenScale);
+            int pixelHeight = (int) Math.ceil(height * screenScale);
+            int key = java.util.Objects.hash(pixelWidth, pixelHeight,
+                    SURFACE.color(), BORDER.color(), SECONDARY.color());
+            if (backdrop == null || key != backdropKey) {
+                backdrop = new java.awt.image.BufferedImage(pixelWidth, pixelHeight,
+                        java.awt.image.BufferedImage.TYPE_INT_RGB);
+                backdropKey = key;
+                Graphics2D g = backdrop.createGraphics();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(SURFACE.color());
+                g.fillRect(0, 0, pixelWidth, pixelHeight);
+                g.scale(pixelWidth / (double) width, pixelHeight / (double) height);
+                double size = Math.min(width, height);
+                g.translate(width / 2.0, height / 2.0);
+                g.scale(size / 400, size / 400);
+                g.setPaint(new RadialGradientPaint(new Point2D.Double(0, 0), 193,
+                        new float[]{0, .67f, 1}, new Color[]{
+                            Theme.blend(SURFACE.color(), BORDER.color(), .65f), SECONDARY.color(), SURFACE.color()
+                        }));
+                g.fillOval(-193, -193, 386, 386);
+                g.dispose();
+            }
+            return backdrop;
         }
     }
 }
