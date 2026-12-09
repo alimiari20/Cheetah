@@ -128,6 +128,10 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JPanel rightPlayers=UiKit.transparent();
     private final DieFace regularFace=new DieFace(),specialFace=new DieFace();
     private final JLabel multiplier=Theme.label("",12,Font.BOLD,ACCENT);
+    // how the two dice give the movement: "5 × 2 = 10", with the reason in two small lines under it
+    private final JLabel formula=Theme.label(" ",22,Font.BOLD,ACCENT);
+    private final JLabel formulaHint=Theme.label(" ",11,Font.PLAIN,MUTED);
+    private static final String EMPTY_HINT="<html><center>&nbsp;<br>&nbsp;</center></html>";   // keeps the two lines, so nothing jumps
     private final JLabel specialDieLabel =
             Theme.label("BOOST DIE", 11, Font.BOLD, MUTED);
     /** Move history: one short, coloured line per event, newest first, grouped by turn. */
@@ -292,6 +296,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         faces.add(regularGroup);faces.add(specialGroup);
         faces.setMinimumSize(new Dimension(160,90));
         diceCard.add(faces,c);
+        formula.setHorizontalAlignment(SwingConstants.CENTER);formulaHint.setHorizontalAlignment(SwingConstants.CENTER);
+        c.insets=new Insets(2,0,0,0);diceCard.add(formula,c);
+        c.insets=new Insets(0,0,0,0);diceCard.add(formulaHint,c);
         // one clear message under the dice (what to do now and how far you can move)
         instruction.setHorizontalAlignment(SwingConstants.CENTER);instruction.setFont(Theme.font(14,Font.BOLD));
         c.insets=new Insets(10,0,4,0);diceCard.add(instruction,c);
@@ -475,6 +482,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         boolean ultra = roll == null ? nextProfile.isUltraBoost() : roll.ultraBoost();
         String boost = ultra ? "ULTRABOOST" : "BOOST";
         Messages.set(specialDieLabel,showSpecial && roll != null ? boost+"  ×"+roll.multiplier() : boost);   // multiplier shown next to its die
+        boolean explain=showSpecial && roll!=null;             // Easy has one die only: nothing to explain
+        formula.setText(explain ? roll.regular()+" × "+roll.multiplier()+" = "+roll.movement() : " ");
+        Messages.bind(formulaHint, () -> formulaHint.setText(!explain ? EMPTY_HINT
+                : "<html><center>"+Messages.get((ultra?"UltraBoost":"Boost")+" die "+roll.special()+" − 1 = ×"+roll.multiplier())
+                  +"<br>"+Messages.get("Home lane: "+roll.regular()+" (regular die only)")+"</center></html>"));
         multiplier.setText(showSpecial && roll != null ? "×" + roll.multiplier() : "");
         Messages.set(diceDetails,roll==null ? "READY TO ROLL" : "SHARED " + roll.movement() + "  |  HOME " + roll.regular());
         resultValue.setText(roll == null ? "–" : Integer.toString(roll.regular()));

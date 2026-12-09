@@ -150,6 +150,9 @@ public final class HebrewMessages extends ListResourceBundle {
         {0} TRACK=>{0} במסלול
         {0} HOME=>{0} בנתיב הבית
         NO LEGAL MOVES=>אין מהלכים חוקיים
+        Boost die {0} − 1 = ×{1}=>קוביית בוסט {0} − 1 = ×{1}
+        UltraBoost die {0} − 1 = ×{1}=>קוביית אולטרה־בוסט {0} − 1 = ×{1}
+        Home lane: {0} (regular die only)=>נתיב הבית: {0} (קובייה רגילה בלבד)
         ▶  CONTINUE=>▶ המשך
         GAME PAUSED=>המשחק מושהה
         The timer is stopped. Continue the game or leave it.=>השעון נעצר. אפשר להמשיך במשחק או לצאת ממנו.
