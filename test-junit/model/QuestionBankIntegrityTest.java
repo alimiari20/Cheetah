@@ -25,7 +25,7 @@ class QuestionBankIntegrityTest {
         var tsv = QuestionRepository.readBundledTsv();
         var workbook = repository.readExcel();
         assertEquals(32, tsv.size());
-        assertEquals(36, workbook.size());
+        assertEquals(40, workbook.size());
         assertEquals(tsv.size(), new QuestionBank(new Random(1)).total());
         for (Difficulty level : Difficulty.questionLevels()) {
             assertTrue(tsv.stream().anyMatch(q -> q.difficulty() == level));
@@ -38,10 +38,9 @@ class QuestionBankIntegrityTest {
         var repository = new QuestionRepository(directory.resolve("questions.tsv"));
         var questions = repository.readExcel();
         var rows = LegacyQuestionFixture.rows(questions);
-        var balanced = new ArrayList<>(rows);
+        var balanced = new ArrayList<String>();
         for (String level : List.of("easy", "medium", "hard")) {
-            balanced.remove(balanced.stream().filter(row -> row.split("\t")[2].equals(level)).findFirst().orElseThrow());
-            balanced.remove(balanced.stream().filter(row -> row.split("\t")[2].equals(level)).findFirst().orElseThrow());
+            rows.stream().filter(row -> row.split("\t")[2].equals(level)).limit(10).forEach(balanced::add);
         }
         assertEquals(30, parse(balanced).size());
         assertTrue(assertThrows(IOException.class, () -> parse(balanced.subList(0, 29)))

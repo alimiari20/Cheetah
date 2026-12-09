@@ -33,6 +33,7 @@ public final class QuestionAnalysis {
     };
 
     public synchronized Optional<Match> duplicate(Question draft,List<Question> bank) throws IOException {
+        textOnly = false;
         String normalized = normalize(draft.text());
         List<Question> candidates=bank.stream().filter(q->!q.id().equals(draft.id())).toList();
         for (Question q:candidates) {
@@ -47,14 +48,17 @@ public final class QuestionAnalysis {
             textOnly = true;
             return Optional.empty();
         }
-        textOnly = false;
         Match best=null;
         for (Question q:candidates) {
             if (negative(draft.text())!=negative(q.text())) continue;
             double score=similarity(draft.text(),q.text());
-            if (score>=DUPLICATE_THRESHOLD && (best==null || score>best.score())) best=new Match(q,score,false);
+            if (meetsDuplicateThreshold(score) && (best==null || score>best.score())) best=new Match(q,score,false);
         }
         return Optional.ofNullable(best);
+    }
+
+    static boolean meetsDuplicateThreshold(double score) {
+        return score >= DUPLICATE_THRESHOLD;
     }
 
     /** True when the last duplicate check could only compare exact text (the AI model is not available). */

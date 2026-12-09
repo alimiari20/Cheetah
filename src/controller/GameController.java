@@ -1096,37 +1096,26 @@ private void resolveSpecial(
 
     private void postMatchCheck() {
 
-        if (session.phase() != GameSession.Phase.FINISHED
+        if (session.phase() != GameSession.Phase.FINISHED || matchSaved) return;
 
-                || matchSaved) {
-
-            return;
-
-        }
-
-        matchSaved = true;
-
-        String info =
-
-            "Game saved in your local match history.";
-
-        try {
-
-            var entry = history.save(session);
+        String info;
+        while (true) {
             try {
-                replays.save(entry, recorder.complete());
-            } catch (IOException | RuntimeException ex) {
-                info = "Game saved, but its replay could not be saved.";
+                var entry = history.save(session);
+                matchSaved = true;
+                info = "Game saved in your local match history.";
+                try {
+                    replays.save(entry, recorder.complete());
+                } catch (IOException | RuntimeException ex) {
+                    info = "Game saved, but its replay could not be saved.";
+                }
+                break;
+            } catch (IOException | SecurityException ex) {
+                info = "Could not save local history: " + ex.getMessage();
+                if (Dialogs.showConfirmDialog(view, info, "Retry saving history?",
+                        JOptionPane.YES_NO_OPTION, JOptionPane.ERROR_MESSAGE) != JOptionPane.YES_OPTION) break;
             }
-
-        } catch (IOException ex) {
-
-            info = "Could not save local history: "
-
-                + ex.getMessage();
-
         }
-
         view.stopObservingSession();
         view.showMatchEnd(session, info);
     

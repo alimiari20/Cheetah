@@ -164,6 +164,8 @@ public final class HebrewMessages extends ListResourceBundle {
         ↺  PLAY AGAIN=>↺ משחק נוסף
         ⌂  MAIN MENU=>⌂ תפריט ראשי
         Game saved in your local match history.=>המשחק נשמר בהיסטוריית המשחקים המקומית.
+        Retry saving history?=>לנסות לשמור את ההיסטוריה שוב?
+        Password must contain at least 12 characters and cannot be blank.=>הסיסמה חייבת להכיל לפחות 12 תווים ואינה יכולה להכיל רווחים בלבד.
         Could not save local history: {0}=>שמירת היסטוריית המשחקים נכשלה: {0t}
         CHEETAH LUDO  •  ERROR=>צ׳יטה לודו • שגיאה
         SURPRISE EFFECT=>השפעת הפתעה

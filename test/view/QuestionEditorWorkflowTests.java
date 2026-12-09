@@ -134,7 +134,9 @@ public final class QuestionEditorWorkflowTests {
         String deleted = repository.list().stream().filter(q->q.text().equals(QuestionAnalysisTests.EXISTING))
                 .findFirst().orElseThrow().id();
         byte[] beforeDelete = Files.readAllBytes(local);
-        controller.deleteQuestion(deleted);
+        var delete = new JButton("Delete selected question");
+        delete.addActionListener(event -> controller.deleteQuestion(deleted));
+        clickAndObserve(frame, delete, "Question bank", JDialog::dispose);
         check(!java.util.Arrays.equals(beforeDelete, Files.readAllBytes(local)), "Admin delete rewrites the workbook");
         check(repository.list().stream().noneMatch(q -> q.id().equals(deleted)), "Admin delete survives a new read");
         controller.questionAdmin();

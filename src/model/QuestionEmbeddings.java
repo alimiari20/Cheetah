@@ -27,7 +27,6 @@ final class QuestionEmbeddings {
             throw new IOException("Question model files are missing.");
         }
         Class<?> environmentClass = load("ai.onnxruntime.OrtEnvironment");
-        Class<?> sessionClass = load("ai.onnxruntime.OrtSession");
         Class<?> optionsClass = load("ai.onnxruntime.OrtSession$SessionOptions");
         tensorClass = load("ai.onnxruntime.OnnxTensor");
         environment = environmentClass.getMethod("getEnvironment").invoke(null);
@@ -104,7 +103,7 @@ final class QuestionEmbeddings {
         Path source = Path.of(QuestionEmbeddings.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         if (Files.isDirectory(source)) {
             Path adjacent=source.resolve("model");
-            return Files.isDirectory(adjacent)?adjacent:Path.of("target","question-ai-assets","model").toAbsolutePath();
+            return Files.isRegularFile(adjacent.resolve("model.onnx")) ? adjacent : Path.of("target","question-ai-assets","model").toAbsolutePath();
         }
         return source.getParent().resolve("model");
     }

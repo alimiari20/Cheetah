@@ -19,9 +19,9 @@ class BundledQuestionTranslationsTest {
 
     @Test
     void auditsEveryQuestionFromBothOriginalSources() throws IOException {
-        assertEquals(36, QuestionRepository.readBundledWorkbook().size());
+        assertEquals(40, QuestionRepository.readBundledWorkbook().size());
         assertEquals(32, QuestionRepository.readBundledTsv().size());
-        assertEquals(68, questions().map(Question::id).distinct().count());
+        assertEquals(72, questions().map(Question::id).distinct().count());
     }
 
     @ParameterizedTest(name = "[{index}] {0}")

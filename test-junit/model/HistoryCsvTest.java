@@ -1,0 +1,118 @@
+package model;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class HistoryCsvTest {
+    @TempDir Path directory;
+    private Path file;
+    private HistoryRepository history;
+    private GameEngine engine;
+
+    @BeforeEach
+    void openEmptyHistory() {
+        file = directory.resolve("history.csv");
+        history = new HistoryRepository(file);
+        engine = new GameEngine(new BoardRepository());
+    }
+
+    private GameSession complete(List<String> names) {
+        var game = engine.start(Difficulty.EASY, names);
+        Random one = new Random() {
+            @Override public int nextInt(int bound) { return 0; }
+        };
+        while (game.phase() != GameSession.Phase.FINISHED) {
+            var player = game.current();
+            int finish = game.board().path(player.color()).size() - 1;
+            for (Piece piece : player.pieces()) piece.place(game.board(), finish);
+            Piece last = player.pieces().get(3);
+            last.place(game.board(), finish - 1);
+            engine.roll(game, one);
+            engine.move(game, last.id());
+            engine.completeMove(game);
+        }
+        return game;
+    }
+
+    @Test
+    void twoRequestsForOneMatchReturnTheSameReceipt() throws IOException {
+        var game = complete(List.of("One", "Two"));
+        var first = history.save(game);
+        var second = new HistoryRepository(file).save(game);
+        assertEquals(first, second);
+        assertEquals(List.of(first), history.readEntries());
+    }
+
+    @Test
+    void identicalResultsFromSeparateGamesHaveSeparateIds() throws IOException {
+        var names = List.of("One", "Two");
+        var first = history.save(complete(names));
+        var second = history.save(complete(names));
+        assertEquals(first.gameId() + 1, second.gameId());
+        assertEquals(List.of(second, first), history.readEntries());
+    }
+
+    @Test
+    void unfinishedGameLeavesExistingHistoryIntact() throws IOException {
+        var names = List.of("One", "Two");
+        var completed = history.save(complete(names));
+        var interrupted = engine.start(Difficulty.EASY, names);
+        assertThrows(IllegalStateException.class, () -> history.save(interrupted));
+        assertEquals(List.of(completed), new HistoryRepository(file).readEntries());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3, 4})
+    void exportsAllAndOnlyRankedPlayersInTheRequiredColumns(int count) throws IOException {
+        var names = List.of("Ali", "לנה", "Green", "Yellow").subList(0, count);
+        var entry = history.save(complete(names));
+        Path export = directory.resolve("export.csv");
+        new HistoryRepository(file).export(export);
+        var lines = Files.readAllLines(export);
+        assertEquals("gameID,difficulty,timestamp,1st_place_name,2nd_place_name,3rd_place_name,4rd_place_name,game_duration",
+                lines.get(0));
+        var fields = List.of(lines.get(1).split(",", -1));
+        assertEquals(8, fields.size());
+        assertEquals(List.of("1", "easy"), fields.subList(0, 2));
+        assertTrue(fields.get(2).matches("\\d{2}/\\d{2}/\\d{4}; \\d{2}:\\d{2}:\\d{2}"));
+        assertEquals(names, fields.subList(3, 3 + count));
+        assertTrue(fields.subList(3 + count, 7).stream().allMatch(String::isEmpty));
+        assertTrue(fields.get(7).matches("\\d{2}:\\d{2}:\\d{2}"));
+        assertEquals(List.of(entry), new HistoryRepository(export).readEntries());
+    }
+
+    @Test
+    void multilineQuotedUnicodeNameRoundTripsInOneRecord() throws IOException {
+        String winner = "עלי, \"Ali\"\r\nMiari > Team";
+        history.save(complete(List.of(winner, "'=Blue")));
+        var saved = new HistoryRepository(file).readEntries();
+        assertEquals(1, saved.size());
+        assertEquals(winner, saved.get(0).winner());
+        assertEquals(List.of(winner, "'=Blue"), saved.get(0).placements());
+        assertEquals(winner + " > '=Blue", saved.get(0).ranking());
+    }
+
+    @Test
+    void annotatedHeaderMigrationPreservesIdsAndOriginalBytes() throws IOException {
+        String original = "gameID,difficulty,timestamp(DD/MM/YYYY; HH:MM:SS),1st_place_name,"
+                + "2nd_place_name,3rd_place_name,4rd_place_name,game_duration(HH:MM:SS)\n"
+                + "8,easy,01/12/2026;01:02:03,A,B,,,00:01:30\n";
+        Files.writeString(file, original);
+        var entry = history.readEntries().get(0);
+        assertEquals(8, entry.gameId());
+        assertEquals("01/12/2026; 01:02:03", entry.date());
+        assertEquals(original, Files.readString(directory.resolve("history.csv.bak")));
+        assertEquals(9, history.save(complete(List.of("A", "B"))).gameId());
+    }
+}
