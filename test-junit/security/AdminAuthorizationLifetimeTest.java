@@ -6,6 +6,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AdminAuthorizationLifetimeTest {
     @Test
+    void pendingEnrollmentCannotWriteAfterNestedSignIn() {
+        var session = new AdminSession();
+        Runnable pending = session.guardCurrentGeneration();
+        assertDoesNotThrow(pending::run);
+        assertTrue(session.signIn(true, () -> true));
+        assertThrows(SecurityException.class, pending::run);
+    }
+
+    @Test
     void logoutAndReloginDoNotReactivateOldWork() {
         var session = new AdminSession();
         assertThrows(SecurityException.class, session::captureAuthorization);

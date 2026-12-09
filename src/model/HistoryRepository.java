@@ -26,7 +26,18 @@ public final class HistoryRepository {
     public HistoryRepository() {
         this(Path.of(System.getProperty("user.home"), ".cheetah-ludo", "history.csv"));
     }
-    public HistoryRepository(Path file) { this.historyFile = file.toAbsolutePath().normalize(); }
+    @FunctionalInterface
+    interface AtomicReplace { void move(Path from, Path to) throws IOException; }
+    private final AtomicReplace atomicReplace;
+
+    public HistoryRepository(Path file) {
+        this(file, (from, to) -> Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
+    }
+
+    HistoryRepository(Path file, AtomicReplace atomicReplace) {
+        this.historyFile = file.toAbsolutePath().normalize();
+        this.atomicReplace = atomicReplace;
+    }
 
     Path replayDirectory() { return historyFile.toAbsolutePath().resolveSibling(historyFile.getFileName() + ".replays"); }
 
@@ -102,28 +113,41 @@ public final class HistoryRepository {
 
     private static Entry entry(List<String> fields) {
         List<String> names = new ArrayList<>();
-        for (int p = 3; p <= 6; p++) if (!fields.get(p).isBlank()) names.add(unprotect(fields.get(p).trim()));
-        if (names.isEmpty()) throw new IllegalArgumentException("Missing ranking");
-        int id;
-        try { id = Integer.parseInt(fields.get(0).trim()); }
-        catch (NumberFormatException ex) { id = 0; }
+        for (int p = 3; p <= 6; p++) {
+            String name = fields.get(p).trim();
+            if (name.isEmpty()) continue;
+            if (p != 3 + names.size()) throw new IllegalArgumentException("Gap in ranking");
+            names.add(unprotect(name));
+        }
+        if (names.size() < 2) throw new IllegalArgumentException("Missing ranking");
+        int id = Integer.parseInt(fields.get(0).trim());
+        if (id < 1) throw new IllegalArgumentException("Invalid game ID");
         return new Entry(fields.get(2).trim(), fields.get(1).trim().toUpperCase(Locale.ROOT), names.size(),
                 names.get(0), String.join(" > ", names), parseDuration(fields.get(7)), id, names);
     }
 
     /** Structured history for the desktop table, newest first. */
     public List<Entry> readEntries() throws IOException {
-        List<String> lines = currentRecords();
+        List<Entry> result = entries(currentRecords());
+        Collections.reverse(result);
+        return result;
+    }
+
+    private static List<Entry> entries(List<String> lines) throws IOException {
         List<Entry> result = new ArrayList<>();
+        Set<Integer> ids = new HashSet<>();
         for (int i = 1; i < lines.size(); i++) {
             if (lines.get(i).isBlank()) continue;
-            List<String> f = parseCsv(lines.get(i));
-            if (f.size() != COLUMNS) continue;
             try {
-                result.add(entry(f));
-            } catch (RuntimeException ignored) { /* ignore a malformed historic row */ }
+                List<String> fields = parseCsv(lines.get(i));
+                if (fields.size() != COLUMNS) throw new IllegalArgumentException("Expected eight columns");
+                Entry row = entry(fields);
+                if (!ids.add(row.gameId())) throw new IllegalArgumentException("Duplicate game ID");
+                result.add(row);
+            } catch (IllegalArgumentException | ArithmeticException invalid) {
+                throw new IOException("Invalid history record " + (i + 1) + ".", invalid);
+            }
         }
-        Collections.reverse(result);
         return result;
     }
 
@@ -164,19 +188,14 @@ public final class HistoryRepository {
         Path temp = Files.createTempFile(historyFile.getParent(), "history-", ".tmp");
         try {
             Files.write(temp, records, StandardCharsets.UTF_8);
-            Files.move(temp, historyFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            atomicReplace.move(temp, historyFile);
         } finally {
             Files.deleteIfExists(temp);
         }
     }
 
     private static int nextGameId(List<String> lines) throws IOException {
-        int max = 0;
-        for (int i = 1; i < lines.size(); i++) {
-            List<String> f = parseCsv(lines.get(i));
-            try { max = Math.max(max, Integer.parseInt(f.get(0).trim())); }
-            catch (RuntimeException ignored) { /* skip a row without a numeric ID */ }
-        }
+        int max = entries(lines).stream().mapToInt(Entry::gameId).max().orElse(0);
         if (max == Integer.MAX_VALUE) throw new IOException("No game IDs available.");
         return max + 1;
     }
@@ -216,6 +235,7 @@ public final class HistoryRepository {
                 throw new IOException("Cannot convert a historical game record.", invalid);
             }
         }
+        entries(converted);
         Path backup = historyFile.resolveSibling(historyFile.getFileName() + ".bak");
         if (Files.notExists(backup)) Files.copy(historyFile, backup);
         writeRecords(converted);
@@ -233,9 +253,11 @@ public final class HistoryRepository {
 
     /** "01:02:05" -> 3725 */
     static long parseDuration(String text) {
-        String[] p = text.trim().split(":");
-        if (p.length != 3) throw new IllegalArgumentException("Bad duration: " + text);
-        return Long.parseLong(p[0]) * 3600 + Long.parseLong(p[1]) * 60 + Long.parseLong(p[2]);
+        String value = text.trim();
+        if (!value.matches("[0-9]{2,}:[0-5][0-9]:[0-5][0-9]")) throw new IllegalArgumentException("Invalid duration");
+        String[] parts = value.split(":");
+        return Math.addExact(Math.multiplyExact(Long.parseLong(parts[0]), 3600L),
+                Long.parseLong(parts[1]) * 60 + Long.parseLong(parts[2]));
     }
 
     private static List<String> parseCsv(String text){

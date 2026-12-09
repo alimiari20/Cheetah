@@ -23,8 +23,8 @@ class AliAdminAuthServiceTest {
     @BeforeEach
     void createIsolatedService() {
         auth = reopen();
-        password = auth.generateCode();
-        code = auth.generateCode();
+        password = "QA-password-fixture".toCharArray();
+        code = "QA-auth-code-fixture".toCharArray();
     }
 
     private AdminAuthService reopen() {

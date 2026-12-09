@@ -4,6 +4,7 @@ import model.BoardRepository;
 import model.Difficulty;
 import model.GameEngine;
 import model.GameSession;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -20,6 +21,33 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class HopLifecycleTest {
     private final GameEngine engine = new GameEngine(new BoardRepository());
+
+    @Test
+    void thirtySquareHopFinishesWithinTheAnimationBudget() throws Exception {
+        onEdt(() -> {
+            var board = new BoardPanel();
+            try {
+                var game = game(Difficulty.HARD);
+                var piece = game.current().pieces().get(0);
+                var sixes = new Random() {
+                    @Override public int nextInt(int bound) { return bound - 1; }
+                };
+                engine.roll(game, sixes);
+                engine.move(game, piece.id());
+                engine.completeMove(game);
+                board.setSession(game);
+                engine.roll(game, sixes);
+                engine.move(game, piece.id());
+                assertEquals(30, piece.pathIndex());
+                board.setSession(game);
+                assertTrue(timer(board).isRunning());
+                double step = field(board, "hopStepMillis").getDouble(board);
+                assertTrue(step > 0 && 30 * step <= 651, "Thirty steps must fit the 650 ms animation");
+            } finally {
+                board.cancelHop();
+            }
+        });
+    }
 
     @ParameterizedTest
     @EnumSource(Difficulty.class)

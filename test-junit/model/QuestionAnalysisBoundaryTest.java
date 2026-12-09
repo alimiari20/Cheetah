@@ -36,6 +36,19 @@ class QuestionAnalysisBoundaryTest {
     }
 
     @Test
+    void failureOnCandidateAfterDraftEncodingReportsExactOnly() throws IOException {
+        var failing = new QuestionAnalysis(prompt -> {
+            if (prompt.equals(original.text())) throw new IOException("Synthetic inference failure");
+            return new float[] {1};
+        });
+        var result = failing.checkDuplicate(paraphrase, List.of(original));
+        assertTrue(result.match().isEmpty());
+        var exact = question("new", original.text());
+        assertTrue(failing.duplicate(exact, List.of(original)).orElseThrow().exact());
+        assertTrue(result.textOnly());
+    }
+
+    @Test
     void cutoffIncludesEqualityAndExcludesTheNextLowerDouble() {
         assertTrue(QuestionAnalysis.meetsDuplicateThreshold(.83));
         assertFalse(QuestionAnalysis.meetsDuplicateThreshold(Math.nextDown(.83)));

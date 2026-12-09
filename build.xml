@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project name="CheetahLudoPrototypeGUI" default="jar" basedir=".">
 
-    <property name="build.dir" value="build/classes"/>
+    <property name="build.dir" value="build/production"/>
+    <property name="test.build.dir" location="${build.dir}-tests"/>
+    <path id="standalone.classes">
+        <pathelement location="${test.build.dir}"/>
+        <pathelement location="${build.dir}"/>
+    </path>
     <property name="dist.dir" value="dist"/>
     <property name="semantic.dir" location="target/question-ai-assets"/>
     <property name="semantic.repository" value="https://repo.maven.apache.org/maven2"/>
@@ -76,14 +81,15 @@
     </target>
 
     <target name="test" depends="compile">
+        <mkdir dir="${test.build.dir}"/>
         <javac srcdir="test"
-               destdir="${build.dir}"
+               destdir="${test.build.dir}"
                release="17"
                encoding="UTF-8"
                includeantruntime="false"
                debug="true">
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
                 <path refid="semantic.libraries"/>
             </classpath>
         </javac>
@@ -91,88 +97,88 @@
         <java classname="model.EngineTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
             </classpath>
         </java>
 
         <java classname="model.AliUS8Tests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
             </classpath>
         </java>
 
         <java classname="model.ColorSelectionTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
             </classpath>
         </java>
         <java classname="model.AiOpponentTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
         <java classname="model.ReplayTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
 
         <java classname="view.CaptureAnimationTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
 
         <java classname="view.ThemeTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
         <java classname="view.LanguageTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
 
         <java classname="model.TutorialScriptTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
 
         <java classname="model.RepositoryTests" fork="true" failonerror="true">
             <sysproperty key="java.awt.headless" value="true"/>
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
             </classpath>
         </java>
 
         <java classname="security.AdminEmailRepositoryTests" fork="true" failonerror="true">
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
             </classpath>
         </java>
 
         <java classname="security.AdminSessionTests" fork="true" failonerror="true">
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
             </classpath>
         </java>
         <java classname="security.AdminAuthServiceTests" fork="true" failonerror="true">
             <classpath>
-                <pathelement location="${build.dir}"/>
+                <path refid="standalone.classes"/>
             </classpath>
         </java>
         <java classname="security.AdminAuditTests" fork="true" failonerror="true">
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
     </target>
 
     <target name="test-ai-desktop" depends="test">
         <java classname="model.AiSpecialFlowTests" fork="true" failonerror="true">
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
     </target>
 
     <target name="test-tutorial-desktop" depends="test">
         <java classname="view.TutorialWindowTests" fork="true" failonerror="true">
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
     </target>
 
@@ -180,32 +186,34 @@
 
     <target name="test-admin-setup-desktop" depends="test">
         <java classname="view.AdminSetupWorkflowTests" fork="true" failonerror="true">
-            <classpath><pathelement location="${build.dir}"/></classpath>
+            <classpath><path refid="standalone.classes"/></classpath>
         </java>
     </target>
 
     <target name="test-semantic" depends="test">
         <java classname="model.QuestionAnalysisTests" fork="true" failonerror="true">
             <sysproperty key="cheetah.questionModel" value="${semantic.dir}/model"/>
-            <classpath><pathelement location="${build.dir}"/><path refid="semantic.libraries"/></classpath>
+            <classpath><path refid="standalone.classes"/><path refid="semantic.libraries"/></classpath>
         </java>
     </target>
 
     <target name="test-difficulty" depends="test-semantic">
         <java classname="model.QuestionDifficultyTests" fork="true" failonerror="true">
             <sysproperty key="cheetah.questionModel" value="${semantic.dir}/model"/>
-            <classpath><pathelement location="${build.dir}"/><path refid="semantic.libraries"/></classpath>
+            <classpath><path refid="standalone.classes"/><path refid="semantic.libraries"/></classpath>
         </java>
     </target>
 
     <target name="test-semantic-desktop" depends="test-difficulty">
         <java classname="view.QuestionEditorWorkflowTests" fork="true" failonerror="true">
             <sysproperty key="cheetah.questionModel" value="${semantic.dir}/model"/>
-            <classpath><pathelement location="${build.dir}"/><path refid="semantic.libraries"/></classpath>
+            <classpath><path refid="standalone.classes"/><path refid="semantic.libraries"/></classpath>
         </java>
     </target>
 
-    <target name="jar" depends="test-difficulty">
+    <target name="jar" depends="test-difficulty,assemble-jar"/>
+
+    <target name="assemble-jar" depends="compile">
         <mkdir dir="${dist.dir}"/>
         <copy todir="${dist.dir}/lib"><fileset dir="${semantic.dir}/lib" includes="*.jar"/></copy>
         <copy todir="${dist.dir}/model"><fileset dir="${semantic.dir}/model"/></copy>

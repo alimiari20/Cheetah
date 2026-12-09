@@ -32,7 +32,7 @@ class HistoryCsvTest {
         Random one = new Random() {
             @Override public int nextInt(int bound) { return 0; }
         };
-        while (game.phase() != GameSession.Phase.FINISHED) {
+        for (int turn = 0; turn < names.size() - 1; turn++) {
             var player = game.current();
             int finish = game.board().path(player.color()).size() - 1;
             for (Piece piece : player.pieces()) piece.place(game.board(), finish);
@@ -42,7 +42,52 @@ class HistoryCsvTest {
             engine.move(game, last.id());
             engine.completeMove(game);
         }
+        assertEquals(GameSession.Phase.FINISHED, game.phase(), "All but the last player finished");
         return game;
+    }
+
+    @Test
+    void unsupportedAtomicReplacementPreservesHistoryAndAllowsRetry() throws IOException {
+        var first = history.save(complete(List.of("One", "Two")));
+        byte[] before = Files.readAllBytes(file);
+        var game = complete(List.of("Three", "Four"));
+        var unsupported = new HistoryRepository(file, (from, to) -> {
+            throw new java.nio.file.AtomicMoveNotSupportedException(from.toString(), to.toString(), "fixture");
+        });
+        assertThrows(java.nio.file.AtomicMoveNotSupportedException.class, () -> unsupported.save(game));
+        assertArrayEquals(before, Files.readAllBytes(file));
+        var retry = history.save(game);
+        assertEquals(List.of(retry, first), history.readEntries());
+        assertEquals(java.time.Duration.between(game.started(), game.finished()).toSeconds(), retry.seconds());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1,easy,missing-fields", "1,easy,01/12/2026; 12:00:00,A,B,,,01:60:03",
+            "1,easy,01/12/2026; 12:00:00,A,,C,,00:00:00"})
+    void malformedRowIsReportedAndCannotBeOverwrittenByALaterSave(String row) throws IOException {
+        var original = HistoryRepository.HEADER + "\n" + row + "\n";
+        Files.writeString(file, original);
+        assertEquals("Invalid history record 2.", assertThrows(IOException.class, history::readEntries).getMessage());
+        assertThrows(IOException.class, () -> history.save(complete(List.of("Alpha", "Beta"))));
+        assertEquals(original, Files.readString(file));
+    }
+
+    @Test
+    void spreadsheetFormulaPrefixIsEscapedOnDiskAndRestoredForDisplay() throws IOException {
+        var game = complete(List.of("=Red", "@Blue"));
+        history.save(game);
+        assertTrue(Files.readString(file).contains(",'=Red,'@Blue,,,"));
+        assertEquals(List.of("=Red", "@Blue"), history.readEntries().get(0).placements());
+    }
+
+    @Test
+    void replayRequiresTheSameIndividualPlacementsWhenNamesContainSeparators() throws IOException {
+        var entry = history.save(complete(List.of("One", "Two > Team", "Three")));
+        var other = complete(List.of("One", "Two", "Team > Three"));
+        var replay = new ReplayRecorder(other, java.util.Map.of()).complete();
+        var replays = new ReplayRepository(history);
+        assertThrows(IOException.class, () -> replays.save(entry, replay));
+        assertTrue(replays.load(entry).isEmpty());
     }
 
     @Test

@@ -12,6 +12,7 @@ public final class QuestionAnalysis {
     private static final Pattern NEGATION = Pattern.compile(
             "(?iu)(?<![\\p{L}])(?:not|never|without|avoid|non[-–]|cannot|לא|בלי|אינו|אינה)(?![\\p{L}])");
     public record Match(Question existing,double score,boolean exact) {}
+    public record DuplicateCheck(Optional<Match> match, boolean textOnly) {}
     public record DifficultySuggestion(Difficulty difficulty,boolean closeChoices) {}
     private static final List<List<String>> RUBRIC=List.of(
             List.of("What does this term mean? Recall the definition.",
@@ -26,11 +27,30 @@ public final class QuestionAnalysis {
                     "Diagnose a failure from conflicting evidence and select a fix that preserves the invariants.",
                     "Reason through multiple interacting steps to predict the result and explain it.",
                     "Evaluate alternative designs under several constraints and explain the consequences."));
+    @FunctionalInterface
+    interface Encoder { float[] embed(String prompt) throws Exception; }
+
+    private final Encoder encoder;
     private QuestionEmbeddings embeddings;
+
+    public QuestionAnalysis() {
+        encoder = prompt -> {
+            if (embeddings == null) embeddings = new QuestionEmbeddings();
+            return embeddings.embed(prompt);
+        };
+    }
+
+    QuestionAnalysis(Encoder encoder) { this.encoder = Objects.requireNonNull(encoder); }
+
     private boolean textOnly;
     private final Map<String,float[]> cache = new LinkedHashMap<>(128,.75f,true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String,float[]> entry) { return size()>512; }
     };
+
+    /** Keep the comparison and its availability status together across concurrent editor requests. */
+    public synchronized DuplicateCheck checkDuplicate(Question draft, List<Question> bank) throws IOException {
+        return new DuplicateCheck(duplicate(draft, bank), textOnly);
+    }
 
     public synchronized Optional<Match> duplicate(Question draft,List<Question> bank) throws IOException {
         textOnly = false;
@@ -41,20 +61,20 @@ public final class QuestionAnalysis {
         }
         if (candidates.isEmpty()) return Optional.empty();
         try {
-            vector(draft.text());
-        } catch (IOException modelMissing) {
-            // The AI model files are optional (they are not shipped with the JAR).
-            // Without them the exact-text check above is the duplicate check, and saving still works.
+            Match best = null;
+            for (Question q : candidates) {
+                if (negative(draft.text()) != negative(q.text())) continue;
+                double score = similarity(draft.text(), q.text());
+                if (meetsDuplicateThreshold(score) && (best == null || score > best.score())) {
+                    best = new Match(q, score, false);
+                }
+            }
+            return Optional.ofNullable(best);
+        } catch (IOException unavailable) {
+            // Exact comparison completed for every candidate before inference began.
             textOnly = true;
             return Optional.empty();
         }
-        Match best=null;
-        for (Question q:candidates) {
-            if (negative(draft.text())!=negative(q.text())) continue;
-            double score=similarity(draft.text(),q.text());
-            if (meetsDuplicateThreshold(score) && (best==null || score>best.score())) best=new Match(q,score,false);
-        }
-        return Optional.ofNullable(best);
     }
 
     static boolean meetsDuplicateThreshold(double score) {
@@ -132,8 +152,7 @@ public final class QuestionAnalysis {
         float[] vector=cache.get(key);
         if(vector!=null)return vector;
         try {
-            if(embeddings==null)embeddings=new QuestionEmbeddings();
-            vector=embeddings.embed(key);
+            vector=encoder.embed(key);
             cache.put(key,vector);
             return vector;
         } catch(Exception | LinkageError ex) {

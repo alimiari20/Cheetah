@@ -226,7 +226,7 @@ public final class BoardPanel extends JPanel {
             if(before<0) { squares.add(board.castleSlot(piece.color(),piece.number())); squares.addAll(path.subList(0,now+1)); }
             else squares.addAll(path.subList(before,now+1));
             hopPieceId=piece.id();hopSquares=squares;hopStartedAt=System.currentTimeMillis();
-            hopStepMillis=Math.max(45,Math.min(110,650.0/(squares.size()-1)));   // fast: never longer than about 0.65 s
+            hopStepMillis=Math.min(110,650.0/(squares.size()-1));   // fast: never longer than about 0.65 s
             hopTimer.start();
             return;
         }

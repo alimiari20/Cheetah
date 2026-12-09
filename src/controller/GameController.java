@@ -385,7 +385,7 @@ view.setOpponentSelectionIds(Set.of());
                 try {
                     if (adminAuthService.codeVersion() == null) {
                         // Existing password-only installations enroll after proving the saved password.
-                        return changeAdminCode(view, null, false);
+                        return changeAdminCode(view, null, false, adminSession.guardCurrentGeneration());
                     }
                     return verifyAdminFactor(view, Factor.CODE, true);
                 } catch (IOException ex) {
@@ -425,7 +425,7 @@ view.setOpponentSelectionIds(Set.of());
                 }, attempts.remaining(), AdminAuthService.LOCKOUT_MINUTES);
     }
 
-    private boolean changeAdminCode(Component parent, byte[] version, boolean generate) throws IOException {
+    private boolean changeAdminCode(Component parent, byte[] version, boolean generate, Runnable authorizeWrite) throws IOException {
         char[] code = generate ? adminAuthService.generateCode()
                 : AdminLoginDialog.askNewCode(parent, version == null);
         if (code == null) {
@@ -433,6 +433,7 @@ view.setOpponentSelectionIds(Set.of());
         }
 
         try {
+            authorizeWrite.run();
             adminAuthService.replaceCode(version, code);
             if (generate) {
                 AdminAccountDialog.showGeneratedCode(parent, code);
@@ -527,7 +528,7 @@ view.setOpponentSelectionIds(Set.of());
     private List<Question> editorQuestions;
     private record QuestionOperation(long editorVersion, java.util.function.BooleanSupplier authorized) {}
     private record QuestionSave(List<Question> baseline,List<Question> update,
-                                Question comparisonDraft, Optional<QuestionAnalysis.Match> duplicate) {}
+                                Question comparisonDraft, Optional<QuestionAnalysis.Match> duplicate, boolean textOnly) {}
 
     @Override
     public void suggestQuestionDifficulty(String editingId,String prompt,List<String> choices,int correctIndex) {
@@ -583,13 +584,16 @@ view.setOpponentSelectionIds(Set.of());
                     QuestionRepository.validate(updated);
                     var candidates = new LinkedHashSet<>(baseline);
                     var localized = question.hebrew() == null ? question : hebrewForAnalysis(question);
-                    var duplicate = questionAnalysis.duplicate(question, List.copyOf(candidates));
-                    if (duplicate.isPresent()) return new QuestionSave(baseline, updated, question, duplicate);
+                    var first = questionAnalysis.checkDuplicate(question, List.copyOf(candidates));
+                    if (first.match().isPresent()) {
+                        return new QuestionSave(baseline, updated, question, first.match(), first.textOnly());
+                    }
                     var hebrewCandidates = new ArrayList<>(candidates);
                     candidates.stream().filter(candidate -> candidate.hebrew() != null)
                             .map(GameController::hebrewForAnalysis).forEach(hebrewCandidates::add);
-                    return new QuestionSave(baseline, updated, localized,
-                            questionAnalysis.duplicate(localized, hebrewCandidates));
+                    var translated = questionAnalysis.checkDuplicate(localized, hebrewCandidates);
+                    return new QuestionSave(baseline, updated, localized, translated.match(),
+                            first.textOnly() || translated.textOnly());
                 }
 
                 @Override protected void done() {
@@ -604,7 +608,7 @@ view.setOpponentSelectionIds(Set.of());
                             return;
                         }
                         refreshQuestionEditor();
-                        Dialogs.showMessageDialog(view, questionAnalysis.lastCheckWasTextOnly()
+                        Dialogs.showMessageDialog(view, pending.textOnly()
                                 ? "Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked."
                                 : "Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
                     } catch (InterruptedException ex) {
@@ -1306,9 +1310,12 @@ private void resolveSpecial(
         tryAction(() -> {
             requireAdmin();
             try {
+                Runnable authorizeWrite = adminSession.guardCurrentGeneration();
                 new AdminAccountDialog(view, loadAdminProfileEmail(),
-                        adminAuthService.codeVersion() != null, this::updateAdminProfileEmail,
-                        this::updateAdminCode).setVisible(true);
+                        adminAuthService.codeVersion() != null, email -> {
+                            authorizeWrite.run();
+                            return updateAdminProfileEmail(email);
+                        }, (parent, generate) -> updateAdminCode(parent, generate, authorizeWrite)).setVisible(true);
             } catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
@@ -1326,16 +1333,15 @@ private void resolveSpecial(
         }
     }
 
-    private boolean updateAdminCode(Component parent, boolean generate) {
+    private boolean updateAdminCode(Component parent, boolean generate, Runnable authorizeWrite) {
         try {
-            requireAdmin();
+            authorizeWrite.run();
             byte[] version = adminAuthService.codeVersion();
             if (!verifyAdminFactor(parent, Factor.PASSWORD, false)
                     || (version != null && !verifyAdminFactor(parent, Factor.CODE, false))) {
                 return false;
             }
-            requireAdmin();
-            return changeAdminCode(parent, version, generate);
+            return changeAdminCode(parent, version, generate, authorizeWrite);
         } catch (IOException | RuntimeException ex) {
             Dialogs.showMessageDialog(parent, ex.getMessage(),
                     "Admin Security", JOptionPane.ERROR_MESSAGE);

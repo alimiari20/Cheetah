@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import javax.swing.*;
 import java.awt.*;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class AdminOperationGuardTest {
-    enum Operation { VIEW, ADD, EDIT, DELETE }
+    enum Operation { VIEW, ADD, EDIT, DELETE, ACCOUNT }
 
     @ParameterizedTest
     @EnumSource(Operation.class)
@@ -27,6 +28,8 @@ class AdminOperationGuardTest {
         try {
             var bank = new QuestionRepository();
             var before = bank.list();
+            byte[] workbook = Files.readAllBytes(bank.workbookPath());
+            byte[] backup = Files.readAllBytes(bank.backupPath());
             var q = before.get(0);
             SwingUtilities.invokeAndWait(() -> {
                 var frame = new GameFrame();
@@ -44,6 +47,7 @@ class AdminOperationGuardTest {
                 try {
                     dismiss.start();
                     switch (operation) {
+                        case ACCOUNT -> controller.editAdminAccount();
                         case VIEW -> controller.questionAdmin();
                         case DELETE -> controller.deleteQuestion(q.id());
                         case ADD, EDIT -> controller.saveQuestion(new Question(
@@ -57,6 +61,8 @@ class AdminOperationGuardTest {
                     frame.dispose();
                 }
             });
+            assertArrayEquals(workbook, Files.readAllBytes(bank.workbookPath()));
+            assertArrayEquals(backup, Files.readAllBytes(bank.backupPath()));
             assertEquals(before, bank.list());
         } finally {
             System.setProperty("user.home", previous);

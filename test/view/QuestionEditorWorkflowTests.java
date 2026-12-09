@@ -22,6 +22,7 @@ public final class QuestionEditorWorkflowTests {
         Path root=Files.createTempDirectory("question-editor-");
         String home=System.getProperty("user.home");
         String cache=System.getProperty("DJL_CACHE_DIR");
+        String model=System.getProperty("cheetah.questionModel");
         if(cache==null) System.setProperty("DJL_CACHE_DIR",Path.of(home,".djl.ai").toString());
         System.setProperty("user.home",root.toString());
         try {
@@ -29,13 +30,15 @@ public final class QuestionEditorWorkflowTests {
                 Theme.install();
                 Messages.apply(false);
                 var frame=new GameFrame();
-                try { verify(root,frame); }
+                try { verify(root,frame, List.of(args).contains("--exact-only")); }
                 catch(Exception e){throw new AssertionError(e);}
                 finally {frame.dispose();}
             });
         } finally {
             System.setProperty("user.home",home);
             if(cache==null) System.clearProperty("DJL_CACHE_DIR");
+            if(model==null) System.clearProperty("cheetah.questionModel");
+            else System.setProperty("cheetah.questionModel",model);
             try(var paths=Files.walk(root)){
                 for(var file:paths.sorted(java.util.Comparator.reverseOrder()).toList())Files.delete(file);
             }
@@ -43,7 +46,7 @@ public final class QuestionEditorWorkflowTests {
         System.out.println("Save Question workflow passed.");
     }
 
-    private static void verify(Path root,GameFrame frame)throws Exception {
+    private static void verify(Path root,GameFrame frame, boolean exactOnly)throws Exception {
         var controller=new GameController(frame,new GameEngine(new BoardRepository()),new HistoryRepository(),new Random(1));
         ((AdminSession)get(controller,"adminSession")).signIn(true,()->true);
         frame.addNotify();
@@ -67,6 +70,37 @@ public final class QuestionEditorWorkflowTests {
             button(dialog,"EDIT QUESTION").doClick(0);
         });
         check(java.util.Arrays.equals(initialized, Files.readAllBytes(local)), "Exact duplicate did not write");
+        if (exactOnly) {
+            // Exercise a genuinely missing model independently of the real-model suite.
+            System.setProperty("cheetah.questionModel", root.resolve("missing-model").toString());
+            var initialQuestions = repository.list();
+            String addedId = null;
+            for (boolean hebrew : new boolean[] {false, true}) {
+                Messages.apply(hebrew);
+                String text = hebrew ? "Which river crosses the city?" : "Which building houses the observatory?";
+                prompt.setText(text);
+                clickAndObserve(frame,save,Messages.get("Question bank"), dialog -> {
+                    String notice = Messages.get("Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked.");
+                    check(find(dialog,JTextArea.class).stream().anyMatch(area -> notice.equals(area.getText())),
+                            "Localized exact-only notice is visible");
+                    dialog.dispose();
+                });
+                var saved = repository.list().stream().filter(q -> q.text().equals(text)).findFirst().orElseThrow();
+                if (addedId == null) addedId = saved.id();
+                else check(addedId.equals(saved.id()), "Edit retains the added question ID");
+                check(repository.list().size() == initialQuestions.size() + 1, "Edit cannot add a second row");
+                ((JList<?>)get(page,"list")).setSelectedValue(saved, true);
+            }
+            Messages.apply(false);
+            String selectedId = addedId;
+            var delete = new JButton("Delete selected question");
+            delete.addActionListener(event -> controller.deleteQuestion(selectedId));
+            clickAndObserve(frame, delete, "Question bank", JDialog::dispose);
+            check(new QuestionRepository().list().equals(initialQuestions), "Delete restores the original question list");
+            check(java.util.Arrays.equals(Files.readAllBytes(local), Files.readAllBytes(repository.backupPath())),
+                    "Primary workbook and backup agree after deletion");
+            return;
+        }
         prompt.setText(QuestionAnalysisTests.PARAPHRASE);
         clickAndObserve(frame,save,"Duplicate question review",dialog->{
             check(find(dialog,JTextArea.class).stream().anyMatch(a->a.getText().equals(QuestionAnalysisTests.EXISTING)),
@@ -195,6 +229,7 @@ public final class QuestionEditorWorkflowTests {
         var complete=new AtomicBoolean();
         long limit=System.nanoTime()+25_000_000_000L;
         var timer=new Timer(15,event->{
+            if (failure.get() != null) { loop.exit(); return; }
             for(Window window:frame.getOwnedWindows()) {
                 if(!(window instanceof JDialog dialog)||!dialog.isShowing())continue;
                 try {

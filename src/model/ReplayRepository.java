@@ -84,7 +84,7 @@ public final class ReplayRepository {
                 .toList();
         return replay.board().difficulty().name().equals(entry.difficulty())
                 && names.size() == entry.players() && names.get(0).equals(entry.winner())
-                && String.join(" > ", names).equals(entry.ranking());
+                && names.equals(entry.placements());
     }
 
     private static void writeBoard(DataOutputStream out, Board board) throws IOException {
