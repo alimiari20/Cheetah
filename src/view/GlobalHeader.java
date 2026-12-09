@@ -16,12 +16,15 @@ final class GlobalHeader extends JPanel {
     private boolean syncing;
 
     GlobalHeader() {
-        super(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        super(new BorderLayout(10, 0));
         setBorder(new EmptyBorder(0, 4, 0, 6));
         Theme.background(this, SURFACE);
         language.setPreferredSize(new Dimension(108, 28));
-        add(theme);
-        add(language);
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        controls.setOpaque(false);
+        controls.add(theme);
+        controls.add(language);
+        add(controls, BorderLayout.EAST);
         Theme.onAppearance(this, this::sync);
         Messages.bind(this, this::sync);
         theme.addActionListener(event -> change(() -> Theme.setDarkMode(theme.isSelected())));
@@ -29,6 +32,17 @@ final class GlobalHeader extends JPanel {
             boolean hebrew = language.getSelectedIndex() == 1;
             if (hebrew != Messages.isHebrew()) change(() -> Messages.select(hebrew));
         });
+    }
+
+    /** Shows a screen's own bar (buttons, mode, clock) in the free part of this row; null removes it. */
+    void setScreenBar(Component bar) {
+        BorderLayout layout = (BorderLayout) getLayout();
+        Component old = layout.getLayoutComponent(BorderLayout.CENTER);
+        if (old == bar) return;
+        if (old != null) remove(old);
+        if (bar != null) add(bar, BorderLayout.CENTER);
+        revalidate();
+        repaint();
     }
 
     private void sync() {

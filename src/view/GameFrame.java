@@ -130,6 +130,9 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JPanel leftPlayers=UiKit.transparent();
     private final JPanel rightPlayers=UiKit.transparent();
     private final DieFace regularFace=new DieFace(),specialFace=new DieFace();
+    // the game's own bar (menu, pause, mode, clock, exit) sits in the top row next to the theme and language controls,
+    // so the board gets the height that a second row would take
+    private final JPanel gameBar=UiKit.transparent(new BorderLayout(12,0));
     private final JLabel multiplier=Theme.label("",12,Font.BOLD,ACCENT);
     // seconds left in the turn, written as a number above the dice (red in the last 10 seconds)
     private final JLabel countdown=Theme.label(" ",20,Font.BOLD,ACCENT);
@@ -230,6 +233,8 @@ public final class GameFrame extends JFrame implements GameObserver {
             if(!paused && clockSession.phase()!=GameSession.Phase.FINISHED)clock.start();
         }
         newGameMenuItem.setEnabled(!adminMode && !"REPLAY".equals(key));
+        header.setScreenBar(isGameVisible()?gameBar:null);
+        if(isGameVisible())Messages.refresh(gameBar);
         screenLayout.show(screens,key);
         screens.revalidate();
         screens.repaint();
@@ -258,21 +263,19 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     private JPanel buildGameScreen(){
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(10,6));
-        root.setBorder(new EmptyBorder(8,14,10,14));
-        JPanel head=UiKit.transparent(new BorderLayout(8,4));
+        root.setBorder(new EmptyBorder(6,14,8,14));
         JButton menu=Theme.button("⌂  MENU",false);menu.addActionListener(e->{if(actions!=null)actions.showMenu();});
         JButton exit=Theme.button("EXIT GAME",false);exit.addActionListener(e->{if(actions!=null)actions.showMenu();});
         JButton pause=Theme.button("",false);pause.addActionListener(e->setPaused(true));
         pause.setIcon(new PauseIcon());Messages.bind(pause, () -> pause.setToolTipText(Messages.get("Pause (Esc)")));               // just the pause symbol
-        pause.setPreferredSize(new Dimension(64,menu.getPreferredSize().height));
-        JPanel leftButtons=UiKit.transparent(new FlowLayout(FlowLayout.LEADING,8,0));leftButtons.add(menu);leftButtons.add(pause);
-        head.add(leftButtons,BorderLayout.LINE_START);head.add(exit,BorderLayout.LINE_END);
-        JPanel title=UiKit.transparent(new BorderLayout(12,0));
-        title.add(modeLabel,BorderLayout.LINE_START);
-        title.add(UiKit.sub("CHEETAH LUDO"),BorderLayout.CENTER);
-        title.add(clockLabel,BorderLayout.LINE_END);
-        head.add(title,BorderLayout.CENTER);
-        root.add(head, BorderLayout.NORTH);
+        // one row only: these controls go into the top row of the window (see gameBar), not above the board
+        for(JButton b:new JButton[]{menu,exit}){b.setFont(Theme.font(11,Font.BOLD));b.setPreferredSize(new Dimension(b.getPreferredSize().width,30));}
+        pause.setPreferredSize(new Dimension(48,30));
+        JPanel leftButtons=UiKit.transparent(new FlowLayout(FlowLayout.LEFT,8,3));
+        leftButtons.add(menu);leftButtons.add(pause);leftButtons.add(Box.createHorizontalStrut(6));leftButtons.add(modeLabel);
+        JPanel rightSide=UiKit.transparent(new FlowLayout(FlowLayout.RIGHT,10,3));
+        rightSide.add(clockLabel);rightSide.add(exit);
+        gameBar.add(leftButtons,BorderLayout.WEST);gameBar.add(rightSide,BorderLayout.EAST);
 
         // centre: the board itself, as big as possible (no extra frame around it)
         boardPanel.setOpaque(false);boardPanel.setPreferredSize(new Dimension(640,640));
@@ -330,7 +333,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     /** One-line legend of the special squares under the board, drawn with the same pixel icons as the board. */
     private static final class BoardGuide extends JComponent {
-        private static final String[][] ITEMS={{"star","Protected"},{"question","Question"},{"surprise","Surprise"},{"start","Start"}};
+        private static final String[][] ITEMS={{"star","Protected"},{"question","Question"},{"surprise","Surprise"},{"start","Start"},{"arrow","Home entry"}};
         BoardGuide(){setPreferredSize(new Dimension(400,26));setMinimumSize(new Dimension(200,26));}
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();
