@@ -116,6 +116,9 @@ public final class GameFrame extends JFrame implements GameObserver {
     private static final int AUTO_PASS_MILLIS=1500;
     // turn timer: each player has 30 seconds; a coloured line around their card runs down
     private static final int TURN_SECONDS=30;
+    // three turns in a row lost on time: nobody is playing, so the game pauses itself
+    private static final int IDLE_TIMEOUTS=3;
+    private int timeoutsInRow;
     private final Timer turnTimer=new Timer(100,e->tickTurnTimer());   // the time itself comes from the clock, not from the ticks
     private GameSession timerSession;
     private Player timerPlayer;
@@ -182,9 +185,9 @@ public final class GameFrame extends JFrame implements GameObserver {
             Messages.refresh(movementValue);
             Messages.refresh(instruction);
         });
-        boardPanel.setOnSelect(id->{if(actions!=null)actions.selectPiece(id);});
-        rollButton.addActionListener(e->{if(actions!=null)actions.roll();});
-        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused)actions.roll();});
+        boardPanel.setOnSelect(id->{timeoutsInRow=0;if(actions!=null)actions.selectPiece(id);});
+        rollButton.addActionListener(e->{timeoutsInRow=0;if(actions!=null)actions.roll();});
+        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused){timeoutsInRow=0;actions.roll();}});
         bindShortcut(KeyEvent.VK_ESCAPE,"pause",()->{if(isGameVisible())setPaused(!paused);});
         setGlassPane(pauseOverlay);
         buildMenu();
@@ -523,7 +526,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         updateHistory(session);
         updateTurnTimer(session,automated);
         updatePlayers(session);
-        if(clockSession!=session){pausedMillis=0;if(paused)setPaused(false);}   // a new game starts with no paused time
+        if(clockSession!=session){pausedMillis=0;timeoutsInRow=0;if(paused)setPaused(false);}   // a new game starts with no paused time
         clockSession=session;updateClock();
         if(!isGameVisible() || paused || session.phase()==GameSession.Phase.FINISHED)clock.stop();
         else if(!clock.isRunning())clock.start();
@@ -711,6 +714,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             turnElapsed=0;
             noMoveElapsed=0;
             actions.timeOut();
+            if(++timeoutsInRow>=IDLE_TIMEOUTS){timeoutsInRow=0;setPaused(true);}   // nobody is playing: wait for the players
         }else if(timerPhase==GameSession.Phase.SELECT_PIECE && timerSession.legalPieceIds().isEmpty()){
             noMoveElapsed+=passed;
             if(noMoveElapsed>=AUTO_PASS_MILLIS){
