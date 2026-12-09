@@ -134,6 +134,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Question=>שאלה
         Surprise=>הפתעה
         Start=>התחלה
+        Home entry=>כניסה לנתיב הבית
         ROLL THE DICE TO BEGIN YOUR TURN=>הטילו קובייה כדי להתחיל את התור
         CHOOSE A HIGHLIGHTED PIECE=>בחרו כלי מודגש
         GAME COMPLETED=>המשחק הסתיים
