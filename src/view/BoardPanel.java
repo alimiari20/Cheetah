@@ -509,10 +509,7 @@ private void drawCastles(Graphics2D d, Board board,
         for(int i=0;i<4;i++) {d.setColor(Theme.player(colors[i]));d.fill(quadrants[i]);}
         d.setStroke(new BasicStroke(1.5f));
         d.setColor(new Color(96,109,134));
-        for(Polygon triangle:quadrants) d.draw(triangle);
-        d.setColor(new Color(244, 249, 255));
-        d.setFont(Theme.font(Math.max(10f,(float)(s*.37)),Font.BOLD));
-        centerText(d, !interactive && Messages.isHebrew() ? "בית" : "HOME", cx, cy + s * .12);
+        for(Polygon triangle:quadrants) d.draw(triangle);      // the four colours say it is home; no word on top
     }
     /** Colour of each HOME triangle, in the order top, right, bottom, left. */
     private static PlayerColor[] goalColors(Difficulty difficulty) {
@@ -533,7 +530,7 @@ private void drawCastles(Graphics2D d, Board board,
         ".OGGGPGGGO.",".OGGGPGGGO.",".OGGGPGGGO.",".OGGGPGGGO.",".OOOOOOOOO."};
     private static final String[] HASH_ART={".X.X.","XXXXX",".X.X.","XXXXX",".X.X."};
     private static final String[] ARROW_ART={"....X...","....XX..","XXXXXXX.","XXXXXXXX","XXXXXXX.","....XX..","....X..."};   // points right
-    /** Draws one board icon ("star", "question", "surprise" or "start") outside the board, e.g. in a legend. */
+    /** Draws one board icon ("star", "question", "surprise", "start" or "arrow") outside the board, e.g. in a legend. */
     static void paintLegendIcon(Graphics2D d,String symbol,double cx,double cy,double s) {
         Map<Character,Color> colors=new HashMap<>();
         colors.put('O',new Color(14,18,40)); colors.put('L',Color.WHITE);
@@ -547,6 +544,7 @@ private void drawCastles(Graphics2D d, Board board,
             case "question" -> drawPixelIcon(d,QUESTION_ART,colors,cx,cy,s*.8/13,0,false);
             case "surprise" -> drawPixelIcon(d,GIFT_ART,colors,cx,cy,s*.8/13,0,false);
             case "start" -> drawPixelIcon(d,HASH_ART,colors,cx,cy,s*.62/7,0,false);
+            case "arrow" -> { colors.put('X',new Color(173,202,250)); drawPixelIcon(d,ARROW_ART,colors,cx,cy,s*.72/10,0,true); }
             default -> {}
         }
         d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,aa);
