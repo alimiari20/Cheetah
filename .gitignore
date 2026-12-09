@@ -1,4 +1,5 @@
 /target/
+/target [0-9]*/
 /bin/
 /build/
 /dist/admin-evaluation.verifiers
