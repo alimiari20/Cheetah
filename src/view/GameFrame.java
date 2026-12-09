@@ -116,6 +116,9 @@ public final class GameFrame extends JFrame implements GameObserver {
     private static final int AUTO_PASS_MILLIS=1500;
     // turn timer: each player has 30 seconds; a coloured line around their card runs down
     private static final int TURN_SECONDS=30;
+    // three turns in a row lost on time: nobody is playing, so the game pauses itself
+    private static final int IDLE_TIMEOUTS=3;
+    private int timeoutsInRow;
     private final Timer turnTimer=new Timer(100,e->tickTurnTimer());   // the time itself comes from the clock, not from the ticks
     private GameSession timerSession;
     private Player timerPlayer;
@@ -128,6 +131,13 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JPanel rightPlayers=UiKit.transparent();
     private final DieFace regularFace=new DieFace(),specialFace=new DieFace();
     private final JLabel multiplier=Theme.label("",12,Font.BOLD,ACCENT);
+    // seconds left in the turn, written as a number above the dice (red in the last 10 seconds)
+    private final JLabel countdown=Theme.label(" ",20,Font.BOLD,ACCENT);
+    private boolean countdownHurry;
+    // how the two dice give the movement: "5 × 2 = 10", with the reason in two small lines under it
+    private final JLabel formula=Theme.label(" ",22,Font.BOLD,ACCENT);
+    private final JLabel formulaHint=Theme.label(" ",11,Font.PLAIN,MUTED);
+    private static final String EMPTY_HINT="<html><center>&nbsp;<br>&nbsp;</center></html>";   // keeps the two lines, so nothing jumps
     private final JLabel specialDieLabel =
             Theme.label("BOOST DIE", 11, Font.BOLD, MUTED);
     /** Move history: one short, coloured line per event, newest first, grouped by turn. */
@@ -175,9 +185,9 @@ public final class GameFrame extends JFrame implements GameObserver {
             Messages.refresh(movementValue);
             Messages.refresh(instruction);
         });
-        boardPanel.setOnSelect(id->{if(actions!=null)actions.selectPiece(id);});
-        rollButton.addActionListener(e->{if(actions!=null)actions.roll();});
-        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused)actions.roll();});
+        boardPanel.setOnSelect(id->{timeoutsInRow=0;if(actions!=null)actions.selectPiece(id);});
+        rollButton.addActionListener(e->{timeoutsInRow=0;if(actions!=null)actions.roll();});
+        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused){timeoutsInRow=0;actions.roll();}});
         bindShortcut(KeyEvent.VK_ESCAPE,"pause",()->{if(isGameVisible())setPaused(!paused);});
         setGlassPane(pauseOverlay);
         buildMenu();
@@ -280,6 +290,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         JLabel diceTitle=UiKit.goldLabel("REGULAR DIE");diceTitle.setHorizontalAlignment(SwingConstants.CENTER);
         turnLabel.setHorizontalAlignment(SwingConstants.CENTER);
         diceCard.add(turnLabel,c);
+        countdown.setHorizontalAlignment(SwingConstants.CENTER);
+        c.insets=new Insets(0,0,4,0);diceCard.add(countdown,c);c.insets=new Insets(0,0,8,0);
         JPanel faces=UiKit.transparent(new GridLayout(1,2,6,0));            // the two dice always side by side
         diceTitle.setFont(Theme.font(10,Font.BOLD));specialDieLabel.setFont(Theme.font(10,Font.BOLD));
         JPanel regularGroup=UiKit.transparent(new BorderLayout(0,4));
@@ -292,6 +304,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         faces.add(regularGroup);faces.add(specialGroup);
         faces.setMinimumSize(new Dimension(160,90));
         diceCard.add(faces,c);
+        formula.setHorizontalAlignment(SwingConstants.CENTER);formulaHint.setHorizontalAlignment(SwingConstants.CENTER);
+        c.insets=new Insets(2,0,0,0);diceCard.add(formula,c);
+        c.insets=new Insets(0,0,0,0);diceCard.add(formulaHint,c);
         // one clear message under the dice (what to do now and how far you can move)
         instruction.setHorizontalAlignment(SwingConstants.CENTER);instruction.setFont(Theme.font(14,Font.BOLD));
         c.insets=new Insets(10,0,4,0);diceCard.add(instruction,c);
@@ -475,6 +490,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         boolean ultra = roll == null ? nextProfile.isUltraBoost() : roll.ultraBoost();
         String boost = ultra ? "ULTRABOOST" : "BOOST";
         Messages.set(specialDieLabel,showSpecial && roll != null ? boost+"  ×"+roll.multiplier() : boost);   // multiplier shown next to its die
+        boolean explain=showSpecial && roll!=null;             // Easy has one die only: nothing to explain
+        formula.setText(explain ? roll.regular()+" × "+roll.multiplier()+" = "+roll.movement() : " ");
+        Messages.bind(formulaHint, () -> formulaHint.setText(!explain ? EMPTY_HINT
+                : "<html><center>"+Messages.get((ultra?"UltraBoost":"Boost")+" die "+roll.special()+" − 1 = ×"+roll.multiplier())
+                  +"<br>"+Messages.get("Home lane: "+roll.regular()+" (regular die only)")+"</center></html>"));
         multiplier.setText(showSpecial && roll != null ? "×" + roll.multiplier() : "");
         Messages.set(diceDetails,roll==null ? "READY TO ROLL" : "SHARED " + roll.movement() + "  |  HOME " + roll.regular());
         resultValue.setText(roll == null ? "–" : Integer.toString(roll.regular()));
@@ -506,7 +526,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         updateHistory(session);
         updateTurnTimer(session,automated);
         updatePlayers(session);
-        if(clockSession!=session){pausedMillis=0;if(paused)setPaused(false);}   // a new game starts with no paused time
+        if(clockSession!=session){pausedMillis=0;timeoutsInRow=0;if(paused)setPaused(false);}   // a new game starts with no paused time
         clockSession=session;updateClock();
         if(!isGameVisible() || paused || session.phase()==GameSession.Phase.FINISHED)clock.stop();
         else if(!clock.isRunning())clock.start();
@@ -646,7 +666,18 @@ public final class GameFrame extends JFrame implements GameObserver {
         timerTurn=session.turn();
         timerEffectDepth=session.temporaryEffectDepth();
         timerPhase=session.phase();
+        showCountdown();
         if(!turnTimer.isRunning())turnTimer.start();
+    }
+
+    /** Writes the seconds left above the dice; nothing is written when no human turn is being timed. */
+    private void showCountdown(){
+        boolean timed=timerSession!=null;
+        int seconds=(int)Math.ceil((TURN_SECONDS*1000L-turnElapsed)/1000.0);
+        String text=timed?"0:"+String.format("%02d",Math.max(0,seconds)):" ";
+        boolean hurry=timed && seconds<=10;
+        if(hurry!=countdownHurry || !timed){countdownHurry=hurry;Theme.foreground(countdown,hurry?DANGER:ACCENT);}
+        if(!text.equals(countdown.getText()))countdown.setText(text);
     }
 
     private boolean sameTimedTurn(GameSession session){
@@ -662,6 +693,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         turnElapsed=0;
         noMoveElapsed=0;
         activeCard=null;
+        showCountdown();
     }
 
     private static long monotonicMillis(){
@@ -677,10 +709,12 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(paused||!isActive()||isCapturePlaying()||actions==null)return;
         turnElapsed+=passed;
         if(activeCard!=null){activeCard.remaining=turnRemaining();activeCard.repaint();}
+        showCountdown();
         if(turnElapsed>=TURN_SECONDS*1000L){
             turnElapsed=0;
             noMoveElapsed=0;
             actions.timeOut();
+            if(++timeoutsInRow>=IDLE_TIMEOUTS){timeoutsInRow=0;setPaused(true);}   // nobody is playing: wait for the players
         }else if(timerPhase==GameSession.Phase.SELECT_PIECE && timerSession.legalPieceIds().isEmpty()){
             noMoveElapsed+=passed;
             if(noMoveElapsed>=AUTO_PASS_MILLIS){
