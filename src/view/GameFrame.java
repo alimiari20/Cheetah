@@ -128,6 +128,9 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JPanel rightPlayers=UiKit.transparent();
     private final DieFace regularFace=new DieFace(),specialFace=new DieFace();
     private final JLabel multiplier=Theme.label("",12,Font.BOLD,ACCENT);
+    // seconds left in the turn, written as a number above the dice (red in the last 10 seconds)
+    private final JLabel countdown=Theme.label(" ",20,Font.BOLD,ACCENT);
+    private boolean countdownHurry;
     // how the two dice give the movement: "5 × 2 = 10", with the reason in two small lines under it
     private final JLabel formula=Theme.label(" ",22,Font.BOLD,ACCENT);
     private final JLabel formulaHint=Theme.label(" ",11,Font.PLAIN,MUTED);
@@ -284,6 +287,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         JLabel diceTitle=UiKit.goldLabel("REGULAR DIE");diceTitle.setHorizontalAlignment(SwingConstants.CENTER);
         turnLabel.setHorizontalAlignment(SwingConstants.CENTER);
         diceCard.add(turnLabel,c);
+        countdown.setHorizontalAlignment(SwingConstants.CENTER);
+        c.insets=new Insets(0,0,4,0);diceCard.add(countdown,c);c.insets=new Insets(0,0,8,0);
         JPanel faces=UiKit.transparent(new GridLayout(1,2,6,0));            // the two dice always side by side
         diceTitle.setFont(Theme.font(10,Font.BOLD));specialDieLabel.setFont(Theme.font(10,Font.BOLD));
         JPanel regularGroup=UiKit.transparent(new BorderLayout(0,4));
@@ -658,7 +663,18 @@ public final class GameFrame extends JFrame implements GameObserver {
         timerTurn=session.turn();
         timerEffectDepth=session.temporaryEffectDepth();
         timerPhase=session.phase();
+        showCountdown();
         if(!turnTimer.isRunning())turnTimer.start();
+    }
+
+    /** Writes the seconds left above the dice; nothing is written when no human turn is being timed. */
+    private void showCountdown(){
+        boolean timed=timerSession!=null;
+        int seconds=(int)Math.ceil((TURN_SECONDS*1000L-turnElapsed)/1000.0);
+        String text=timed?"0:"+String.format("%02d",Math.max(0,seconds)):" ";
+        boolean hurry=timed && seconds<=10;
+        if(hurry!=countdownHurry || !timed){countdownHurry=hurry;Theme.foreground(countdown,hurry?DANGER:ACCENT);}
+        if(!text.equals(countdown.getText()))countdown.setText(text);
     }
 
     private boolean sameTimedTurn(GameSession session){
@@ -674,6 +690,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         turnElapsed=0;
         noMoveElapsed=0;
         activeCard=null;
+        showCountdown();
     }
 
     private static long monotonicMillis(){
@@ -689,6 +706,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(paused||!isActive()||isCapturePlaying()||actions==null)return;
         turnElapsed+=passed;
         if(activeCard!=null){activeCard.remaining=turnRemaining();activeCard.repaint();}
+        showCountdown();
         if(turnElapsed>=TURN_SECONDS*1000L){
             turnElapsed=0;
             noMoveElapsed=0;
