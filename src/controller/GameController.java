@@ -346,9 +346,17 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     @Override public void gameAvailabilityChanged() {
+        syncPauseClock();
         if (!view.isHistoryVisible()) replayRequest++;
         aiDelay.stop();
         if (readyForAi()) aiDelay.restart();
+    }
+
+    /** Tells the match when the pause screen opens or closes, so paused time is not counted as play time. */
+    private void syncPauseClock() {
+        if (session == null) return;
+        if (view.isPaused()) session.pauseClock(java.time.Instant.now());
+        else session.resumeClock(java.time.Instant.now());
     }
 
     private void runAiTurn() {

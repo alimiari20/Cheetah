@@ -98,9 +98,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private GameSession clockSession;
     // pause: the screen is covered, buttons and keys do nothing, and the clock does not count the paused time
     private final PauseOverlay pauseOverlay=new PauseOverlay();
-    private boolean paused;
-    private long pausedMillis;                 // total paused time in the current game
-    private long pauseStartedAt;
+    private boolean paused;                    // the paused time itself is kept by GameSession
     private final JLabel diceDetails=Theme.label("Roll to begin",12,Font.BOLD,TEXT);
     private final JLabel movementTitle =
             Theme.label("AVAILABLE MOVES", 11, Font.BOLD, MUTED);
@@ -529,7 +527,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         updateHistory(session);
         updateTurnTimer(session,automated);
         updatePlayers(session);
-        if(clockSession!=session){pausedMillis=0;timeoutsInRow=0;if(paused)setPaused(false);}   // a new game starts with no paused time
+        if(clockSession!=session){timeoutsInRow=0;if(paused)setPaused(false);}   // a new game starts unpaused
         clockSession=session;updateClock();
         if(!isGameVisible() || paused || session.phase()==GameSession.Phase.FINISHED)clock.stop();
         else if(!clock.isRunning())clock.start();
@@ -553,9 +551,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(pause==paused)return;
         paused=pause;
         lastTick=monotonicMillis();
-        if(pause){pauseStartedAt=System.currentTimeMillis();clock.stop();}
-        else{pausedMillis+=System.currentTimeMillis()-pauseStartedAt;
-             if(isGameVisible() && clockSession!=null && clockSession.phase()!=GameSession.Phase.FINISHED)clock.start();}
+        if(pause)clock.stop();
+        else{if(isGameVisible() && clockSession!=null && clockSession.phase()!=GameSession.Phase.FINISHED)clock.start();}
         updateClock();
         pauseOverlay.setVisible(pause);
         if(pause)pauseOverlay.focusResume();
@@ -598,10 +595,21 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     private void updateClock(){
         if(clockSession==null)return;
-        long now=System.currentTimeMillis(), pausedNow=paused?now-pauseStartedAt:0;
-        long seconds=Math.max(0,(now-clockSession.started().toEpochMilli()-pausedMillis-pausedNow)/1000);
+        Messages.set(clockLabel,"TIME  "+playedTime());
+    }
+    /** Time played in the current game without the paused time, as mm:ss (or h:mm:ss after an hour). */
+    private String playedTime(){
+        return clockText(clockSession.playTime(java.time.Instant.now()));
+    }
+    /** A play time as mm:ss, or h:mm:ss after an hour. */
+    static String clockText(java.time.Duration time){
+        long seconds=Math.max(0,time.toSeconds());
         long h=seconds/3600,m=(seconds%3600)/60,sec=seconds%60;
-        Messages.set(clockLabel,h>0?String.format("TIME  %d:%02d:%02d",h,m,sec):String.format("TIME  %02d:%02d",m,sec));
+        return h>0?String.format("%d:%02d:%02d",h,m,sec):String.format("%02d:%02d",m,sec);
+    }
+    /** The line under "GAME COMPLETED!": the level that was played and, when known, how long the game took. */
+    static String matchSummary(GameSession session,String playTime){
+        return "Difficulty: "+session.difficulty().label()+(playTime==null?"":"   •   Game time: "+playTime);
     }
     private void arenaRepaint(){screens.revalidate();screens.repaint();}
     private String availableMovesText(GameSession session) {
@@ -831,9 +839,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         JDialog dialog=new JDialog(this,"CHEETAH LUDO  •  FINAL RANKINGS",true);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,16));
         root.setBorder(new EmptyBorder(25,30,25,30));
-        JPanel title=UiKit.transparent(new GridLayout(2,1,0,6));
+        JPanel title=UiKit.transparent(new GridLayout(3,1,0,6));
         title.add(UiKit.title("★  GAME COMPLETED!  ★",27));
         title.add(UiKit.sub(session.findPlayer(session.ranking().get(0)).name()+" won by finishing all four pieces!"));
+        // the level that was played and how long the game took (the match keeps its own play time)
+        title.add(UiKit.sub(matchSummary(session,clockText(session.playTime(java.time.Instant.now())))));
         root.add(title,BorderLayout.NORTH);
         JPanel board=new UiKit.GlassCard(new BorderLayout(0,12));board.setBorder(new EmptyBorder(20,23,20,23));
         board.add(UiKit.goldLabel("FINAL RANKINGS"),BorderLayout.NORTH);

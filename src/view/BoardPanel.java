@@ -60,6 +60,7 @@ public final class BoardPanel extends JPanel {
     private int lifeTick;                                  // drives the blinking and the bouncing "move me" arrow
     private final javax.swing.Timer lifeTimer = new javax.swing.Timer(150, e -> tickLife());
     private Set<String> opponentSelectionIds = Set.of();
+    private String hoverPieceId;                           // movable hero under the mouse: its landing square is shown
     private final javax.swing.Timer glowTimer =
         new javax.swing.Timer(80, e -> {                   // 12 frames a second are enough for a slow pulse
         	if (session != null &&
@@ -117,10 +118,12 @@ public final class BoardPanel extends JPanel {
                 boolean legal = id != null && session != null && (opponentSelectionIds.isEmpty()
                         ? session.legalPieceIds().contains(id) : opponentSelectionIds.contains(id));
                 setCursor(Cursor.getPredefinedCursor(legal ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                showTargetOf(legal && opponentSelectionIds.isEmpty() ? id : null);
                 onPreview.accept(opponentSelectionIds.isEmpty() ? id : null);
             }
 
             @Override public void mouseExited(MouseEvent e) {
+                showTargetOf(null);
                 onPreview.accept(null);
             }
         };
@@ -644,9 +647,12 @@ private void drawCastles(Graphics2D d, Board board,
                 }
             }
         }
+        drawMoveTarget(d,board,x,y,s);
         for(Map.Entry<String,List<Piece>> entry:grouped.entrySet()) {
             Board.Position pos=Board.Position.parse(entry.getKey());
             List<Piece> occupied=entry.getValue();
+            PlayerColor blocker=blockOwner(occupied);
+            if(blocker!=null) drawBlockMark(d,x+(pos.column()-1)*s,y+(pos.row()-1)*s,s,Theme.player(blocker));
             for(int i=0;i<occupied.size();i++) {
                 Piece piece=occupied.get(i);
                 double cx=x+(pos.column()-.5)*s,cy=y+(pos.row()-.5)*s;
@@ -686,6 +692,64 @@ private void drawCastles(Graphics2D d, Board board,
             }
         }
         if(hopping && !drawHop(d,x,y,s)) repaint();   // hop finished: draw the hero in its real place next time
+    }
+    private void showTargetOf(String pieceId) {
+        if(java.util.Objects.equals(hoverPieceId,pieceId)) return;
+        hoverPieceId=pieceId;
+        repaint();
+    }
+    /** Shows the square where the hero under the mouse will land, before the player clicks it. */
+    private void drawMoveTarget(Graphics2D d,Board board,double x,double y,double s) {
+        String target=landingSquare(hoverPieceId);
+        if(target==null) return;
+        Board.Position pos=Board.Position.parse(target);
+        float pulse=(float)((Math.sin(glowPhase)+1)/2);
+        double inset=s*.08, side=s-2*inset;
+        Shape ring=new java.awt.geom.RoundRectangle2D.Double(x+(pos.column()-1)*s+inset,y+(pos.row()-1)*s+inset,side,side,s*.3,s*.3);
+        Stroke old=d.getStroke();
+        d.setColor(new Color(70,255,180,(int)(50+pulse*50)));
+        d.fill(ring);
+        d.setColor(new Color(14,120,84));
+        d.setStroke(new BasicStroke((float)Math.max(2.5,s*.09)));
+        d.draw(ring);
+        d.setStroke(old);
+    }
+    /**
+     * The square ("row,column" as on the board) where this hero lands if it is clicked now, or null
+     * when it cannot move: not this player's choice, not a legal hero, or a move of zero steps.
+     */
+    String landingSquare(String pieceId) {
+        if(pieceId==null || session==null || session.phase()!=GameSession.Phase.SELECT_PIECE
+                || !session.legalPieceIds().contains(pieceId)) return null;
+        Piece piece=session.findPiece(pieceId);
+        if(piece==null) return null;
+        List<String> route=piece.route(session.board());
+        boolean leaving=piece.state()==Piece.State.CASTLE;             // a hero leaving the castle lands on its start square
+        int index=leaving ? 0 : piece.pathIndex()+GameEngine.legalStepsFor(session,piece);
+        if(index<0 || index>=route.size() || (!leaving && index==piece.pathIndex())) return null;
+        return route.get(index);
+    }
+    /** The colour that has a Double Block on this square (two or more of its heroes stand on it), or null. */
+    static PlayerColor blockOwner(List<Piece> occupied) {
+        Map<PlayerColor,Integer> counts=new java.util.EnumMap<>(PlayerColor.class);
+        for(Piece piece:occupied) if(counts.merge(piece.color(),1,Integer::sum)>=2) return piece.color();
+        return null;
+    }
+    /**
+     * Marks a Double Block: a wall in the team colour around the square, so it is clear that nobody passes it.
+     * Only the edge is drawn: the square itself keeps its own look, so its icon stays readable.
+     */
+    private static void drawBlockMark(Graphics2D d,double x,double y,double s,Color team) {
+        Stroke old=d.getStroke();
+        java.awt.geom.RoundRectangle2D wall=new java.awt.geom.RoundRectangle2D.Double(x+2,y+2,s-4,s-4,s*.2,s*.2);
+        d.setColor(new Color(14,18,40));
+        d.setStroke(new BasicStroke((float)Math.max(3,s*.14)));
+        d.draw(wall);
+        d.setColor(team);                                              // bricks: a dashed line in the team colour on the dark wall
+        d.setStroke(new BasicStroke((float)Math.max(1.5,s*.07),BasicStroke.CAP_BUTT,BasicStroke.JOIN_ROUND,10f,
+                new float[]{(float)(s*.16),(float)(s*.1)},0f));
+        d.draw(wall);
+        d.setStroke(old);
     }
     // dark silhouettes of the heroes, cached by hero number and size
     private final Map<String,java.awt.image.BufferedImage> shadowCache=new HashMap<>();

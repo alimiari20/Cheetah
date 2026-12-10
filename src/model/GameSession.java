@@ -1,5 +1,6 @@
 package model;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 
@@ -11,6 +12,8 @@ public final class GameSession implements GameSubject {
     private final List<Player> players;
     private final Instant started = Instant.now();
     private Instant finished;
+    private long pausedMillis;   // paused time already closed by resumeClock
+    private Instant pausedAt;    // set while the pause screen is open
     private final List<String> events = new ArrayList<>();
     private final List<PlayerColor> ranking = new ArrayList<>();
     private final EnumSet<PlayerColor> skips = EnumSet.noneOf(PlayerColor.class);
@@ -115,6 +118,30 @@ public final class GameSession implements GameSubject {
     public List<PlayerColor> ranking() { return Collections.unmodifiableList(ranking); }
     public Instant started() { return started; }
     Instant finished() { return finished; }
+
+    /** Stops the game clock while the pause screen is open. A second call changes nothing. */
+    public void pauseClock(Instant now) {
+        if (pausedAt == null && finished == null) pausedAt = Objects.requireNonNull(now);
+    }
+
+    /** Starts the game clock again and adds the paused time to the total. */
+    public void resumeClock(Instant now) {
+        if (pausedAt == null) return;
+        pausedMillis += Math.max(0, Duration.between(pausedAt, Objects.requireNonNull(now)).toMillis());
+        pausedAt = null;
+    }
+
+    public boolean clockPaused() { return pausedAt != null; }
+
+    /**
+     * Time actually played: from the start to the end of the match (or to {@code now} while it
+     * is running), without the paused time. The on-screen clock and the history file both use it.
+     */
+    public Duration playTime(Instant now) {
+        Instant end = finished != null ? finished : Objects.requireNonNull(now);
+        long paused = pausedMillis + (pausedAt == null ? 0 : Math.max(0, Duration.between(pausedAt, end).toMillis()));
+        return Duration.ofMillis(Math.max(0, Duration.between(started, end).toMillis() - paused));
+    }
 
     @Override public synchronized void addObserver(GameObserver observer) {
         observers.add(Objects.requireNonNull(observer));
@@ -346,7 +373,10 @@ public final class GameSession implements GameSubject {
     }
     void observeReplay(java.util.function.Consumer<String> observer) { replayObserver = observer; }
     void phase(Phase value) {
-        if (value == Phase.FINISHED && finished == null) finished = Instant.now();
+        if (value == Phase.FINISHED && finished == null) {
+            finished = Instant.now();
+            resumeClock(finished);   // a pause still open ends with the match
+        }
         phase = value;
     }
     void dice(DiceRoll value) { dice = value; }
