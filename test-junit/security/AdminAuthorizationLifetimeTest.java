@@ -6,6 +6,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AdminAuthorizationLifetimeTest {
     @Test
+    void logoutDuringPasswordPromptEndsThePendingLogin() {
+        var session = new AdminSession();
+        assertFalse(session.signIn(() -> {
+            session.logout();
+            return true;
+        }, () -> fail("Interrupted sign-in must stop before code verification")));
+        assertFalse(session.isAuthenticated());
+    }
+
+    @Test
     void pendingEnrollmentCannotWriteAfterNestedSignIn() {
         var session = new AdminSession();
         Runnable pending = session.guardCurrentGeneration();

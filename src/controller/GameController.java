@@ -380,8 +380,13 @@ view.setOpponentSelectionIds(Set.of());
                 adminAuthService.importEvaluationBundle(com.cheetahludo.Main.evaluationBundlePath());
             }
 
-            boolean passwordAccepted = verifyAdminFactor(view, Factor.PASSWORD, true);
-            boolean signedIn = adminSession.signIn(passwordAccepted, () -> {
+            boolean signedIn = adminSession.signIn(() -> {
+                try {
+                    return verifyAdminFactor(view, Factor.PASSWORD, true);
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            }, () -> {
                 try {
                     if (adminAuthService.codeVersion() == null) {
                         // Existing password-only installations enroll after proving the saved password.

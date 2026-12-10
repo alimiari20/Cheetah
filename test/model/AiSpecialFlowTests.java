@@ -53,6 +53,7 @@ public final class AiSpecialFlowTests {
     private void run() {
         observerSessionLifecycle();
         captureBeforeQuestion();
+        opponentBackwardWithoutTarget();
         for (Difficulty board : Difficulty.values()) for (int i=0;i<LEVELS.size();i++) {
             AiLevel ai = LEVELS.get(i);
             Difficulty color = Difficulty.values()[(board.ordinal()+i)%3];
@@ -223,6 +224,19 @@ public final class AiSpecialFlowTests {
                         "Resumed AI actually rolled");
             }
         }
+    }
+
+    private void opponentBackwardWithoutTarget() {
+        var fixture = fixture(Difficulty.MEDIUM);
+        fixture.mark(fixture.path(PlayerColor.RED).get(10), "surprise", "");
+        begin(fixture, AiLevel.MEDIUM, script(Difficulty.MEDIUM, 1, 10, 0), answers(AiLevel.MEDIUM, 1, true));
+        hero(PlayerColor.RED, 0).place(game.board(), 9);
+        handOff("opponent backward with all opponents in the castle");
+        check(game.pendingOpponentBackwardSelection().isEmpty(), "No unresolved opponent selection");
+        check(frames().stream().anyMatch(f -> f.surprise() == SurpriseOutcome.OPPONENT_BACKWARD),
+                "Opponent Backward was drawn");
+        check(frames().stream().noneMatch(f -> f.kind() == Replay.Kind.OPPONENT),
+                "No ineligible opponent was moved");
     }
 
     private void chain(Difficulty board,AiLevel ai) {
@@ -429,6 +443,17 @@ public final class AiSpecialFlowTests {
             return false;
         },"match completion and terminal rankings");
         check(game.ranking().equals(List.of(PlayerColor.RED,PlayerColor.BLUE)),"AI ranking order");
+        var finalEvents = List.copyOf(game.events());
+        var finalFrames = frames().size();
+        controller.gameAvailabilityChanged();
+        var delay = (javax.swing.Timer)get(controller,"aiDelay");
+        check(!delay.isRunning(), "A finished game must not schedule the AI");
+        // A timer notification may already have reached the event queue before cancellation.
+        for (var listener : delay.getActionListeners()) {
+            listener.actionPerformed(new java.awt.event.ActionEvent(delay, 0, "late AI tick"));
+        }
+        check(game.phase() == GameSession.Phase.FINISHED && finalEvents.equals(game.events())
+                && frames().size() == finalFrames, "A late AI tick cannot change the result");
         try {
             var entry=history.readEntries().get(0);
             var replay=new ReplayRepository(history).load(entry).orElseThrow();

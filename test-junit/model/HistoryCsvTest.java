@@ -63,12 +63,19 @@ class HistoryCsvTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"1,easy,missing-fields", "1,easy,01/12/2026; 12:00:00,A,B,,,01:60:03",
-            "1,easy,01/12/2026; 12:00:00,A,,C,,00:00:00"})
+            "1,easy,01/12/2026; 12:00:00,A,,C,,00:00:00",
+            "1,easy,31/02/2026; 12:00:00,A,B,,,00:00:00",
+            "1,unknown,01/12/2026; 12:00:00,A,B,,,00:00:00",
+            "1,easy,01/12/2026; 12:00:00,A\"BC\",B,,,00:00:00",
+            "1,easy,01/12/2026; 12:00:00,\"A\"BC,B,,,00:00:00"})
     void malformedRowIsReportedAndCannotBeOverwrittenByALaterSave(String row) throws IOException {
         var original = HistoryRepository.HEADER + "\n" + row + "\n";
         Files.writeString(file, original);
         assertEquals("Invalid history record 2.", assertThrows(IOException.class, history::readEntries).getMessage());
         assertThrows(IOException.class, () -> history.save(complete(List.of("Alpha", "Beta"))));
+        Path exported = directory.resolve("export.csv");
+        assertThrows(IOException.class, () -> history.export(exported));
+        assertFalse(Files.exists(exported));
         assertEquals(original, Files.readString(file));
     }
 

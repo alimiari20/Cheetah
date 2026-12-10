@@ -7,9 +7,14 @@ public final class AdminSession {
     private long signInGeneration;
 
     public boolean signIn(boolean passwordAccepted, BooleanSupplier verifyCode) {
+        return signIn(() -> passwordAccepted, verifyCode);
+    }
+
+    public boolean signIn(BooleanSupplier verifyPassword, BooleanSupplier verifyCode) {
         logout();
         long generation = signInGeneration;
-        if (!passwordAccepted || !verifyCode.getAsBoolean() || generation != signInGeneration) {
+        if (!verifyPassword.getAsBoolean() || generation != signInGeneration
+                || !verifyCode.getAsBoolean() || generation != signInGeneration) {
             return false;
         }
         authenticated = true;

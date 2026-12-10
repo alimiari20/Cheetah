@@ -544,7 +544,8 @@ public final class GameFrame extends JFrame implements GameObserver {
     public boolean playCapture(CaptureMove move){
         boolean rollEnabled=rollButton.isEnabled();
         rollButton.setEnabled(false);
-        try{return boardPanel.playCapture(move, 1.0);}
+        // Leave time inside the one-second move budget for rendering and EDT dispatch.
+        try{return boardPanel.playCapture(move, 2.5);}
         finally{rollButton.setEnabled(rollEnabled);}
     }
     public boolean isCapturePlaying(){return boardPanel.isCapturePlaying();}

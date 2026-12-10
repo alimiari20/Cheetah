@@ -21,7 +21,8 @@ public final class HistoryRepository {
     private static final Object SAVE_LOCK = new Object();
     // Sessions exist only in memory. A successful write is idempotent for that match and file.
     private static final Map<GameSession, Map<Path, Entry>> receipts = new WeakHashMap<>();
-    private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("dd/MM/yyyy; HH:mm:ss", Locale.ROOT);
+    private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("dd/MM/uuuu; HH:mm:ss", Locale.ROOT)
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT);
 
     public HistoryRepository() {
         this(Path.of(System.getProperty("user.home"), ".cheetah-ludo", "history.csv"));
@@ -122,7 +123,12 @@ public final class HistoryRepository {
         if (names.size() < 2) throw new IllegalArgumentException("Missing ranking");
         int id = Integer.parseInt(fields.get(0).trim());
         if (id < 1) throw new IllegalArgumentException("Invalid game ID");
-        return new Entry(fields.get(2).trim(), fields.get(1).trim().toUpperCase(Locale.ROOT), names.size(),
+        String date = normalizedDate(fields.get(2));
+        LocalDateTime.parse(date, TIMESTAMP);
+        String difficulty = fields.get(1).trim().toUpperCase(Locale.ROOT);
+        // Thunder appears in historical games and is still displayed by HistoryPage.
+        if (!"THUNDER".equals(difficulty)) Difficulty.valueOf(difficulty);
+        return new Entry(date, difficulty, names.size(),
                 names.get(0), String.join(" > ", names), parseDuration(fields.get(7)), id, names);
     }
 
@@ -144,7 +150,7 @@ public final class HistoryRepository {
                 Entry row = entry(fields);
                 if (!ids.add(row.gameId())) throw new IllegalArgumentException("Duplicate game ID");
                 result.add(row);
-            } catch (IllegalArgumentException | ArithmeticException invalid) {
+            } catch (IllegalArgumentException | DateTimeException | ArithmeticException invalid) {
                 throw new IOException("Invalid history record " + (i + 1) + ".", invalid);
             }
         }
@@ -153,6 +159,7 @@ public final class HistoryRepository {
 
     public void export(Path destination) throws IOException {
         List<String> records = currentRecords();
+        entries(records);
         if (Files.exists(destination) && Files.exists(historyFile) && Files.isSameFile(destination, historyFile)) return;
         Files.write(destination, records.isEmpty() ? List.of(HEADER) : records, StandardCharsets.UTF_8);
     }
@@ -208,8 +215,8 @@ public final class HistoryRepository {
         converted.add(HEADER);
         for (String row : records.subList(1, records.size())) {
             if (row.isBlank()) continue;
-            List<String> fields = parseCsv(row);
             try {
+                List<String> fields = parseCsv(row);
                 if (annotated) {
                     if (fields.size() != COLUMNS) throw new IllegalArgumentException();
                     fields.set(2, normalizedDate(fields.get(2)));
@@ -260,17 +267,38 @@ public final class HistoryRepository {
                 Long.parseLong(parts[1]) * 60 + Long.parseLong(parts[2]));
     }
 
-    private static List<String> parseCsv(String text){
-        List<String> fields=new ArrayList<>();StringBuilder s=new StringBuilder();boolean quote=false;
-        for(int i=0;i<text.length();i++){
-            char ch=text.charAt(i);
-            if(ch=='\"'){
-                if(quote && i+1<text.length() && text.charAt(i+1)=='\"'){s.append('\"');i++;}
-                else quote=!quote;
-            } else if(ch==','&&!quote){fields.add(s.toString());s.setLength(0);}
-            else s.append(ch);
+    private static List<String> parseCsv(String text) {
+        List<String> fields = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        boolean closed = false;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (quoted) {
+                if (ch != '"') field.append(ch);
+                else if (i + 1 < text.length() && text.charAt(i + 1) == '"') {
+                    field.append('"');
+                    i++;
+                } else {
+                    quoted = false;
+                    closed = true;
+                }
+            } else if (ch == ',') {
+                fields.add(field.toString());
+                field.setLength(0);
+                closed = false;
+            } else if (closed) {
+                throw new IllegalArgumentException("Unexpected text after closing quote");
+            } else if (ch == '"') {
+                if (field.length() != 0) throw new IllegalArgumentException("Quote inside unquoted field");
+                quoted = true;
+            } else {
+                field.append(ch);
+            }
         }
-        fields.add(s.toString());return fields;
+        if (quoted) throw new IllegalArgumentException("Unterminated quoted field");
+        fields.add(field.toString());
+        return fields;
     }
 
     /** Writes a name like the template (no quotes), quoting only when the name needs it. */

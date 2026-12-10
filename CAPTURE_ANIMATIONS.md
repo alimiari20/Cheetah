@@ -1,6 +1,6 @@
 # On-board captures
 
-Combat plays on the live board for 1.6 seconds. The knight lunges and swings a silver blade, the wizard casts an orb, the archer draws and releases an arrow, and the lancer charges with an extended spear. Each defender returns to its own castle position. The current board scale applies throughout playback, including when the window is resized.
+Combat plays on the live board for 0.64 seconds. The capture lab retains its 1.6-second demonstration at normal speed. The knight lunges and swings a silver blade, the wizard casts an orb, the archer draws and releases an arrow, and the lancer charges with an extended spear. Each defender returns to its own castle position. The current board scale applies throughout playback, including when the window is resized.
 
 ## Developer capture lab
 
