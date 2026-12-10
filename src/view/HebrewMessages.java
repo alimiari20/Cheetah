@@ -163,6 +163,8 @@ public final class HebrewMessages extends ListResourceBundle {
         ★  GAME COMPLETED!  ★=>★ המשחק הסתיים! ★
         {0} won by finishing all four pieces!=>ניצחון ל־{0} לאחר שהביא את כל ארבעת הכלים הביתה!
         FINAL RANKINGS=>דירוג סופי
+        Difficulty: {0}   •   Game time: {1}=>רמת קושי: {0t}   •   זמן משחק: {1}
+        Difficulty: {0}=>רמת קושי: {0t}
         #{0}     {1}   •   {2}   ★ WINNER=>מקום {0} • {1} • {2t} ★ ניצחון
         #{0}     {1}   •   {2}=>מקום {0} • {1} • {2t}
         ↺  PLAY AGAIN=>↺ משחק נוסף

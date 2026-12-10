@@ -75,7 +75,8 @@ public final class HistoryRepository {
         for (PlayerColor c : game.ranking()) places.add(game.findPlayer(c).name());
         while (places.size() < 4) places.add("");
 
-        long seconds = Math.max(0, Duration.between(game.started(), game.finished()).toSeconds());
+        // Paused time is left out, so the saved duration matches the on-screen clock.
+        long seconds = game.playTime(game.finished()).toSeconds();
         int id = nextGameId(records);
         String date = LocalDateTime.ofInstant(game.finished(), ZoneId.systemDefault()).format(TIMESTAMP);
         String line = String.join(",",
