@@ -912,8 +912,10 @@ public final class GameFrame extends JFrame implements GameObserver {
           "Medium: regular die × (boost − 1). Hard: regular die × (UltraBoost − 1).\n\n"+
           "Protected star squares prevent captures. Double blocks stop opponent pieces from passing.\n\n"+
           "Question squares ask a question and move you forward/backward. Surprise squares have random effects.\n\n"+
-          "Each human turn has "+TURN_SECONDS+" seconds (the line around your card); when time runs out the turn is skipped. "+
-          "With no legal move the turn passes by itself.\n\n"+
+          "Each human turn has "+TURN_SECONDS+" seconds (the line around your card). "+
+          "If time runs out before you roll, your turn is skipped, except that a required surprise UltraBoost roll happens automatically. "+
+          "If time runs out after you roll and a legal move is available, the game makes one for you. "+
+          "If there is no legal move, the game skips the move and gives you any extra roll you earned.\n\n"+
           "Win by getting all four pieces Home. Keyboard: R rolls dice, Esc pauses.");
     }
     private void bindShortcut(int key,String id,Runnable action){
