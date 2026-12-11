@@ -203,14 +203,17 @@ final class ReplayPage extends UiKit.GradientPage {
         }
         if (frame.answer()!=null) {
             var answer=frame.answer();
-            line(text,answer.question().text());
-            for (int i=0; i<answer.question().choices().size(); i++)
-                line(text,(i+1)+". "+answer.question().choices().get(i));
-            String selected=answer.selected()<0?Messages.get("No answer recorded"):answer.question().choices().get(answer.selected());
+            var question=answer.question();
+            boolean hebrew=Messages.isHebrew();
+            var choices=question.answers(hebrew);
+            line(text,question.prompt(hebrew));
+            for (int i=0; i<choices.size(); i++)
+                line(text,(i+1)+". "+choices.get(i));
+            String selected=answer.selected()<0?Messages.get("No answer recorded"):choices.get(answer.selected());
             line(text,Messages.get("Selected answer: "+selected));
             line(text,Messages.get(answer.correct()?"Correct answer selected":"Incorrect answer selected"));
-            line(text,Messages.get("Correct answer: "+answer.question().choices().get(answer.question().correctIndex())));
-            line(text,answer.question().explanation());
+            line(text,Messages.get("Correct answer: "+choices.get(question.correctIndex())));
+            line(text,question.rationale(hebrew));
         }
         details.setText(text.toString());
         details.setCaretPosition(0);
