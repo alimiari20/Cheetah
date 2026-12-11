@@ -22,6 +22,29 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 class HopLifecycleTest {
     private final GameEngine engine = new GameEngine(new BoardRepository());
 
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void backwardMovementCancelsAnActiveForwardHop(Difficulty mode) throws Exception {
+        onEdt(() -> {
+            var board = new BoardPanel();
+            try {
+                var game = game(mode);
+                startHop(board, game);
+                var piece = game.findPiece("red-0");
+                engine.shiftPiece(game, piece, 4);
+                board.setSession(game);
+                assertTrue(timer(board).isRunning());
+
+                engine.shiftPiece(game, piece, -3);
+                board.setSession(game);
+                assertEquals(1, piece.pathIndex());
+                assertStopped(board);
+            } finally {
+                board.cancelHop();
+            }
+        });
+    }
+
     @Test
     void thirtySquareHopFinishesWithinTheAnimationBudget() throws Exception {
         onEdt(() -> {

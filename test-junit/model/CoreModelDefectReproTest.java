@@ -18,6 +18,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class CoreModelDefectReproTest {
     private final GameEngine engine = new GameEngine(new BoardRepository());
 
+    @Test
+    void startRejectsInvalidRostersBeforeSelectingColorsOrLoadingABoard() {
+        var colors = List.of(PlayerColor.RED, PlayerColor.BLUE);
+        var tooMany = List.of("A", "B", "C", "D", "E");
+        for (var names : java.util.Arrays.<List<String>>asList(null, List.of(), List.of("A"), tooMany)) {
+            assertEquals("Choose 2 to 4 players", assertThrows(IllegalArgumentException.class,
+                    () -> engine.start(Difficulty.EASY, names)).getMessage());
+            assertEquals("Choose 2 to 4 players", assertThrows(IllegalArgumentException.class,
+                    () -> engine.start(null, names, 0, colors)).getMessage());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void startPreservesDefaultNamesAndStarterRotation(Difficulty difficulty) {
+        var names = java.util.Arrays.asList(null, "  ", "  Third  ");
+        var game = engine.start(difficulty, names, 2);
+        assertEquals("Third", game.current().name());
+        assertEquals(game.players().get(1).color().label(), game.players().get(1).name());
+        assertEquals(game.players().get(2).color().label(), game.players().get(2).name());
+    }
+
     @ParameterizedTest
     @EnumSource(Difficulty.class)
     void completingAMoveBeforeSelectingMustNotForfeitTheLegalRoll(Difficulty difficulty) {

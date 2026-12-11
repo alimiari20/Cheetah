@@ -91,14 +91,6 @@ public final class HistoryRepository {
         return entry(parseCsv(line));
     }
 
-    public String displayHistory() throws IOException {
-        List<String> lines = currentRecords();
-        if (lines.size() <= 1) return "No completed games yet.";
-        StringBuilder sb = new StringBuilder("COMPLETED GAMES\n\n");
-        for (int i = lines.size() - 1; i >= 1; i--) sb.append(lines.get(i)).append("\n\n");
-        return sb.toString();
-    }
-
     public record Entry(String date, String difficulty, int players, String winner, String ranking,
                         long seconds, int gameId, List<String> placements) {
         public Entry {

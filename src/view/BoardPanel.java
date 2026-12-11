@@ -220,6 +220,12 @@ public final class BoardPanel extends JPanel {
     /** Finds a hero that moved forward since the last update and starts its hop animation. */
     private void startHopIfMoved(GameSession value){
         Board board=value.board();
+        if (hopPieceId != null) {
+            Piece hopping = value.findPiece(hopPieceId);
+            if (hopping == null || hopping.pathIndex() < lastPathIndex.get(hopPieceId)) {
+                cancelHop();
+            }
+        }
         for(Player player:value.players()) for(Piece piece:player.pieces()) {
             Integer before=lastPathIndex.get(piece.id());
             int now=piece.pathIndex();
