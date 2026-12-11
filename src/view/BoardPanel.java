@@ -636,14 +636,15 @@ private void drawCastles(Graphics2D d, Board board,
         }
         for(Player player:session.players()) {
             double[] yard=castleArea(board,player.color(),x,y,s);
+            if(yard!=null) drawCastleFloor(d,yard,s,Theme.player(player.color()));
             for(Piece piece:player.pieces()) {
                 if(piece.state()!=Piece.State.CASTLE && yard!=null) drawCastleShadow(d,piece,yard,s);
                 if(hopping && piece.id().equals(hopPieceId)) continue;      // drawn by the hop animation
                 if ((playback != null && playback.animation.hides(piece)) || hidesTutorialPiece(piece)) continue;
                 if(piece.state()==Piece.State.CASTLE && yard!=null) {
                     // heroes waiting at home stand in a neat 2x2 group in the middle of their castle
-                    double[] c=yardSpot(yard,piece.number());
-                    double diameter=Math.min(Math.min(yard[2],yard[3])*.29,s*1.7);
+                    double[] c=castleSpot(yard,piece.number(),s,Math.abs(d.getTransform().getScaleX()));
+                    double diameter=c[2];
                     paintPiece(d,piece,c[0],c[1],diameter,
                         opponentSelectionIds.isEmpty() && session.legalPieceIds().contains(piece.id()),
                         opponentSelectionIds.contains(piece.id()));
@@ -662,17 +663,19 @@ private void drawCastles(Graphics2D d, Board board,
             for(int i=0;i<occupied.size();i++) {
                 Piece piece=occupied.get(i);
                 double cx=x+(pos.column()-.5)*s,cy=y+(pos.row()-.5)*s;
-                double diameter=s*.69;
+                double diameter=s*.69, reach=-1;
                 if(occupied.size()>1) {
-                    diameter=s*.46;
-                    cx+=((i%2==0)?-.22:.22)*s;
-                    cy+=((i/2%2==0)?-.22:.22)*s;
+                    double[] spot=sharedSpot(i,occupied.size(),s,Math.abs(d.getTransform().getScaleX()));
+                    cx+=spot[0];
+                    cy+=spot[1];
+                    diameter=spot[2];
+                    reach=spot[3];
                 }
                 paintPiece(d, piece, cx, cy, diameter,
                         opponentSelectionIds.isEmpty()
                                 && session.legalPieceIds().contains(piece.id()),
                         opponentSelectionIds.contains(piece.id()));
-                hitTargets.add(new Hit(piece.id(),cx,cy,Math.max(diameter*.53,9)));
+                hitTargets.add(new Hit(piece.id(),cx,cy,reach>0?reach:Math.max(diameter*.53,9)));
             }
         }
         // Finished pieces stand in a row inside the HOME triangle of their own colour.
@@ -747,39 +750,63 @@ private void drawCastles(Graphics2D d, Board board,
      */
     private static void drawBlockMark(Graphics2D d,double x,double y,double s,Color team) {
         Stroke old=d.getStroke();
-        java.awt.geom.RoundRectangle2D wall=new java.awt.geom.RoundRectangle2D.Double(x+2,y+2,s-4,s-4,s*.2,s*.2);
+        double width=blockWallWidth(s), edge=width/2;                   // the wall sits on the square's own edge
+        java.awt.geom.RoundRectangle2D wall=new java.awt.geom.RoundRectangle2D.Double(x+edge,y+edge,s-width,s-width,s*.2,s*.2);
         d.setColor(new Color(14,18,40));
-        d.setStroke(new BasicStroke((float)Math.max(3,s*.14)));
+        d.setStroke(new BasicStroke((float)width));
         d.draw(wall);
         d.setColor(team);                                              // bricks: a dashed line in the team colour on the dark wall
-        d.setStroke(new BasicStroke((float)Math.max(1.5,s*.07),BasicStroke.CAP_BUTT,BasicStroke.JOIN_ROUND,10f,
+        d.setStroke(new BasicStroke((float)Math.max(1.2,width*.5),BasicStroke.CAP_BUTT,BasicStroke.JOIN_ROUND,10f,
                 new float[]{(float)(s*.16),(float)(s*.1)},0f));
         d.draw(wall);
         d.setStroke(old);
     }
-    // dark silhouettes of the heroes, cached by hero number and size
+    /** Thickness of the Double Block wall: thin, so the heroes inside keep most of the square. */
+    static double blockWallWidth(double s) { return Math.max(2.5,s*.08); }
+
+    /**
+     * Offset x, offset y, diameter and click radius of hero {@code index} when {@code count} heroes share
+     * a square. Two heroes stand side by side in the middle; three or four stand in a 2 x 2 grid.
+     * The diameter stays on the small art at this display {@code scale}, because two big heroes would overlap.
+     */
+    static double[] sharedSpot(int index,int count,double s,double scale) {
+        double small=SMALL_HERO_LIMIT/Math.max(scale,1e-6);
+        if(count==2) {
+            return new double[]{(index==0?-.21:.21)*s,.02*s,Math.min(s*.56,small),.21*s};   // click areas meet in the middle
+        }
+        double diameter=Math.min(s*.46,small);
+        return new double[]{((index%2==0)?-.22:.22)*s,((index/2%2==0)?-.22:.22)*s,diameter,Math.max(diameter*.53,9)};
+    }
+    /** Largest diameter (at display scale 1) that still uses the small hero art, see heroScale. */
+    private static final double SMALL_HERO_LIMIT=38/1.3/BoardPanel.MAX_GROWTH*.999;
+    // light ghosts of the heroes, cached by hero number, size, screen scale and team colour
     private final Map<String,java.awt.image.BufferedImage> shadowCache=new HashMap<>();
-    /** Leaves a soft dark shadow in the castle spot of a hero that has left the castle. */
+    /** Leaves a light ghost in the team colour in the castle spot of a hero that has left: its place waits for it. */
     private void drawCastleShadow(Graphics2D d,Piece piece,double[] yard,double s) {
-        double[] c=yardSpot(yard,piece.number());
-        double diameter=Math.min(Math.min(yard[2],yard[3])*.29,s*1.7);
-        int box=(int)Math.ceil(diameter*2);
+        double scale=Math.max(Math.abs(d.getTransform().getScaleX()),1e-6);
+        double[] c=castleSpot(yard,piece.number(),s,scale);
+        double diameter=c[2];
+        int box=(int)Math.ceil(diameter*2*scale);                    // in screen pixels, like the heroes themselves
         if(box<4) return;
         if(shadowCache.size()>64) shadowCache.clear();              // window was resized many times
-        java.awt.image.BufferedImage shadow=shadowCache.computeIfAbsent(piece.number()+"/"+box,key->{
+        Color team=Theme.player(piece.color());
+        java.awt.image.BufferedImage ghost=shadowCache.computeIfAbsent(piece.number()+"/"+box+"/"+scale+"/"+team.getRGB(),key->{
             java.awt.image.BufferedImage img=new java.awt.image.BufferedImage(box,box,java.awt.image.BufferedImage.TYPE_INT_ARGB);
             Graphics2D g=img.createGraphics();
-            paintHero(g,piece.number(),Color.GRAY,box/2.0,box/2.0,diameter,false);
-            g.setComposite(AlphaComposite.SrcIn);                     // keep the hero's outline, paint it one dark colour
-            g.setColor(new Color(20,24,45));
+            g.scale(scale,scale);
+            paintHero(g,piece.number(),Color.GRAY,box/2.0/scale,box/2.0/scale,diameter,false);
+            g.setTransform(new AffineTransform());
+            g.setComposite(AlphaComposite.SrcIn);                     // keep the hero's shape, paint it one light team colour
+            g.setColor(Theme.blend(team,Color.WHITE,.80f));
             g.fillRect(0,0,box,box);
             g.dispose();
             return img;
         });
-        Composite old=d.getComposite();
-        d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,.28f));
-        d.drawImage(shadow,(int)Math.round(c[0]-box/2.0),(int)Math.round(c[1]-box/2.0),null);
-        d.setComposite(old);
+        Point2D at=d.getTransform().transform(new Point2D.Double(c[0],c[1]),null);
+        Graphics2D pixels=(Graphics2D)d.create();
+        pixels.setTransform(new AffineTransform());
+        pixels.drawImage(ghost,(int)Math.round(at.getX()-box/2.0),(int)Math.round(at.getY()-box/2.0),null);
+        pixels.dispose();
     }
     /** Bounds of a player's castle in pixels {left, top, width, height}, or null if the board has none. */
     static double[] castleArea(Board board,PlayerColor color,double x,double y,double s) {
@@ -794,9 +821,54 @@ private void drawCastles(Graphics2D d, Board board,
         if(maxR<0) return null;
         return new double[]{x+(minC-1)*s,y+(minR-1)*s,(maxC-minC+1)*s,(maxR-minR+1)*s};
     }
+    /** Diameter that draws a hero with exactly {@code pixel} screen pixels per art pixel (see heroScale). */
+    static double diameterForPixel(int pixel,double scale) {
+        return (pixel+.5)/MAX_GROWTH*38/1.3/Math.max(scale,1e-6);
+    }
+    /**
+     * Where a hero waiting in its castle stands and how big it is drawn: {centre x, centre y, diameter}.
+     * The size is the largest whole number of screen pixels per art pixel for which the hero above (knight or wizard)
+     * and the hero below it (lancer or archer) both fit inside the white castle, measured on the drawn pixels themselves.
+     */
+    static double[] castleSpot(double[] yard,int number,double s,double scale) {
+        scale=Math.max(scale,1e-6);
+        double inside=(Math.min(yard[2],yard[3])-2*CASTLE_MARGIN*s)*scale;   // white part of the castle, in screen pixels
+        int pixel=1;
+        while(castleColumnRows(0,3)*(pixel+1)+CASTLE_GAP*(pixel+1)<=inside
+                && castleColumnRows(1,2)*(pixel+1)+CASTLE_GAP*(pixel+1)<=inside) pixel++;
+        int top=leftInCastle(number)?0:1, bottom=top==0?3:2;    // the tall wizard stands above the short archer
+        double spare=inside-(castleColumnRows(top,bottom)+CASTLE_GAP)*pixel;
+        double whiteTop=(yard[1]+yard[3]/2)*scale-inside/2;
+        double inkTop=number<2 ? whiteTop+spare/3 : whiteTop+inside-spare/3-(inkRows(number)+1)*pixel;
+        double centreY=(inkTop-INK_TOP[number]*pixel+HEROES[number].length*pixel*.55)/scale;   // see paintHeroPixels
+        double centreX=yardSpot(yard,number)[0];
+        return new double[]{centreX,centreY,diameterForPixel(pixel,scale)};
+    }
+    private static final double CASTLE_MARGIN=.35;            // the coloured frame around the white castle, in squares
+    private static final int CASTLE_GAP=0;                    // the ground shadow row already keeps the two rows apart
+    private static int inkRows(int number) { return INK_BOTTOM[number]-INK_TOP[number]+1; }
+    /** Art rows of two heroes standing one above the other, each with its one-row ground shadow. */
+    private static int castleColumnRows(int above,int below) { return inkRows(above)+1+inkRows(below)+1; }
+    /** A soft plain rug in the team colour under the four castle spots, so the castle reads as the team's hall. */
+    private static void drawCastleFloor(Graphics2D d,double[] yard,double s,Color team) {
+        double margin=.35*s, w=yard[2]-2*margin, h=yard[3]-2*margin;
+        if(w<=0 || h<=0) return;
+        double rugW=w-s*.3, rugH=h-s*.3, left=yard[0]+yard[2]/2-rugW/2, top=yard[1]+yard[3]/2-rugH/2;
+        Shape rug=new RoundRectangle2D.Double(left,top,rugW,rugH,s*.5,s*.5);
+        Graphics2D g=(Graphics2D)d.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(Theme.blend(team,Color.WHITE,.90f));
+        g.fill(rug);
+        g.dispose();
+    }
     static double[] yardSpot(double[] a,int number) {
-        double cx=a[0]+a[2]/2,cy=a[1]+a[3]/2,dx=a[2]*.2,dy=a[3]*.2;
-        return new double[]{cx+(number%2==0?-dx:dx),cy+(number<2?-dy:dy)};
+        // a little left of the middle: every hero holds its weapon on its right side
+        double cx=a[0]+a[2]*.48,cy=a[1]+a[3]/2,dx=a[2]*.215,dy=a[3]*.215;
+        return new double[]{cx+(leftInCastle(number)?-dx:dx),cy+(number<2?-dy:dy)};
+    }
+    /** Knight above lancer on the left, wizard above archer on the right: a tall hero always stands above a short one. */
+    static boolean leftInCastle(int number) {
+        return number==0 || number==3;
     }
     /**
      * Each player's four pieces are four pixel heroes: 1 knight (sword + shield), 2 wizard (staff),
@@ -966,6 +1038,140 @@ private void drawCastles(Graphics2D d, Board board,
     /** Column of each sprite's body centre (the weapon makes the sprites different widths). */
     private static final int[] HERO_CENTRE = {14,16,15,19};
 
+    /**
+     * Small versions of the same four heroes for small squares (same letters as HEROES).
+     * They are drawn with whole screen pixels, so each eye is one clear, equal pixel.
+     */
+    static final String[][] COMPACT_HEROES = {
+        // Knight
+        {".....................",
+         "......OOOOOOO........",
+         ".....OMMMMMMMO.......",
+         "....OMMMMMMMMMO......",
+         "....OXXXXXXXXXO...O..",
+         "....OMKKKKKKKMO..OTO.",
+         "....OMKEKKKEKMO..OTO.",
+         "....OMKKKRKKKMO..OTO.",
+         ".....OKKKKKKKO...OTO.",
+         "......OOOOOOO....OTO.",
+         "...OOGXXXXXXXGOO.OTO.",
+         "..OSSOXHXXXXDOSSOOTO.",
+         ".OSTSOXHXGXXDOSSOGGGO",
+         ".OSTSOXHGGGXDOKKOOWO.",
+         ".OSXSOXXXGXDDOKKO.WO.",
+         ".OSXSOXXXXXDDOOOO.OO.",
+         ".OsSsODDDDDDDO.......",
+         "..OOOOGGGGGGGO.......",
+         ".....OSSSOSSSO.......",
+         ".....OSSSOSSSO.......",
+         ".....OSSsOSSsO.......",
+         "....OBBBBOBBBBO......",
+         "....OBBBBOBBBBO......",
+         "....OOOOOOOOOOO......"},
+        // Wizard
+        {".........O............",
+         "........OXO...........",
+         "........OXHO..........",
+         ".......OXXHO..........",
+         ".......OXXXDO.........",
+         "......OXXXXDO.........",
+         "......OGGGGGO.........",
+         "...OOOOOOOOOOOOO......",
+         ".....OKKKKKKKO....OO..",
+         ".....OKEKKKEKO...OPPO.",
+         ".....OLKKKKKLO...OPPO.",
+         ".....OLLKRKLLO....OWO.",
+         ".....OLLLLLLLO....OWO.",
+         "....OXOLLLLLOXO...OWO.",
+         "...OXXXOLLLOXXXO..OWO.",
+         "...OXHXXOLOXXDXO.OKKO.",
+         "...OKKXXXGXXXDXO..OWO.",
+         "...OKKXXXGXXXDDO..OWO.",
+         "...OOXXXXGXXXXDO..OWO.",
+         "....OXXXXGXXXXDO..OWO.",
+         "...OXXXXXXXXXXDDO.OWO.",
+         "..OXXXXXXXXXXXXDDOOWO.",
+         "..OOOBBOOOOOOBBOOOOOO.",
+         "....OOO......OOO......"},
+        // Archer
+        {"......OOOOOOO..........",
+         ".....OXXXXXXXO.........",
+         "....OXXHXXXXXDO........",
+         "....OXOKKKKKOXO...OO...",
+         "....OXKEKKKEKXO..OWO...",
+         "....OXKKKKKKKXO..OWOOL.",
+         "....OXKKKRKKKXO..OW.OL.",
+         ".....ODOKKKODO...OW.OL.",
+         "......OOOOOOO....OW.OL.",
+         ".....OXXNNNXXO...OW.OL.",
+         "....OXHXNNNXDXO..OW.OL.",
+         "...OXHXXGGGXDXXO.OW.OL.",
+         "...OKOXXXNXXDOKKOOW.OL.",
+         "...OKOXXXNXXDO...OWOOL.",
+         "....OOXXXNXXDO...OWOO..",
+         ".....OXXXXXDDO...OO....",
+         ".....ODXXOXXDO.........",
+         ".....ONNNONNNO.........",
+         ".....ONNNONNNO.........",
+         "....OBBBBOBBBBO........",
+         "....OBBBBOBBBBO........",
+         "....OOOOOOOOOOO........"},
+        // Lancer
+        {"....................O...",
+         "...................OTO..",
+         "...................OTO..",
+         ".......OOOOOOO.....OSO..",
+         "......OMMMMMMMO.....W...",
+         "......OXXXXXXXO.....W...",
+         "......OKEKKKEKO.....W...",
+         "......OKKKRKKKO.....W...",
+         ".......OKKKKKO......W...",
+         "........OOOOO.......W...",
+         "....OOOOXXXXXOOOO...W...",
+         "...OSSOXHXXXXDOSSO..W...",
+         "..OSSSOXHXGXXDOSSSO.W...",
+         "..OsSSOXXGGGXDOSSsO.W...",
+         "..OKKOOXXXGXXDOOKKOOW...",
+         "..OKKO.OXXXXDO.OKKOOW...",
+         ".......OGGGGGO......W...",
+         ".......OSSOSSO......W...",
+         ".......OSSOSSO......W...",
+         ".......OSsOSsO......W...",
+         "......OBBBOBBBO.....W...",
+         "......OOOOOOOOO.....O..."}};
+    /** Column of each small sprite's body centre (the column between the two eyes). */
+    static final int[] COMPACT_CENTRE = {9,9,9,10};
+    /** First and last art row of each big hero that holds any pixel (some heroes have empty rows above the head). */
+    private static final int[] INK_TOP=new int[HEROES.length], INK_BOTTOM=new int[HEROES.length];
+    static {
+        for(int i=0;i<HEROES.length;i++) {
+            INK_TOP[i]=-1;
+            for(int row=0;row<HEROES[i].length;row++) if(!HEROES[i][row].replace(".","").isBlank()) {
+                if(INK_TOP[i]<0) INK_TOP[i]=row;
+                INK_BOTTOM[i]=row;
+            }
+        }
+    }
+    /** First column of each small sprite's resting weapon. */
+    private static final int[] COMPACT_WEAPON_COLUMN = {17,17,17,19};
+    /** Rows of the big and the small art used to compare sizes (the tallest hero of each set). */
+    private static final int BIG_ROWS = 40, SMALL_ROWS = 24;
+
+    /** Which art and how many whole screen pixels per art pixel. */
+    record HeroScale(boolean compact, int pixel) {}
+
+    /**
+     * Chooses the art for a hero whose big art pixel would be {@code unit} screen pixels.
+     * A hero may be drawn up to 20% taller than wanted, never more, so it does not cover the
+     * next square: the big art when one whole pixel per art pixel fits, otherwise the small art.
+     */
+    static HeroScale heroScale(double unit) {
+        double allowed = BIG_ROWS * Math.max(unit, 0) * MAX_GROWTH;
+        if (allowed >= BIG_ROWS) return new HeroScale(false, (int) Math.floor(allowed / BIG_ROWS));
+        return new HeroScale(true, Math.max(1, (int) Math.floor(allowed / SMALL_ROWS)));
+    }
+    private static final double MAX_GROWTH = 1.2;
+
     /** Faded pixel stone castle (closed gate, team flags) for a colour nobody plays. Grid: 26 x 24 pixels. */
     private void drawClosedCastle(Graphics2D d,PlayerColor color,double[] yard,double s) {
         double u=Math.max(1,Math.floor(Math.min(yard[2],yard[3]-0)*.86/28));
@@ -1021,7 +1227,8 @@ private void drawCastles(Graphics2D d, Board board,
         AffineTransform at=d.getTransform();
         double scale=at.getScaleX();
         String[] art=HEROES[Math.floorMod(number,HEROES.length)];
-        double reach=Math.max(art.length,art[0].length())*diameter*1.3/38.0+4;   // the hero fits in cx,cy +- reach
+        // the hero fits in cx,cy +- reach (whole-pixel art can be up to 20% taller; the small art is at least 24 pixels)
+        double reach=Math.max(Math.max(art.length,art[0].length())*diameter*1.3/38.0*1.25,26/Math.max(Math.abs(scale),1e-6))+4;
         int side=(int)Math.ceil(2*reach*scale)+2;
         int left=(int)Math.floor(at.getTranslateX()+(cx-reach)*scale), top=(int)Math.floor(at.getTranslateY()+(cy-reach)*scale);
         boolean plain=scale>0 && scale==at.getScaleY() && at.getShearX()==0 && at.getShearY()==0 && side<=1024
@@ -1066,47 +1273,58 @@ private void drawCastles(Graphics2D d, Board board,
     private static void paintHeroPixels(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
                           boolean blink, boolean restingWeapon) {
         int who=Math.floorMod(number,HEROES.length);
-        String[] art=HEROES[who];
         Color ink=new Color(14,18,40);
-        double u=diameter*1.3/38.0;                        // size of one "pixel"
-        double ox=cx-HERO_CENTRE[who]*u, oy=cy-art.length*u*.55;
-        Object aa=d.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
-        Paint paint=d.getPaint();
-        d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-        double shadowY=oy+(art.length-1)*u;                // soft round ground shadow
-        d.setPaint(new RadialGradientPaint(new Point2D.Double(cx,shadowY),(float)Math.max(1,13*u),
-                new float[]{0f,1f},new Color[]{new Color(10,15,40,110),new Color(10,15,40,0)}));
-        d.fill(new Ellipse2D.Double(cx-13*u,shadowY-2.2*u,26*u,4.4*u));
-        d.setPaint(paint);
-        d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
-        for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
-            if (!restingWeapon && col >= WEAPON_COLUMN[who]) continue;
-            char ch=art[row].charAt(col);
-            Color c=heroColor(ch,outfit,ink);
-            if(c==null) continue;
-            if(ch=='E') {
-                if(blink && row+1<art.length && art[row+1].charAt(col)=='E') c=heroColor('K',outfit,ink);
-            } else if(ch=='O') {
-                c=innerOutline(art,row,col,outfit,ink);          // softer lines inside the hero
-            } else if(!isSkin(ch)) {
-                boolean top=!isFill(at(art,row-1,col)), left=!isFill(at(art,row,col-1));
-                boolean bottom=!isFill(at(art,row+1,col)), right=!isFill(at(art,row,col+1));
-                if(top||left) c=Theme.blend(c,new Color(255,250,235),top&&left?.30f:.16f);   // light from the top-left
-                if(bottom||right) c=Theme.blend(c,ink,bottom&&right?.28f:.15f);              // shade at the bottom-right
+        // Work in whole screen pixels: every art pixel becomes k x k screen pixels, so no pixel is
+        // dropped or doubled and both eyes always come out the same size.
+        AffineTransform at=d.getTransform();
+        double scale=Math.abs(at.getScaleX());
+        boolean grid=scale>0 && scale==Math.abs(at.getScaleY()) && at.getShearX()==0 && at.getShearY()==0;
+        HeroScale size=heroScale(diameter*1.3/38.0*(grid?scale:1));
+        String[] art=size.compact()?COMPACT_HEROES[who]:HEROES[who];
+        int weapon=size.compact()?COMPACT_WEAPON_COLUMN[who]:WEAPON_COLUMN[who];
+        int k=size.pixel();
+        Point2D centre=grid?at.transform(new Point2D.Double(cx,cy),null):new Point2D.Double(cx,cy);
+        Graphics2D g=(Graphics2D)d.create();
+        try {
+            if(grid) g.setTransform(new AffineTransform());
+            int ox=(int)Math.round(centre.getX()-(size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who])*k);
+            int oy=(int)Math.round(centre.getY()-art.length*k*.55);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
+            // ground shadow in whole pixels: a wide row under the feet and a narrower row below it
+            int body=size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who];
+            int wide=Math.max(6,(int)Math.round(art.length*.5)), narrow=wide-4;
+            g.setColor(new Color(10,15,40,62));
+            g.fillRect(ox+(body-wide/2)*k,oy+(art.length-1)*k,wide*k,k);
+            g.fillRect(ox+(body-narrow/2)*k,oy+art.length*k,narrow*k,k);
+            for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
+                if (!restingWeapon && col >= weapon) continue;
+                char ch=art[row].charAt(col);
+                Color c=heroColor(ch,outfit,ink);
+                if(c==null) continue;
+                if(ch=='E') {
+                    boolean twoRows=at(art,row+1,col)=='E' || at(art,row-1,col)=='E';
+                    if(blink && (!twoRows || at(art,row+1,col)=='E')) c=heroColor(twoRows?'K':'k',outfit,ink);
+                } else if(ch=='O') {
+                    c=innerOutline(art,row,col,outfit,ink);      // softer lines inside the hero
+                } else if(!isSkin(ch)) {
+                    boolean top=!isFill(at(art,row-1,col)), left=!isFill(at(art,row,col-1));
+                    boolean bottom=!isFill(at(art,row+1,col)), right=!isFill(at(art,row,col+1));
+                    if(top||left) c=Theme.blend(c,new Color(255,250,235),top&&left?.30f:.16f);   // light from the top-left
+                    if(bottom||right) c=Theme.blend(c,ink,bottom&&right?.28f:.15f);              // shade at the bottom-right
+                }
+                g.setColor(c);
+                g.fillRect(ox+col*k,oy+row*k,k,k);
+                if(ch=='E' && !blink && at(art,row-1,col)!='E' && at(art,row,col-1)!='E') {  // a little shine in each eye
+                    int shine=at(art,row,col+1)=='E'?(int)Math.ceil(k*.55):k/2;          // a one-pixel eye keeps its dark centre
+                    if(shine>0) {
+                        g.setColor(Color.WHITE);
+                        g.fillRect(ox+col*k,oy+row*k,shine,shine);
+                    }
+                }
             }
-            fillPixel(d,c,ox,oy,col,row,u);
-            if(ch=='E' && !blink && at(art,row-1,col)!='E' && at(art,row,col-1)!='E') {      // a little shine in each eye
-                d.setColor(Color.WHITE);
-                d.fill(new Rectangle2D.Double(Math.floor(ox+col*u),Math.floor(oy+row*u),Math.ceil(u*.55),Math.ceil(u*.55)));
-            }
+        } finally {
+            g.dispose();
         }
-        d.setColor(new Color(255,255,255,60));             // rim light along the top-left of the outline
-        for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
-            if (!restingWeapon && col >= WEAPON_COLUMN[who]) continue;
-            if(art[row].charAt(col)=='O' && (at(art,row-1,col)=='.'||at(art,row,col-1)=='.') && isFill(at(art,row+1,col+1)))
-                d.fill(new Rectangle2D.Double(Math.floor(ox+col*u),Math.floor(oy+row*u),Math.ceil(u)+.5,Math.ceil(u*.5)));
-        }
-        d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,aa);
     }
     /** Base colour of one letter of the hero art (see HEROES). */
     private static Color heroColor(char ch,Color outfit,Color ink) {
@@ -1115,16 +1333,16 @@ private void drawCastles(Graphics2D d, Board board,
             case 'X' -> outfit;
             case 'H' -> Theme.blend(outfit,Color.WHITE,.45f);
             case 'D' -> Theme.blend(outfit,ink,.35f);
-            case 'S' -> new Color(54,58,78);
+            case 'S' -> new Color(78,84,110);
             case 'T' -> new Color(160,170,200);
-            case 's' -> new Color(32,34,48);
+            case 's' -> new Color(50,54,74);
             case 'K' -> new Color(246,200,156);
             case 'k' -> new Color(214,160,120);
             case 'M' -> new Color(96,58,32);
             case 'G' -> new Color(255,196,40);
             case 'B' -> new Color(96,62,38);
             case 'W' -> new Color(150,100,56);
-            case 'N' -> new Color(44,46,68);
+            case 'N' -> new Color(62,66,94);
             case 'n' -> new Color(80,84,110);
             case 'L' -> new Color(248,248,252);
             case 'P' -> Theme.blend(outfit,Color.WHITE,.6f);
@@ -1146,10 +1364,6 @@ private void drawCastles(Graphics2D d, Board board,
     }
     private static boolean isFill(char ch) { return ch!='.' && ch!='O' && ch!='E'; }
     private static boolean isSkin(char ch) { return ch=='K' || ch=='k' || ch=='R'; }
-    private static void fillPixel(Graphics2D d,Color c,double ox,double oy,int col,int row,double u) {
-        d.setColor(c);
-        d.fill(new Rectangle2D.Double(Math.floor(ox+col*u),Math.floor(oy+row*u),Math.ceil(u)+.5,Math.ceil(u)+.5));
-    }
     private void paintPiece(Graphics2D d, Piece p,
             double cx, double cy, double diameter,
             boolean legal, boolean opponentTarget) {

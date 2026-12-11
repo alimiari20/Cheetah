@@ -112,6 +112,8 @@ public final class HebrewMessages extends ListResourceBundle {
         ROLL FOR {0}=>הטלה עבור {0}
         WINNER=>מנצח
         YOUR ROLL=>התור שלך להטיל
+        {0}, CLICK YOUR DIE TO ROLL!=>{0}, לחצו על הקובייה כדי להטיל!
+        CLICK THE DIE=>לחצו על הקובייה
         TIE-BREAK=>שובר שוויון
         WAITING=>בהמתנה
         CLASSIC MODE=>מצב קלאסי
