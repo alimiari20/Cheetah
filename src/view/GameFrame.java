@@ -269,8 +269,10 @@ public final class GameFrame extends JFrame implements GameObserver {
         // one row only: these controls go into the top row of the window (see gameBar), not above the board
         for(JButton b:new JButton[]{menu,exit}){b.setFont(Theme.font(11,Font.BOLD));b.setPreferredSize(new Dimension(b.getPreferredSize().width,30));}
         pause.setPreferredSize(new Dimension(48,30));
+        JButton colorBlind=ColorBlindMode.button();                 // eye: show a shape for each team (colour-blind mode)
+        ColorBlindMode.whenChanged(boardPanel::repaint);
         JPanel leftButtons=UiKit.transparent(new FlowLayout(FlowLayout.LEFT,8,3));
-        leftButtons.add(menu);leftButtons.add(pause);leftButtons.add(Box.createHorizontalStrut(6));leftButtons.add(modeLabel);
+        leftButtons.add(menu);leftButtons.add(pause);leftButtons.add(colorBlind);leftButtons.add(Box.createHorizontalStrut(6));leftButtons.add(modeLabel);
         JPanel rightSide=UiKit.transparent(new FlowLayout(FlowLayout.RIGHT,10,3));
         rightSide.add(clockLabel);rightSide.add(exit);
         gameBar.add(leftButtons,BorderLayout.WEST);gameBar.add(rightSide,BorderLayout.EAST);

@@ -129,6 +129,8 @@ public final class HebrewMessages extends ListResourceBundle {
         PASS TURN=>העברת תור
         ⌂  MENU=>⌂ תפריט
         Pause (Esc)=>השהיה (Esc)
+        Colour-blind mode: OFF. Click to show a shape for each team.=>מצב עיוורון צבעים: כבוי. לחצו כדי להציג צורה לכל קבוצה.
+        Colour-blind mode: ON. Click to hide the team shapes.=>מצב עיוורון צבעים: פועל. לחצו כדי להסתיר את צורות הקבוצות.
         REGULAR DIE=>קובייה רגילה
         BOOST DIE=>קוביית בוסט
         Regular die (1–6). Used alone on ordinary Easy rolls and in the Home lane.=>קובייה רגילה (1–6). בהטלות רגילות ברמה קלה ובנתיב הבית משתמשים רק בקובייה הרגילה.
