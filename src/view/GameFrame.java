@@ -297,6 +297,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         diceTitle.setFont(Theme.font(10,Font.BOLD));specialDieLabel.setFont(Theme.font(10,Font.BOLD));
         JPanel regularGroup=UiKit.transparent(new BorderLayout(0,4));
         JPanel regularHolder=UiKit.transparent(new FlowLayout(FlowLayout.CENTER,0,0));regularHolder.add(regularFace);
+        Messages.bind(regularFace, () -> regularFace.setToolTipText(Messages.get(
+                "Regular die (1–6). Used alone on ordinary Easy rolls and in the Home lane.")));
         regularGroup.add(regularHolder,BorderLayout.CENTER);regularGroup.add(diceTitle,BorderLayout.SOUTH);
         JPanel specialGroup=UiKit.transparent(new BorderLayout(0,4));
         specialDieLabel.setHorizontalAlignment(SwingConstants.CENTER);
@@ -489,6 +491,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         specialFace.setVisible(showSpecial);
 
         boolean ultra = roll == null ? nextProfile.isUltraBoost() : roll.ultraBoost();
+        Messages.bind(specialFace, () -> specialFace.setToolTipText(!showSpecial ? null : Messages.get(ultra
+                ? "UltraBoost die (1–6). Shared track: regular die × (UltraBoost − 1). An UltraBoost of 1 gives 0."
+                : "Boost die (1–3). Shared track: regular die × (Boost − 1). A Boost of 1 gives 0.")));
         String boost = ultra ? "ULTRABOOST" : "BOOST";
         Messages.set(specialDieLabel,showSpecial && roll != null ? boost+"  ×"+roll.multiplier() : boost);   // multiplier shown next to its die
         boolean explain=showSpecial && roll!=null;             // Easy has one die only: nothing to explain
@@ -912,8 +917,10 @@ public final class GameFrame extends JFrame implements GameObserver {
           "Medium: regular die × (boost − 1). Hard: regular die × (UltraBoost − 1).\n\n"+
           "Protected star squares prevent captures. Double blocks stop opponent pieces from passing.\n\n"+
           "Question squares ask a question and move you forward/backward. Surprise squares have random effects.\n\n"+
-          "Each human turn has "+TURN_SECONDS+" seconds (the line around your card); when time runs out the turn is skipped. "+
-          "With no legal move the turn passes by itself.\n\n"+
+          "Each human turn has "+TURN_SECONDS+" seconds (the line around your card). "+
+          "If time runs out before you roll, your turn is skipped, except that a required surprise UltraBoost roll happens automatically. "+
+          "If time runs out after you roll and a legal move is available, the game makes one for you. "+
+          "If there is no legal move, the game skips the move and gives you any extra roll you earned.\n\n"+
           "Win by getting all four pieces Home. Keyboard: R rolls dice, Esc pauses.");
     }
     private void bindShortcut(int key,String id,Runnable action){

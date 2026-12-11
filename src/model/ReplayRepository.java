@@ -3,6 +3,10 @@ package model;
 import java.io.*;
 import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
+import java.security.DigestInputStream;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -10,7 +14,10 @@ import java.util.zip.GZIPOutputStream;
 /** Versioned, compressed sidecars associated with completed history entries. */
 public final class ReplayRepository {
     private static final String MAGIC = "CHEETAH-REPLAY-1";
+    private static final String HEBREW_MAGIC = "CHEETAH-REPLAY-HE-1";
     private static final int MAX_FRAMES = 100_000;
+    private static final int MAX_TRANSLATED_TEXT_BYTES = 8_192 * 3;
+    private static final System.Logger LOG = System.getLogger(ReplayRepository.class.getName());
     private final Path directory;
 
     public ReplayRepository(HistoryRepository history) { directory = history.replayDirectory(); }
@@ -28,9 +35,11 @@ public final class ReplayRepository {
             throw new IOException("Replay does not match completed history");
         }
         Files.createDirectories(directory);
+        var digest = replayDigest();
         Path temporary = Files.createTempFile(directory, "replay-", ".tmp");
         try {
-            try (var out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(temporary))))) {
+            try (var file = new DigestOutputStream(Files.newOutputStream(temporary), digest);
+                 var out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(file)))) {
                 out.writeUTF(MAGIC);
                 out.writeInt(entry.gameId());
                 out.writeUTF(entry.date());
@@ -45,19 +54,22 @@ public final class ReplayRepository {
                 out.writeInt(replay.frames().size());
                 for (var frame : replay.frames()) writeFrame(out, frame);
             }
-            try {
-                Files.move(temporary, path(entry.gameId()), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(temporary, path(entry.gameId()), StandardCopyOption.REPLACE_EXISTING);
-            }
+            publish(temporary, path(entry.gameId()));
         } finally {
             Files.deleteIfExists(temporary);
+        }
+        try {
+            saveHebrew(entry.gameId(), digest.digest(), replay);
+        } catch (IOException | SecurityException ex) {
+            LOG.log(System.Logger.Level.WARNING, "Could not save Hebrew replay content.", ex);
         }
     }
 
     public Optional<Replay> load(HistoryRepository.Entry entry) {
         if (entry.gameId() <= 0) return Optional.empty();
-        try (var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(path(entry.gameId())))))) {
+        var digest = replayDigest();
+        try (var file = new DigestInputStream(Files.newInputStream(path(entry.gameId())), digest);
+             var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file)))) {
             String magic = in.readUTF();
             if (!MAGIC.equals(magic) || in.readInt() != entry.gameId()
                     || !HistoryRepository.normalizedDate(in.readUTF()).equals(HistoryRepository.normalizedDate(entry.date())) || in.readLong() != entry.seconds()) return Optional.empty();
@@ -70,13 +82,108 @@ public final class ReplayRepository {
             for (int n = count(in, MAX_FRAMES); n > 0; n--) frames.add(readFrame(in));
             Replay replay = new Replay(board, players, frames);
             if (in.read() != -1 || !matches(entry, replay)) return Optional.empty();
-            return Optional.of(replay);
+            return Optional.of(loadHebrew(entry.gameId(), digest.digest(), replay));
         } catch (IOException | IllegalArgumentException | SecurityException ex) {
             return Optional.empty();
         }
     }
 
     private Path path(int id) { return directory.resolve(id + ".replay.gz"); }
+
+    private Path hebrewPath(int id) { return directory.resolve(id + ".replay-he.gz"); }
+
+    private void saveHebrew(int id, byte[] fingerprint, Replay replay) throws IOException {
+        Path destination = hebrewPath(id);
+        var translations = new LinkedHashMap<Integer, QuestionTranslation>();
+        for (int i = 0; i < replay.frames().size(); i++) {
+            var answer = replay.frames().get(i).answer();
+            if (answer != null && answer.question().hebrew() != null) {
+                translations.put(i, answer.question().hebrew());
+            }
+        }
+        if (translations.isEmpty()) {
+            Files.deleteIfExists(destination);
+            return;
+        }
+
+        Path temporary = Files.createTempFile(directory, "replay-he-", ".tmp");
+        try {
+            try (var out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(temporary))))) {
+                out.writeUTF(HEBREW_MAGIC);
+                out.write(fingerprint);
+                out.writeInt(translations.size());
+                for (var entry : translations.entrySet()) {
+                    var translation = entry.getValue();
+                    out.writeInt(entry.getKey());
+                    text(out, translation.prompt());
+                    for (String choice : translation.choices()) text(out, choice);
+                    text(out, translation.explanation());
+                }
+            }
+            publish(temporary, destination);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
+    private Replay loadHebrew(int id, byte[] fingerprint, Replay replay) {
+        Path source = hebrewPath(id);
+        try {
+            if (!Files.isRegularFile(source)) return replay;
+            try (var file = Files.newInputStream(source);
+                 var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file)))) {
+                if (!HEBREW_MAGIC.equals(in.readUTF())
+                        || !MessageDigest.isEqual(fingerprint, in.readNBytes(fingerprint.length))) return replay;
+                int size = count(in, replay.frames().size());
+                if (size == 0) return replay;
+                var frames = new ArrayList<>(replay.frames());
+                int previous = -1;
+                for (int i = 0; i < size; i++) {
+                    int index = in.readInt();
+                    if (index <= previous || index >= frames.size()) return replay;
+                    var frame = frames.get(index);
+                    var answer = frame.answer();
+                    if (answer == null) return replay;
+                    var translation = new QuestionTranslation(translatedText(in),
+                            List.of(translatedText(in), translatedText(in), translatedText(in), translatedText(in)),
+                            translatedText(in));
+                    var localizedAnswer = new Replay.Answer(answer.question().withHebrew(translation),
+                            answer.selected(), answer.correct());
+                    frames.set(index, new Replay.Frame(frame.kind(), frame.elapsedMillis(), frame.turn(),
+                            frame.currentPlayer(), frame.phase(), frame.dice(), frame.extraRolls(),
+                            frame.ultraBoostPending(), frame.sixes(), frame.positions(), frame.ranking(),
+                            frame.doubleBlocks(), frame.messages(), frame.motions(), localizedAnswer,
+                            frame.surprise(), frame.opponentDie()));
+                    previous = index;
+                }
+                return in.read() == -1 ? new Replay(replay.board(), replay.players(), frames) : replay;
+            }
+        } catch (IOException | IllegalArgumentException | SecurityException ex) {
+            return replay;
+        }
+    }
+
+    private static String translatedText(DataInputStream in) throws IOException {
+        byte[] bytes = new byte[count(in, MAX_TRANSLATED_TEXT_BYTES)];
+        in.readFully(bytes);
+        return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+    }
+
+    private static void publish(Path temporary, Path destination) throws IOException {
+        try {
+            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ex) {
+            Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static MessageDigest replayDigest() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is unavailable", ex);
+        }
+    }
 
     private static boolean matches(HistoryRepository.Entry entry, Replay replay) {
         var names = replay.frames().get(replay.frames().size()-1).ranking().stream()

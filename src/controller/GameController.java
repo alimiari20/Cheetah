@@ -1036,7 +1036,7 @@ private void resolveSpecial(
                 CaptureMove.Before before = CaptureMove.observe(session, pieceId);
                 var accepted = engine.applyPendingQuestion(session, pieceId, pending);
                 refreshCapture(before, Replay.Kind.QUESTION,
-                        new Replay.Answer(accepted.question().primaryOnly(), accepted.selected(), accepted.correct()), null, 0);
+                        new Replay.Answer(accepted.question(), accepted.selected(), accepted.correct()), null, 0);
             } finally {
                 session.cancelQuestion(pending);
             }
