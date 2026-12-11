@@ -44,12 +44,13 @@ public final class GameEngine {
             List<String> names,
             int starterIndex) {
 
+        int count = validatePlayerCount(names);
         return start(
             difficulty,
             names,
             starterIndex,
             Arrays.asList(PlayerColor.values())
-                  .subList(0, names.size())
+                  .subList(0, count)
         );
     }
 
@@ -62,6 +63,7 @@ public final class GameEngine {
             int starterIndex,
             List<PlayerColor> selectedColors) {
 
+        validatePlayers(names, starterIndex, selectedColors);
         return createSession(
             boards.load(difficulty),
             names,
@@ -90,20 +92,23 @@ public final class GameEngine {
         );
     }
 
-    private static void validatePlayers(
-            List<String> names,
-            int starterIndex,
-            List<PlayerColor> selectedColors) {
-
+    private static int validatePlayerCount(List<String> names) {
         if (names == null || names.size() < 2
                 || names.size() > 4) {
             throw new IllegalArgumentException(
                 "Choose 2 to 4 players"
             );
         }
+        return names.size();
+    }
 
+    private static void validatePlayers(
+            List<String> names,
+            int starterIndex,
+            List<PlayerColor> selectedColors) {
+        int count = validatePlayerCount(names);
         if (selectedColors == null
-                || selectedColors.size() != names.size()
+                || selectedColors.size() != count
                 || new HashSet<>(selectedColors).size()
                     != selectedColors.size()
                 || selectedColors.stream()
@@ -114,7 +119,7 @@ public final class GameEngine {
             );
         }
 
-        if (starterIndex < 0 || starterIndex >= names.size()) {
+        if (starterIndex < 0 || starterIndex >= count) {
             throw new IllegalArgumentException(
                 "Invalid first player"
             );
@@ -126,8 +131,6 @@ public final class GameEngine {
             List<String> names,
             int starterIndex,
             List<PlayerColor> selectedColors) {
-
-        validatePlayers(names, starterIndex, selectedColors);
 
         List<Player> players = new ArrayList<>();
 
@@ -359,7 +362,7 @@ public final class GameEngine {
 
         int steps = 0;
         int origin = piece.pathIndex();
-        List<String> captures = new ArrayList<>();
+        List<String> captures = List.of();
 
         boolean wasCastle =
             piece.state() == Piece.State.CASTLE;
@@ -382,39 +385,7 @@ public final class GameEngine {
                 piece.pathIndex() + steps
             );
 
-            if (piece.state() != Piece.State.FINISHED
-                    && !board.isSafe(piece.squareId(board))) {
-
-                for (Player opponent : session.players()) {
-
-                    if (opponent.color() == player.color()) {
-                        continue;
-                    }
-
-                    List<Piece> occupying = new ArrayList<>();
-
-                    for (Piece target : opponent.pieces()) {
-
-                        if ((target.state() == Piece.State.TRACK
-                                || target.state() == Piece.State.HOME)
-                                && target.squareId(board).equals(
-                                    piece.squareId(board))) {
-
-                            occupying.add(target);
-                        }
-                    }
-
-                    if (occupying.size() == 1) {
-
-                        occupying.get(0).returnCastle();
-
-                        captures.add(
-                            opponent.name() + "'s "
-                            + (occupying.get(0).number() + 1)
-                        );
-                    }
-                }
-            }
+            captures = captureOpponents(session, piece);
         }
 
         session.mutableLegalMoves().clear();
