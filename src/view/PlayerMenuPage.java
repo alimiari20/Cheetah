@@ -101,11 +101,11 @@ final class PlayerMenuPage extends MenuStyle.Page {
             double pixel = g.getTransform().getScaleY();   // screen pixels in one artwork unit
             for (int i = 0; i < TEAMS.length; i++) {
                 double x = i % 2 == 0 ? -66 : 66;
-                double y = i < 2 ? -58 : 66;
+                double y = i < 2 ? -66 : 70;   // apart enough that the two rows of heroes do not touch
                 // Float in whole screen pixels: the few positions repeat, so each hero is copied from its cached image.
                 y += Math.round(2.6 * Math.sin(time * 1.5 + i) * pixel) / pixel;
                 g.setColor(new Color(0, 0, 0, 90));
-                g.fill(new Ellipse2D.Double(x - 50, y + 41, 100, 15));
+                g.fill(new Ellipse2D.Double(x - 50, y + 46, 100, 15));
                 BoardPanel.paintHero(g, i, Theme.player(TEAMS[i]), x, y, 102, false);
             }
             g.dispose();

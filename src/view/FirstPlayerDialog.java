@@ -32,7 +32,6 @@ public final class FirstPlayerDialog extends JDialog {
     private final FirstPlayerSelection selection;
     private final int[] shown;                               // face currently shown on each card (0 = "?")
     private final RollCard[] cards;
-    private final JButton rollButton=Theme.button("ROLL DICE",true);
     private final JButton continueButton=Theme.button("START GAME  →",true);
     private final JLabel title=UiKit.title("WHO STARTS?",28);
     private final JLabel subtitle=UiKit.sub("Each player rolls one die. The highest roll takes the first turn.");
@@ -53,8 +52,16 @@ public final class FirstPlayerDialog extends JDialog {
         this.selection=new FirstPlayerSelection(names.size());this.shown=new int[names.size()];this.cards=new RollCard[names.size()];
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);setResizable(true);
         GlobalHeader.install(this,build());
-        rollButton.addActionListener(e->roll());continueButton.addActionListener(e->dispose());
-        continueButton.setEnabled(false);getRootPane().setDefaultButton(rollButton);
+        continueButton.addActionListener(e->dispose());
+        continueButton.setEnabled(false);
+        // No separate roll button: clicking your own die rolls it. Enter or Space roll too (or start the game at the end).
+        Action rollKey=new AbstractAction(){public void actionPerformed(ActionEvent e){
+            if(selection.finished()){if(continueButton.isEnabled())continueButton.doClick();}
+            else if(!controls.get(selection.currentRoller()).automated())roll();
+        }};
+        for(String key:new String[]{"ENTER","SPACE"})
+            getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(key),"rollDie");
+        getRootPane().getActionMap().put("rollDie",rollKey);
         setSize(Math.max(720,names.size()*200+120),620);setLocationRelativeTo(owner);update();
     }
     @Override public void dispose() {
@@ -74,21 +81,21 @@ public final class FirstPlayerDialog extends JDialog {
             RollCard card=new RollCard(i);cards[i]=card;
             card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             card.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
-                if(selection.currentRoller()==index)roll();
+                if(selection.currentRoller()==index && !controls.get(index).automated())roll();   // the AI rolls by itself
             }});
             line.add(card);
         }
         root.add(line,BorderLayout.CENTER);
-        JPanel actions=UiKit.transparent(new GridLayout(1,3,12,0));
+        JPanel actions=UiKit.transparent(new GridLayout(1,2,12,0));
         JButton cancel=Theme.button("CANCEL",false);cancel.addActionListener(e->{cancelled=true;dispose();});
-        actions.add(cancel);actions.add(rollButton);actions.add(continueButton);
+        actions.add(cancel);actions.add(continueButton);
         root.add(actions,BorderLayout.SOUTH);return root;
     }
     /** Rolls for the current player: the die flickers for a moment, then shows the real result. */
     private void roll(){
         if(selection.finished() || rollingCard>=0)return;
         int current=selection.currentRoller();int value=random.nextInt(6)+1;
-        rollingCard=current;rollButton.setEnabled(false);
+        rollingCard=current;
         final int[] frames={0};
         rolling=new javax.swing.Timer(70,null);
         rolling.addActionListener(e->{
@@ -101,31 +108,29 @@ public final class FirstPlayerDialog extends JDialog {
         rolling.start();
     }
     private void afterRoll(FirstPlayerSelection.Result result){
-        if(result==FirstPlayerSelection.Result.NEXT_PLAYER){rollButton.setEnabled(true);update();return;}
+        if(result==FirstPlayerSelection.Result.NEXT_PLAYER){update();return;}
         if(result==FirstPlayerSelection.Result.WINNER){
             int winner=selection.winner();
             Messages.set(title,"★  "+names.get(winner).toUpperCase()+" STARTS!  ★");
             Theme.foreground(title,Theme.playerText(colors.get(winner)));
             Messages.set(subtitle,"Highest roll: "+selection.highestRoll()+". Turns go clockwise from here.");
             Messages.set(notice,"PRESS START GAME TO GO TO THE BOARD");Theme.foreground(notice,ACCENT);
-            continueButton.setEnabled(true);rollButton.setEnabled(false);Messages.set(rollButton,"ROLL DICE");
+            continueButton.setEnabled(true);
             getRootPane().setDefaultButton(continueButton);
             for(RollCard c:cards)c.repaint();
         }else{
             Messages.set(title,"IT'S A TIE!");
             Messages.set(subtitle,"Round "+selection.round()+": only the tied players roll again.");
             for(int i:selection.contenders())shown[i]=0;
-            rollButton.setEnabled(true);update();
+            update();
         }
     }
     private void update(){
         if(selection.finished())return;
         int index=selection.currentRoller();
-        Messages.set(notice,names.get(index).toUpperCase()+", ROLL THE DIE!");
+        Messages.set(notice,names.get(index).toUpperCase()+", CLICK YOUR DIE TO ROLL!");
         Theme.foreground(notice,Theme.playerText(colors.get(index)));
-        Messages.set(rollButton,"ROLL FOR "+names.get(index).toUpperCase());
         boolean automated=controls.get(index).automated();
-        rollButton.setEnabled(!automated);
         if (automated) aiRoll.restart();
         for(RollCard c:cards)c.repaint();
     }
@@ -159,7 +164,7 @@ public final class FirstPlayerDialog extends JDialog {
             while(fm.stringWidth(name)>w-50 && name.length()>3) name=name.substring(0,name.length()-2)+"…";
             d.drawString(name,(w-6)/2-fm.stringWidth(name)/2,top+37);
             // the player's knight
-            BoardPanel.paintHero(d,0,team,(w-6)/2.0,top+122,98,false);
+            BoardPanel.paintHero(d,0,team,(w-6)/2.0,top+108,88,false);   // three whole pixels per art pixel; the feet stay above the die
             // the die
             int s=64, dx=(w-6)/2-s/2, dy=h-s-30;
             drawDie(d,dx,dy,s,shown[index],rollingCard==index);
@@ -168,7 +173,7 @@ public final class FirstPlayerDialog extends JDialog {
             }
             // tag above the card
             String tag=isWinner?"★ STARTS FIRST ★":current?(rollingCard==index?"ROLLING...":
-                    controls.get(index).automated()?"AI is thinking…":"YOUR ROLL"):
+                    controls.get(index).automated()?"AI is thinking…":"CLICK THE DIE"):
                     (tie&&selection.isContender(index)&&selection.rollOf(index)==0?"TIE - ROLL AGAIN":null);
             if(tag!=null){
                 d.setFont(Theme.font(12,Font.BOLD));
