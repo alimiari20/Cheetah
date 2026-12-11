@@ -129,6 +129,9 @@ public final class HebrewMessages extends ListResourceBundle {
         Pause (Esc)=>השהיה (Esc)
         REGULAR DIE=>קובייה רגילה
         BOOST DIE=>קוביית בוסט
+        Regular die (1–6). Used alone on ordinary Easy rolls and in the Home lane.=>קובייה רגילה (1–6). בהטלות רגילות ברמה קלה ובנתיב הבית משתמשים רק בקובייה הרגילה.
+        Boost die (1–3). Shared track: regular die × (Boost − 1). A Boost of 1 gives 0.=>קוביית בוסט (1–3). במסלול המשותף מכפילים את תוצאת הקובייה הרגילה בתוצאת הבוסט פחות 1. בוסט של 1 נותן מרחק של 0.
+        UltraBoost die (1–6). Shared track: regular die × (UltraBoost − 1). An UltraBoost of 1 gives 0.=>קוביית אולטרה־בוסט (1–6). במסלול המשותף מכפילים את תוצאת הקובייה הרגילה בתוצאת האולטרה־בוסט פחות 1. אולטרה־בוסט של 1 נותן מרחק של 0.
         LAST MOVES=>מהלכים אחרונים
         Protected=>מוגנת
         Question=>שאלה
