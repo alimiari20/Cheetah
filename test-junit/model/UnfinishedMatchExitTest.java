@@ -82,7 +82,7 @@ class UnfinishedMatchExitTest {
                     assertFalse(unfinished.legalPieceIds().isEmpty(), "Leave during a live piece selection");
                 }
                 var positions = positions(unfinished);
-                JButton exit = button(frame, b -> b.isShowing() && Messages.get("EXIT GAME").equals(b.getText()));
+                JButton exit = button(frame, b -> b.isShowing() && Messages.get("⌂  MENU").equals(b.getText()));   // MENU leaves the game
                 assertNotNull(exit);
                 dismissOne(frame, dialog -> {
                     JButton leave = button(dialog, b -> Messages.get("LEAVE GAME").equals(b.getText()));

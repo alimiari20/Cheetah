@@ -258,6 +258,11 @@ public final class BoardPanel extends JPanel {
         repaint();
     }
     @Override protected void paintComponent(Graphics g) {
+        // colour-blind team signs only on the game screen (the one with the eye button), not in the tutorial
+        if(SwingUtilities.getWindowAncestor(this) instanceof GameFrame) ColorBlindMode.onGameScreen(()->paintBoard(g));
+        else paintBoard(g);
+    }
+    private void paintBoard(Graphics g) {
         super.paintComponent(g);
         Graphics2D d=(Graphics2D)g.create();
         d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
@@ -446,7 +451,7 @@ private void drawCastles(Graphics2D d, Board board,
             ));
 
             // White inner castle
-            double margin = 0.35 * s;
+            double margin = CASTLE_MARGIN * s;
 
             d.setColor(Color.WHITE);
             d.fill(new RoundRectangle2D.Double(
@@ -839,19 +844,35 @@ private void drawCastles(Graphics2D d, Board board,
         int top=leftInCastle(number)?0:1, bottom=top==0?3:2;    // the tall wizard stands above the short archer
         double spare=inside-(castleColumnRows(top,bottom)+CASTLE_GAP)*pixel;
         double whiteTop=(yard[1]+yard[3]/2)*scale-inside/2;
-        double inkTop=number<2 ? whiteTop+spare/3 : whiteTop+inside-spare/3-(inkRows(number)+1)*pixel;
+        double inkTop=number<2 ? whiteTop+spare/3+signRows(number)*pixel : whiteTop+inside-spare/3-(inkRows(number)+1)*pixel;
         double centreY=(inkTop-INK_TOP[number]*pixel+HEROES[number].length*pixel*.55)/scale;   // see paintHeroPixels
         double centreX=yardSpot(yard,number)[0];
         return new double[]{centreX,centreY,diameterForPixel(pixel,scale)};
     }
-    private static final double CASTLE_MARGIN=.35;            // the coloured frame around the white castle, in squares
+    private static final double CASTLE_MARGIN=.25;            // the coloured frame around the white castle, in squares (thin: more room for the heroes)
     private static final int CASTLE_GAP=0;                    // the ground shadow row already keeps the two rows apart
     private static int inkRows(int number) { return INK_BOTTOM[number]-INK_TOP[number]+1; }
     /** Art rows of two heroes standing one above the other, each with its one-row ground shadow. */
-    private static int castleColumnRows(int above,int below) { return inkRows(above)+1+inkRows(below)+1; }
+    private static int castleColumnRows(int above,int below) {
+        return signRows(above)+inkRows(above)+1+signRows(below)+inkRows(below)+1;
+    }
+    /**
+     * Art rows the tallest colour-blind team sign adds above a big hero's head. The castle always leaves this room,
+     * so the heroes have the same size with the eye on or off.
+     */
+    private static int signRows(int number) {
+        int most=0;
+        for(PlayerColor team:PlayerColor.values()) {
+            String[] signed=TeamMarks.withMark(HEROES[number],number,HERO_CENTRE[number],false,team);
+            int added=signed.length-HEROES[number].length, top=0;
+            while(signed[top].replace(".","").isEmpty()) top++;
+            most=Math.max(most,INK_TOP[number]+added-top);
+        }
+        return most;
+    }
     /** A soft plain rug in the team colour under the four castle spots, so the castle reads as the team's hall. */
     private static void drawCastleFloor(Graphics2D d,double[] yard,double s,Color team) {
-        double margin=.35*s, w=yard[2]-2*margin, h=yard[3]-2*margin;
+        double margin=CASTLE_MARGIN*s, w=yard[2]-2*margin, h=yard[3]-2*margin;
         if(w<=0 || h<=0) return;
         double rugW=w-s*.3, rugH=h-s*.3, left=yard[0]+yard[2]/2-rugW/2, top=yard[1]+yard[3]/2-rugH/2;
         Shape rug=new RoundRectangle2D.Double(left,top,rugW,rugH,s*.5,s*.5);
@@ -1237,7 +1258,7 @@ private void drawCastles(Graphics2D d, Board board,
             // A hero that stands still is asked for again with exactly the same key: from the second
             // time on it is copied from an image. A moving hero has a new key each frame and is painted directly.
             HeroKey key=new HeroKey(Math.floorMod(number,HEROES.length),outfit.getRGB(),diameter,blink,restingWeapon,scale,
-                    at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top);
+                    at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top,ColorBlindMode.showsMarks());
             synchronized(HERO_SPRITES) {
                 sprite=HERO_SPRITES.get(key);
                 if(sprite==null) {
@@ -1265,7 +1286,7 @@ private void drawCastles(Graphics2D d, Board board,
         pixels.dispose();
     }
     private record HeroKey(int who,int outfit,double diameter,boolean blink,boolean restingWeapon,
-                           double scale,double offsetX,double offsetY) {}
+                           double scale,double offsetX,double offsetY,boolean teamMarks) {}
     private static final Map<HeroKey,java.awt.image.BufferedImage> HERO_SPRITES=new HashMap<>();
     private static final java.awt.image.BufferedImage SEEN_ONCE=
             new java.awt.image.BufferedImage(1,1,java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -1283,16 +1304,23 @@ private void drawCastles(Graphics2D d, Board board,
         String[] art=size.compact()?COMPACT_HEROES[who]:HEROES[who];
         int weapon=size.compact()?COMPACT_WEAPON_COLUMN[who]:WEAPON_COLUMN[who];
         int k=size.pixel();
+        int body=size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who];
         Point2D centre=grid?at.transform(new Point2D.Double(cx,cy),null):new Point2D.Double(cx,cy);
         Graphics2D g=(Graphics2D)d.create();
         try {
             if(grid) g.setTransform(new AffineTransform());
-            int ox=(int)Math.round(centre.getX()-(size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who])*k);
+            int ox=(int)Math.round(centre.getX()-body*k);
             int oy=(int)Math.round(centre.getY()-art.length*k*.55);
+            int wide=Math.max(6,(int)Math.round(art.length*.5)), narrow=wide-4;
+            // colour-blind mode: the team's sign on the head (horns, crown, feather or heart); the feet stay where they are
+            PlayerColor team=ColorBlindMode.showsMarks()?ColorBlindMode.teamOf(outfit):null;
+            if(team!=null) {
+                String[] marked=TeamMarks.withMark(art,who,body,size.compact(),team);
+                oy-=(marked.length-art.length)*k;
+                art=marked;
+            }
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
             // ground shadow in whole pixels: a wide row under the feet and a narrower row below it
-            int body=size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who];
-            int wide=Math.max(6,(int)Math.round(art.length*.5)), narrow=wide-4;
             g.setColor(new Color(10,15,40,62));
             g.fillRect(ox+(body-wide/2)*k,oy+(art.length-1)*k,wide*k,k);
             g.fillRect(ox+(body-narrow/2)*k,oy+art.length*k,narrow*k,k);
@@ -1416,9 +1444,5 @@ private void drawCastles(Graphics2D d, Board board,
             d.setColor(new Color(255,200,40)); d.fill(arrow);
             d.setColor(new Color(14,18,40)); d.setStroke(new BasicStroke(1.2f)); d.draw(arrow);
         }
-    }
-    private static void centerText(Graphics2D d,String text,double cx,double baseline) {
-        FontMetrics m=d.getFontMetrics();
-        d.drawString(text,(float)(cx-m.stringWidth(text)/2.0),(float)baseline);
     }
 }

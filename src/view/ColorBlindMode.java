@@ -1,5 +1,7 @@
 package view;
 
+import model.PlayerColor;
+
 import javax.swing.Icon;
 import javax.swing.JButton;
 import java.awt.Color;
@@ -14,20 +16,57 @@ import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 /**
- * Colour-blind mode: when it is on, every team is also shown by its own shape and not only by its colour.
+ * Colour-blind mode: when it is on, every team wears its own sign on its heroes' heads (see TeamMarks), not only its colour.
  * The eye button in the game's top row turns it on and off, and the choice is saved for the next game.
  * Raghad Tarabeh, Iteration 3 (bonus).
  */
 final class ColorBlindMode {
-    static final String OFF_TEXT = "Colour-blind mode: OFF. Click to show a shape for each team.";
-    static final String ON_TEXT = "Colour-blind mode: ON. Click to hide the team shapes.";
+    static final String OFF_TEXT = "Colour-blind mode: OFF. Click to put a team sign on every hero's head.";
+    static final String ON_TEXT = "Colour-blind mode: ON. Click to hide the team signs.";
     private static final String KEY = "colorBlindMode";
     private static boolean on;
     private static final List<Runnable> listeners = new ArrayList<>();
+    /** More than 0 while the game screen is painting (Swing paints on one thread). */
+    private static int gameScreen;
 
     private ColorBlindMode() {}
 
-    /** True while the team shapes should be drawn. */
+    /**
+     * True while the heroes being painted wear their team signs: the eye is on and the game screen is painting.
+     * Other screens (first player selection, menus, tutorial) always show the plain heroes.
+     */
+    static boolean showsMarks() { return on && gameScreen > 0; }
+
+    /** Paints part of the game screen: heroes painted inside get their team signs while the eye is on. */
+    static void onGameScreen(Runnable paint) {
+        gameScreen++;
+        try {
+            paint.run();
+        } finally {
+            gameScreen--;
+        }
+    }
+
+    /** The team whose colour this is, or null for any other colour. */
+    static PlayerColor teamOf(Color outfit) {
+        for (PlayerColor team : PlayerColor.values()) if (Theme.player(team).getRGB() == outfit.getRGB()) return team;
+        return null;
+    }
+
+    /** Paints the icon of a team's sign in the team colour (at most 9 x 8 pixels at pixel 1), for LAST MOVES. */
+    static void paintMark(Graphics2D g, PlayerColor team, int left, int top, int pixel) {
+        String[] art = TeamMarks.icon(team);
+        Object antialias = g.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        for (int row = 0; row < art.length; row++) for (int col = 0; col < art[row].length(); col++) {
+            if (art[row].charAt(col) != '#') continue;
+            g.setColor(Theme.player(team));
+            g.fillRect(left + col * pixel, top + row * pixel, pixel, pixel);
+        }
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, antialias);
+    }
+
+    /** True while the team signs should be drawn. */
     static boolean isOn() { return on; }
 
     static boolean load(Preferences settings) {
@@ -118,7 +157,7 @@ final class ColorBlindMode {
                 d.setColor(color);
                 d.fillRect(x + col * PIXEL, y + (row + TOP) * PIXEL, PIXEL, PIXEL);
             }
-            if (!on) {                                   // a slash across the eye: the shapes are hidden
+            if (!on) {                                   // a slash across the eye: the signs are hidden
                 d.setColor(line);
                 for (int step = 0; step <= EYE[0].length() - 1; step++) {
                     int row = Math.round(step * (EYE.length + 1f) / (EYE[0].length() - 1)) - 1 + TOP;

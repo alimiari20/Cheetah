@@ -116,11 +116,11 @@ final class CaptureAnimation {
 
     // Rasterize the original pixel artwork once at a fixed pixel pitch. Board transforms
     // then scale one transparent image, never individual rounded Java2D rectangles.
-    private static final BufferedImage[][][] ART = new BufferedImage[4][4][2];
+    private static final BufferedImage[][][][] ART = new BufferedImage[2][4][4][2];   // [team signs off or on][team][hero][armed]
     private static void sprite(Graphics2D g,Piece piece,Point p,double size,boolean armed,
                                boolean mirror,double lean,double opacity) {
         if (opacity<=0) return;
-        BufferedImage[] variants = ART[piece.color().ordinal()][piece.number()];
+        BufferedImage[] variants = ART[ColorBlindMode.showsMarks()?1:0][piece.color().ordinal()][piece.number()];
         int variant = armed ? 1 : 0;
         if (variants[variant]==null) {
             BufferedImage image = new BufferedImage(160,160,BufferedImage.TYPE_INT_ARGB);
