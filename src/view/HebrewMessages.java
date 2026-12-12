@@ -121,7 +121,6 @@ public final class HebrewMessages extends ListResourceBundle {
         TURN {0}=>תור {0}
         TIME  {0}=>זמן {0}
         Roll to begin=>הטילו קובייה כדי להתחיל
-        AVAILABLE MOVES=>מהלכים אפשריים
         READY=>מוכן
         READY TO ROLL=>מוכן להטלה
         Choose Roll Dice to begin=>בחרו „הטלת קובייה” כדי להתחיל
@@ -129,8 +128,8 @@ public final class HebrewMessages extends ListResourceBundle {
         PASS TURN=>העברת תור
         ⌂  MENU=>⌂ תפריט
         Pause (Esc)=>השהיה (Esc)
-        Colour-blind mode: OFF. Click to show a shape for each team.=>מצב עיוורון צבעים: כבוי. לחצו כדי להציג צורה לכל קבוצה.
-        Colour-blind mode: ON. Click to hide the team shapes.=>מצב עיוורון צבעים: פועל. לחצו כדי להסתיר את צורות הקבוצות.
+        Colour-blind mode: OFF. Click to put a team sign on every hero's head.=>מצב עיוורון צבעים: כבוי. לחצו כדי להוסיף סימן קבוצה על ראש כל גיבור.
+        Colour-blind mode: ON. Click to hide the team signs.=>מצב עיוורון צבעים: פועל. לחצו כדי להסתיר את סימני הקבוצות.
         REGULAR DIE=>קובייה רגילה
         BOOST DIE=>קוביית בוסט
         Regular die (1–6). Used alone on ordinary Easy rolls and in the Home lane.=>קובייה רגילה (1–6). בהטלות רגילות ברמה קלה ובנתיב הבית משתמשים רק בקובייה הרגילה.

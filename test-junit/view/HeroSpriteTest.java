@@ -10,6 +10,8 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -19,6 +21,19 @@ import org.junit.jupiter.api.Test;
  */
 class HeroSpriteTest {
     private static final String LETTERS = ".OEXHDSTsKkMGBWNnLPR";
+    private java.util.prefs.Preferences settings;
+
+    /** These tests are about the heroes: make sure the colour-blind team signs are off, whatever ran before. */
+    @BeforeEach
+    void teamSignsOff() {
+        settings = java.util.prefs.Preferences.userRoot().node("/com/cheetahludo/test/" + java.util.UUID.randomUUID());
+        ColorBlindMode.button(settings);
+    }
+
+    @AfterEach
+    void removeTemporarySettings() throws Exception {
+        settings.removeNode();
+    }
 
     @Test
     void smallArtRowsHaveOneWidthAndOnlyKnownLetters() {
@@ -111,7 +126,7 @@ class HeroSpriteTest {
         for (double s : new double[]{36, 38.6, 45, 49.2, 52.8, 60}) {
             for (double scale : new double[]{1, 1.25, 1.5}) {
                 double[] yard = {0, 0, 6 * s, 6 * s};
-                double margin = .35 * s * scale, size = 6 * s * scale;
+                double margin = .25 * s * scale, size = 6 * s * scale;   // the coloured frame around the white castle
                 java.awt.Rectangle[] ink = new java.awt.Rectangle[4];
                 for (int number = 0; number < 4; number++) {
                     double[] spot = BoardPanel.castleSpot(yard, number, s, scale);
