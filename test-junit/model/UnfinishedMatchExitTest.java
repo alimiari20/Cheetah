@@ -177,9 +177,13 @@ class UnfinishedMatchExitTest {
                     dialog.dispose();
                     continue;
                 }
-                JButton next = button(dialog, b -> b.isEnabled()
-                        && (b.getText().startsWith("ROLL FOR ") || b.getText().startsWith("START GAME")));
+                JButton next = button(dialog, b -> b.isEnabled() && b.getText().startsWith("START GAME"));
                 if (next != null) next.doClick(0);
+                // The first-player dialog has no roll button: a human rolls with Enter (or by clicking the die).
+                var rollDie = dialog.getRootPane().getActionMap().get("rollDie");
+                if (rollDie != null && dialog.isShowing()) {
+                    rollDie.actionPerformed(new java.awt.event.ActionEvent(dialog, 0, "ENTER"));
+                }
             }
         });
         timer.start();

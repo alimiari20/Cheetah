@@ -63,7 +63,7 @@ public final class GameEngine {
             int starterIndex,
             List<PlayerColor> selectedColors) {
 
-        validatePlayers(names, starterIndex, selectedColors);
+        validatePlayers(difficulty, names, starterIndex, selectedColors);
         return createSession(
             boards.load(difficulty),
             names,
@@ -82,7 +82,10 @@ public final class GameEngine {
             List<PlayerColor> selectedColors,
             Random random) {
 
-        validatePlayers(names, starterIndex, selectedColors);
+        validatePlayers(difficulty, names, starterIndex, selectedColors);
+        if (random == null) {
+            throw new IllegalArgumentException("A random source is required");
+        }
 
         return createSession(
             boards.createGameBoard(difficulty, random),
@@ -103,10 +106,14 @@ public final class GameEngine {
     }
 
     private static void validatePlayers(
+            Difficulty difficulty,
             List<String> names,
             int starterIndex,
             List<PlayerColor> selectedColors) {
         int count = validatePlayerCount(names);
+        if (difficulty == null) {
+            throw new IllegalArgumentException("Choose a difficulty");
+        }
         if (selectedColors == null
                 || selectedColors.size() != count
                 || new HashSet<>(selectedColors).size()
@@ -463,7 +470,8 @@ public final class GameEngine {
         if (index != old) session.clearArrival();
         piece.place(board, index);
 
-        List<String> captures = captureOpponents(session, piece);
+        // A piece that did not actually move (blocked at once, or a 0 shift) captures nobody.
+        List<String> captures = index == old ? List.of() : captureOpponents(session, piece);
 
         if (!captures.isEmpty()) {
             session.record(
@@ -947,6 +955,10 @@ public final class GameEngine {
             }
 
             session.phase(GameSession.Phase.FINISHED);
+            // The match is over: no extra roll, surprise UltraBoost roll or selectable piece is left waiting.
+            session.pendingExtraRolls(0);
+            session.ultraNextRoll(false);
+            session.mutableLegalMoves().clear();
 
             session.record(
                 "Game over! Winner: "

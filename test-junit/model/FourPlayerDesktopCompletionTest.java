@@ -81,11 +81,14 @@ class FourPlayerDesktopCompletionTest {
                                 button.doClick(0);
                                 break;
                             }
-                            if (text.startsWith("ROLL FOR ") || text.startsWith("START GAME")) {
+                            if (text.startsWith("START GAME")) {
                                 button.doClick(0);
                                 break;
                             }
                         }
+                        // The first-player dialog has no roll button: a human rolls with Enter (or by clicking the die).
+                        var rollDie = dialog.getRootPane().getActionMap().get("rollDie");
+                        if (rollDie != null) rollDie.actionPerformed(new java.awt.event.ActionEvent(dialog, 0, "ENTER"));
                     }
                 });
                 dialogs.start();

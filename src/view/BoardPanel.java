@@ -131,11 +131,30 @@ public final class BoardPanel extends JPanel {
         addMouseMotionListener(mouse);
     }
     private String pieceAt(MouseEvent event) {
+        // On a crowded square the click areas can overlap: a piece that can be chosen now wins,
+        // then the piece whose centre is nearest to the click (the topmost one on a tie).
+        Hit best = null;
+        boolean bestSelectable = false;
+        double bestDistance = 0;
         for (int i = hitTargets.size() - 1; i >= 0; i--) {
             Hit hit = hitTargets.get(i);
-            if (hit.contains(event.getX(), event.getY())) return hit.id();
+            if (!hit.contains(event.getX(), event.getY())) continue;
+            boolean selectable = selectable(hit.id());
+            double distance = Math.hypot(event.getX() - hit.x(), event.getY() - hit.y());
+            if (best == null || (selectable && !bestSelectable)
+                    || (selectable == bestSelectable && distance < bestDistance)) {
+                best = hit;
+                bestSelectable = selectable;
+                bestDistance = distance;
+            }
         }
-        return null;
+        return best == null ? null : best.id();
+    }
+
+    private boolean selectable(String id) {
+        return opponentSelectionIds.isEmpty()
+                ? session != null && session.legalPieceIds().contains(id)
+                : opponentSelectionIds.contains(id);
     }
 
     void setOnPreview(Consumer<String> callback) { onPreview=Objects.requireNonNull(callback); }
@@ -771,13 +790,19 @@ private void drawCastles(Graphics2D d, Board board,
 
     /**
      * Offset x, offset y, diameter and click radius of hero {@code index} when {@code count} heroes share
-     * a square. Two heroes stand side by side in the middle; three or four stand in a 2 x 2 grid.
+     * a square. Two heroes stand side by side in the middle; three or four stand in a 2 x 2 grid;
+     * five to nine (a crowded protected square) stand in a 3 x 3 grid, so no hero hides another.
      * The diameter stays on the small art at this display {@code scale}, because two big heroes would overlap.
      */
     static double[] sharedSpot(int index,int count,double s,double scale) {
         double small=SMALL_HERO_LIMIT/Math.max(scale,1e-6);
         if(count==2) {
             return new double[]{(index==0?-.21:.21)*s,.02*s,Math.min(s*.56,small),.21*s};   // click areas meet in the middle
+        }
+        if(count>4) {
+            double diameter=Math.min(s*.34,small);
+            int cell=index%9, rows=(Math.min(count,9)+2)/3;              // the used rows stay centred on the square
+            return new double[]{(cell%3-1)*.3*s,(cell/3-(rows-1)/2.0)*.3*s,diameter,Math.max(diameter*.5,6)};
         }
         double diameter=Math.min(s*.46,small);
         return new double[]{((index%2==0)?-.22:.22)*s,((index/2%2==0)?-.22:.22)*s,diameter,Math.max(diameter*.53,9)};
