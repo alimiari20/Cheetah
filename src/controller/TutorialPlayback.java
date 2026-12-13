@@ -5,6 +5,8 @@ import java.util.List;
 
 /** Playback clock and chapter navigation, driven by a single UI timer. */
 public final class TutorialPlayback {
+    /** The clock passed to {@code play}, {@code tick} and friends is in nanoseconds; positions are in milliseconds. */
+    private static final long NANOS_PER_MILLISECOND = 1_000_000;
     private final TutorialScript script;
     private final List<TutorialScript.Shot> shots;
     private int position;
@@ -42,7 +44,7 @@ public final class TutorialPlayback {
 
     public void tick(long now) {
         if (!playing) return;
-        position = (int)Math.min(script.duration(), origin + (now - started) / 1_000_000);
+        position = (int)Math.min(script.duration(), origin + (now - started) / NANOS_PER_MILLISECOND);
         if (position == script.duration()) playing = false;
     }
 
