@@ -15,14 +15,19 @@ public record QuestionTranslation(String prompt, List<String> choices, String ex
             throw new IllegalArgumentException("A translation requires four answers.");
         }
         choices.forEach(QuestionTranslation::requireText);
-        if (choices.stream().map(String::strip).map(value -> value.toLowerCase(Locale.ROOT))
-                .distinct().count() != choices.size()) {
-            throw new IllegalArgumentException("A translation requires four distinct answers.");
-        }
+        requireDistinct(choices);
     }
 
     QuestionTranslation inOrder(List<Integer> order) {
         return new QuestionTranslation(prompt, order.stream().map(choices::get).toList(), explanation);
+    }
+
+    /** No two answers may be the same, ignoring case and surrounding whitespace. */
+    private static void requireDistinct(List<String> choices) {
+        if (choices.stream().map(String::strip).map(value -> value.toLowerCase(Locale.ROOT))
+                .distinct().count() != choices.size()) {
+            throw new IllegalArgumentException("A translation requires four distinct answers.");
+        }
     }
 
     private static void requireText(String value) {
