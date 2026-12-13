@@ -59,13 +59,22 @@ public final class ReplayRecorder {
      * cleared since the previous frame. The notes go into the frame about to be recorded.
      */
     private SortedSet<String> trackDoubleBlockChanges() {
-        var blocks = new TreeSet<String>();
-        for (var player : game.players()) blocks.addAll(GameEngine.opponentDoubleBlocks(game, player.color()));
+        var blocks = currentDoubleBlocks();
         if (!frames.isEmpty()) {
             var priorBlocks = frames.get(frames.size()-1).doubleBlocks();
             for (String block : blocks) if (!priorBlocks.contains(block)) note("Double Block formed: " + block);
             for (String block : priorBlocks) if (!blocks.contains(block)) note("Double Block cleared: " + block);
         }
+        return blocks;
+    }
+
+    /**
+     * Every square held by a double block of any player, in sorted order. A player's own blocks
+     * are the opponent blocks seen by each of the other players.
+     */
+    private SortedSet<String> currentDoubleBlocks() {
+        var blocks = new TreeSet<String>();
+        for (var player : game.players()) blocks.addAll(GameEngine.opponentDoubleBlocks(game, player.color()));
         return blocks;
     }
 
