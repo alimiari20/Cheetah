@@ -12,6 +12,48 @@ import java.util.Set;
 public interface AiMoveStrategy {
     String choose(GameEngine engine, GameSession game, Random decisionRandom);
 
+    /** Tuning values for the AI. Kept in one place so each number has a name. */
+    final class Weights {
+        private Weights() {}
+
+        // Move scoring
+        /** A move that reaches the last square of the path. */
+        private static final double FINISH_SCORE = 120;
+        /** Points per square moved forward. */
+        private static final double PROGRESS_PER_STEP = 1.3;
+        /** Points per square of distance already travelled along the path. */
+        private static final double DISTANCE_PER_SQUARE = .27;
+        private static final double LEAVE_CASTLE_BONUS = 16;
+        private static final double SAFE_SQUARE_BONUS = 10;
+        private static final double HOME_PATH_BONUS = 10;
+        /** Hard AI: joining exactly one ally forms a double block. */
+        private static final double DOUBLE_BLOCK_BONUS = 14;
+        /** Hard AI: stacking on two or more allies. */
+        private static final double CROWDING_PENALTY = 4;
+        /** Landing on a lone opponent piece captures it. */
+        private static final double CAPTURE_BONUS = 30;
+        private static final double HARD_THREAT_PENALTY = 55;
+        private static final double MEDIUM_THREAT_PENALTY = 20;
+        /** Medium AI: flat threat when any opponent can reach the square within one die. */
+        private static final double MEDIUM_THREAT = .20;
+        /** Hard AI: base bonus for a piece on its home path close to the finish. */
+        private static final int FINISH_POTENTIAL_BASE = 8;
+
+        /** The highest value of a regular die. */
+        private static final int DIE_FACES = 6;
+
+        // Question answering: chance (out of 100) that the AI looks for the best answer
+        private static final int PERCENT = 100;
+        private static final int MEDIUM_AI_EASY_QUESTION = 65;
+        private static final int MEDIUM_AI_MEDIUM_QUESTION = 45;
+        private static final int MEDIUM_AI_HARD_QUESTION = 25;
+        private static final int HARD_AI_EASY_QUESTION = 90;
+        private static final int HARD_AI_MEDIUM_QUESTION = 75;
+        private static final int HARD_AI_HARD_QUESTION = 55;
+        /** Shorter words are ignored when matching an answer to the prompt. */
+        private static final int MIN_KEYWORD_LENGTH = 4;
+    }
+
     static AiMoveStrategy forLevel(AiLevel level) {
         return switch (level) {
             case EASY -> (engine, game, random) -> randomChoice(game.legalPieceIds(), random);
@@ -30,11 +72,19 @@ public interface AiMoveStrategy {
     /** This policy receives only the displayed prompt and choices, never the answer key. */
     static int answer(AiLevel level, Difficulty difficulty, String prompt, List<String> choices, Random random) {
         int chance = switch (level) {
-            case MEDIUM -> switch (difficulty) { case EASY -> 65; case MEDIUM -> 45; case HARD -> 25; };
-            case HARD -> switch (difficulty) { case EASY -> 90; case MEDIUM -> 75; case HARD -> 55; };
+            case MEDIUM -> switch (difficulty) {
+                case EASY -> Weights.MEDIUM_AI_EASY_QUESTION;
+                case MEDIUM -> Weights.MEDIUM_AI_MEDIUM_QUESTION;
+                case HARD -> Weights.MEDIUM_AI_HARD_QUESTION;
+            };
+            case HARD -> switch (difficulty) {
+                case EASY -> Weights.HARD_AI_EASY_QUESTION;
+                case MEDIUM -> Weights.HARD_AI_MEDIUM_QUESTION;
+                case HARD -> Weights.HARD_AI_HARD_QUESTION;
+            };
             default -> 0;
         };
-        if (random.nextInt(100) >= chance) return random.nextInt(choices.size());
+        if (random.nextInt(Weights.PERCENT) >= chance) return random.nextInt(choices.size());
         Set<String> words = words(prompt);
         int best = 0;
         var candidates = new java.util.ArrayList<Integer>();
@@ -52,7 +102,8 @@ public interface AiMoveStrategy {
 
     private static Set<String> words(String text) {
         return new java.util.HashSet<>(List.of(text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")))
-                .stream().filter(word -> word.length() >= 4).collect(java.util.stream.Collectors.toSet());
+                .stream().filter(word -> word.length() >= Weights.MIN_KEYWORD_LENGTH)
+                .collect(java.util.stream.Collectors.toSet());
     }
 
     private static String randomChoice(Set<String> ids, Random random) {
@@ -70,21 +121,22 @@ public interface AiMoveStrategy {
         List<String> track = board.path(piece.color());
         int index = engine.previewLandingIndex(game, piece);
         String square = track.get(index);
-        if (index == track.size() - 1) return 120;
+        if (index == track.size() - 1) return Weights.FINISH_SCORE;
         boolean safe = board.isSafe(square) || board.isHome(piece.color(), square);
-        double value = (index - piece.pathIndex()) * 1.3 + index * .27;
-        if (piece.state() == Piece.State.CASTLE) value += 16;
-        if (safe) value += 10;
-        if (board.isHome(piece.color(), square)) value += 10;
+        double value = (index - piece.pathIndex()) * Weights.PROGRESS_PER_STEP + index * Weights.DISTANCE_PER_SQUARE;
+        if (piece.state() == Piece.State.CASTLE) value += Weights.LEAVE_CASTLE_BONUS;
+        if (safe) value += Weights.SAFE_SQUARE_BONUS;
+        if (board.isHome(piece.color(), square)) value += Weights.HOME_PATH_BONUS;
         long allies = occupying(game.current(), board, square, piece);
-        if (hard && allies == 1) value += 14;
-        if (hard && allies > 1) value -= 4;
+        if (hard && allies == 1) value += Weights.DOUBLE_BLOCK_BONUS;
+        if (hard && allies > 1) value -= Weights.CROWDING_PENALTY;
         if (safe || allies > 0) return value + (hard ? finishPotential(board, piece, index) : 0);
         for (Player opponent : game.players()) {
             if (opponent.color() == piece.color()) continue;
             long occupying = occupying(opponent, board, square, null);
-            if (occupying == 1) value += 30;
-            value -= threat(game, opponent, square, hard) * (hard ? 55 : 20);
+            if (occupying == 1) value += Weights.CAPTURE_BONUS;
+            value -= threat(game, opponent, square, hard)
+                    * (hard ? Weights.HARD_THREAT_PENALTY : Weights.MEDIUM_THREAT_PENALTY);
         }
         return value + (hard ? finishPotential(board, piece, index) : 0);
     }
@@ -107,9 +159,9 @@ public interface AiMoveStrategy {
             if (offset < 0) continue;
             int target = first + offset;
             int distance = offset + 1;
-            if (!hard && distance > 6) continue;
+            if (!hard && distance > Weights.DIE_FACES) continue;
             if (path.subList(foe.pathIndex() + 1, target + 1).stream().noneMatch(blocks::contains)) {
-                if (!hard) return .20;
+                if (!hard) return Weights.MEDIUM_THREAT;
                 reaches.add(distance);
             }
         }
@@ -125,6 +177,7 @@ public interface AiMoveStrategy {
     private static double finishPotential(Board board, Piece piece, int index) {
         List<String> path = board.path(piece.color());
         int remaining = path.size() - index - 1;
-        return board.isHome(piece.color(), path.get(index)) && remaining <= 6 ? 8 + (6 - remaining) : 0;
+        return board.isHome(piece.color(), path.get(index)) && remaining <= Weights.DIE_FACES
+                ? Weights.FINISH_POTENTIAL_BASE + (Weights.DIE_FACES - remaining) : 0;
     }
 }
