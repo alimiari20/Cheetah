@@ -1,9 +1,11 @@
 package model;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -125,8 +127,11 @@ public interface AiMoveStrategy {
     }
 
     private static String best(GameEngine engine, GameSession game, boolean hard) {
+        // Score each piece once; comparing inside max() would score both sides of every comparison again.
+        Map<String, Double> scores = new HashMap<>();
+        for (String id : game.legalPieceIds()) scores.put(id, score(engine, game, game.findPiece(id), hard));
         return game.legalPieceIds().stream()
-                .max(Comparator.<String>comparingDouble(id -> score(engine, game, game.findPiece(id), hard))
+                .max(Comparator.<String>comparingDouble(scores::get)
                         .thenComparing(Comparator.naturalOrder())).orElse(null);
     }
 
@@ -136,11 +141,12 @@ public interface AiMoveStrategy {
         int index = engine.previewLandingIndex(game, piece);
         String square = track.get(index);
         if (index == track.size() - 1) return Weights.FINISH_SCORE;
-        boolean safe = board.isSafe(square) || board.isHome(piece.color(), square);
+        boolean homePath = board.isHome(piece.color(), square);
+        boolean safe = board.isSafe(square) || homePath;
         double value = (index - piece.pathIndex()) * Weights.PROGRESS_PER_STEP + index * Weights.DISTANCE_PER_SQUARE;
         if (piece.state() == Piece.State.CASTLE) value += Weights.LEAVE_CASTLE_BONUS;
         if (safe) value += Weights.SAFE_SQUARE_BONUS;
-        if (board.isHome(piece.color(), square)) value += Weights.HOME_PATH_BONUS;
+        if (homePath) value += Weights.HOME_PATH_BONUS;
         long allies = occupying(game.current(), board, square, piece);
         if (hard && allies == 1) value += Weights.DOUBLE_BLOCK_BONUS;
         if (hard && allies > 1) value -= Weights.CROWDING_PENALTY;
@@ -172,7 +178,7 @@ public interface AiMoveStrategy {
     private static double threat(GameSession game, Player opponent, String square, boolean hard) {
         Board board = game.board();
         if (board.isHome(opponent.color(), square)) return 0;
-        Set<String> blocks = GameEngine.opponentDoubleBlocks(game, opponent.color());
+        Set<String> blocks = null;   // built only once some foe can actually reach the square
         Set<Integer> reaches = new HashSet<>();
         for (Piece foe : opponent.pieces()) {
             if (foe.state() != Piece.State.TRACK) continue;
@@ -183,6 +189,7 @@ public interface AiMoveStrategy {
             int target = first + offset;
             int distance = offset + 1;
             if (!hard && distance > Weights.DIE_FACES) continue;
+            if (blocks == null) blocks = GameEngine.opponentDoubleBlocks(game, opponent.color());
             if (path.subList(foe.pathIndex() + 1, target + 1).stream().noneMatch(blocks::contains)) {
                 if (!hard) return Weights.MEDIUM_THREAT;
                 reaches.add(distance);
