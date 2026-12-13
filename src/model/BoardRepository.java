@@ -38,10 +38,7 @@ public final class BoardRepository {
 
     private Board parse(Difficulty difficulty) {
 
-        String path =
-            "/com/cheetahludo/model/data/"
-            + difficulty.name().toLowerCase(Locale.ROOT)   // not the computer's language: in Turkish "MEDIUM" would become "medıum"
-            + ".tsv";
+        String path = resourcePath(difficulty);
 
         InputStream input =
             BoardRepository.class.getResourceAsStream(path);
@@ -157,6 +154,13 @@ public final class BoardRepository {
             castles,
             starts
         );
+    }
+
+    /** Classpath location of a difficulty's board template, for example {@code .../data/medium.tsv}. */
+    private static String resourcePath(Difficulty difficulty) {
+        return "/com/cheetahludo/model/data/"
+            + difficulty.name().toLowerCase(Locale.ROOT)   // not the computer's language: in Turkish "MEDIUM" would become "medıum"
+            + ".tsv";
     }
 
     private static PlayerColor color(String value) {
