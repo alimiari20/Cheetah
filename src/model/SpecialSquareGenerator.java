@@ -55,8 +55,15 @@ public final class SpecialSquareGenerator {
     public Board generate(Board template, Random random, List<Placement> placements) {
         Objects.requireNonNull(template, "template");
         int extraRings = template.difficulty().extraPlacementRings();
-        return generate(template, random, placements, cell ->
-                ORIGINAL_TRACK - Math.max(0, extraRings - distanceFromEdge(template.size(), cell)));
+        return generate(template, random, placements, cell -> trackOf(cell, template.size(), extraRings));
+    }
+
+    /**
+     * The track a cell belongs to: each ring added around the original board, counted from the
+     * outer edge, is one track further out. Cells inside the added rings are on the original track.
+     */
+    private static int trackOf(Board.Cell cell, int boardSize, int extraRings) {
+        return ORIGINAL_TRACK - Math.max(0, extraRings - distanceFromEdge(boardSize, cell));
     }
 
     /** Applies the same eligibility and placement rules with a supplied track classifier. */
