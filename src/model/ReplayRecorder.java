@@ -38,6 +38,19 @@ public final class ReplayRecorder {
                         SurpriseOutcome surprise, int opponentDie) {
         var positions = game.players().stream().flatMap(p -> p.pieces().stream()).map(Piece::pathIndex).toList();
         List<Replay.Motion> motions = buildMotions(positions, capture, surprise);
+        var blocks = trackDoubleBlockChanges();
+        frames.add(new Replay.Frame(kind, TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started),
+                game.turn(), game.currentIndex(), game.phase(), dice, game.pendingExtraRolls(), game.isUltraNextRoll(),
+                game.consecutiveSixes(), positions, game.ranking(), List.copyOf(blocks), messages, motions, answer,
+                surprise, opponentDie));
+        messages.clear();
+    }
+
+    /**
+     * Collects every double block on the board, in sorted order, and notes each block that formed or
+     * cleared since the previous frame. The notes go into the frame about to be recorded.
+     */
+    private SortedSet<String> trackDoubleBlockChanges() {
         var blocks = new TreeSet<String>();
         for (var player : game.players()) blocks.addAll(GameEngine.opponentDoubleBlocks(game, player.color()));
         if (!frames.isEmpty()) {
@@ -45,11 +58,7 @@ public final class ReplayRecorder {
             for (String block : blocks) if (!priorBlocks.contains(block)) note("Double Block formed: " + block);
             for (String block : priorBlocks) if (!blocks.contains(block)) note("Double Block cleared: " + block);
         }
-        frames.add(new Replay.Frame(kind, TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started),
-                game.turn(), game.currentIndex(), game.phase(), dice, game.pendingExtraRolls(), game.isUltraNextRoll(),
-                game.consecutiveSixes(), positions, game.ranking(), List.copyOf(blocks), messages, motions, answer,
-                surprise, opponentDie));
-        messages.clear();
+        return blocks;
     }
 
     /**
