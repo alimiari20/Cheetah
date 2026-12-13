@@ -95,11 +95,6 @@ public final class UiKit {
     }
     public static JPanel transparent(){return transparent(new FlowLayout());}
     public static JPanel transparent(LayoutManager layout){JPanel p=new JPanel(layout);p.setOpaque(false);return p;}
-    public static JPanel padded(JComponent component,int pad){JPanel p=transparent(new BorderLayout());p.setBorder(new EmptyBorder(pad,pad,pad,pad));p.add(component);return p;}
-    public static JLabel chip(String text,Color foreground) {
-        JLabel l=Theme.label(text,11,Font.BOLD,foreground);l.setOpaque(true);
-        Theme.background(l,SECONDARY);l.setBorder(new EmptyBorder(6,12,6,12));return l;
-    }
     /** Consistent dark modal used for confirmations and special effects. */
     public static void notice(JFrame owner,String title,String headline,String message,String closeLabel){
         notice(owner,title,headline,message,closeLabel,0);
