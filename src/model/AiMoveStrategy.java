@@ -181,8 +181,10 @@ public interface AiMoveStrategy {
 
     private static double finishPotential(Board board, Piece piece, int index) {
         List<String> path = board.path(piece.color());
-        int remaining = path.size() - index - 1;
-        return board.isHome(piece.color(), path.get(index)) && remaining <= Weights.DIE_FACES
-                ? Weights.FINISH_POTENTIAL_BASE + (Weights.DIE_FACES - remaining) : 0;
+        boolean onHomePath = board.isHome(piece.color(), path.get(index));
+        if (!onHomePath) return 0;
+        int squaresToFinish = path.size() - index - 1;
+        if (squaresToFinish > Weights.DIE_FACES) return 0;
+        return Weights.FINISH_POTENTIAL_BASE + (Weights.DIE_FACES - squaresToFinish);
     }
 }
