@@ -36,7 +36,7 @@ public final class ReplayRecorder {
 
     private void record(Replay.Kind kind, DiceRoll dice, CaptureMove capture, Replay.Answer answer,
                         SurpriseOutcome surprise, int opponentDie) {
-        var positions = game.players().stream().flatMap(p -> p.pieces().stream()).map(Piece::pathIndex).toList();
+        var positions = piecePositions();
         List<Replay.Motion> motions = buildMotions(positions, capture, surprise);
         var blocks = trackDoubleBlockChanges();
         frames.add(new Replay.Frame(kind, TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started),
@@ -44,6 +44,14 @@ public final class ReplayRecorder {
                 game.consecutiveSixes(), positions, game.ranking(), List.copyOf(blocks), messages, motions, answer,
                 surprise, opponentDie));
         messages.clear();
+    }
+
+    /**
+     * Path index of every piece (-1 in the castle), player by player and piece by piece.
+     * {@link Replay#piece} uses the same order to find a piece from its position in this list.
+     */
+    private List<Integer> piecePositions() {
+        return game.players().stream().flatMap(p -> p.pieces().stream()).map(Piece::pathIndex).toList();
     }
 
     /**
