@@ -16,7 +16,12 @@ public final class Player {
     public String name() { return name; }
     public PlayerColor color() { return color; }
     public List<Piece> pieces() { return pieces; }
-    public long finishedCount() { return pieces.stream().filter(p -> p.state() == Piece.State.FINISHED).count(); }
-    public long castleCount() { return pieces.stream().filter(p -> p.state() == Piece.State.CASTLE).count(); }
+    public long finishedCount() { return countInState(Piece.State.FINISHED); }
+    public long castleCount() { return countInState(Piece.State.CASTLE); }
     public boolean hasFinished() { return finishedCount() == pieces.size(); }
+
+    /** How many of this player's pieces are in the given state. */
+    private long countInState(Piece.State state) {
+        return pieces.stream().filter(p -> p.state() == state).count();
+    }
 }
