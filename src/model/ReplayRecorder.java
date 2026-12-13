@@ -37,18 +37,7 @@ public final class ReplayRecorder {
     private void record(Replay.Kind kind, DiceRoll dice, CaptureMove capture, Replay.Answer answer,
                         SurpriseOutcome surprise, int opponentDie) {
         var positions = game.players().stream().flatMap(p -> p.pieces().stream()).map(Piece::pathIndex).toList();
-        List<Replay.Motion> motions = new ArrayList<>();
-        if (!frames.isEmpty()) {
-            List<Integer> before = frames.get(frames.size()-1).positions();
-            for (int i=0; i<positions.size(); i++) {
-                int from = before.get(i), to = positions.get(i);
-                if (from == to) continue;
-                Piece piece = Replay.piece(game, i);
-                boolean captured = capture != null && capture.victims().contains(piece);
-                boolean jump = surprise == SurpriseOutcome.DIRECT_FINISH;
-                motions.add(new Replay.Motion(i, route(piece, from, to, jump), captured));
-            }
-        }
+        List<Replay.Motion> motions = buildMotions(positions, capture, surprise);
         var blocks = new TreeSet<String>();
         for (var player : game.players()) blocks.addAll(GameEngine.opponentDoubleBlocks(game, player.color()));
         if (!frames.isEmpty()) {
@@ -61,6 +50,26 @@ public final class ReplayRecorder {
                 game.consecutiveSixes(), positions, game.ranking(), List.copyOf(blocks), messages, motions, answer,
                 surprise, opponentDie));
         messages.clear();
+    }
+
+    /**
+     * One motion per piece whose position differs from the previous frame, in piece order.
+     * The first frame has nothing to compare against, so it has no motions.
+     */
+    private List<Replay.Motion> buildMotions(List<Integer> positions, CaptureMove capture,
+                                             SurpriseOutcome surprise) {
+        List<Replay.Motion> motions = new ArrayList<>();
+        if (frames.isEmpty()) return motions;
+        List<Integer> before = frames.get(frames.size()-1).positions();
+        for (int i=0; i<positions.size(); i++) {
+            int from = before.get(i), to = positions.get(i);
+            if (from == to) continue;
+            Piece piece = Replay.piece(game, i);
+            boolean captured = capture != null && capture.victims().contains(piece);
+            boolean jump = surprise == SurpriseOutcome.DIRECT_FINISH;
+            motions.add(new Replay.Motion(i, route(piece, from, to, jump), captured));
+        }
+        return motions;
     }
 
     private List<String> route(Piece piece, int from, int to, boolean jump) {
