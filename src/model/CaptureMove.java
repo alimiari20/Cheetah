@@ -37,10 +37,7 @@ public record CaptureMove(Piece attacker, List<Board.Position> route, List<Piece
 
         public CaptureMove resolved(boolean relocation) {
             if (attacker.state() != Piece.State.TRACK || origin < 0) return null;
-            String landing = attacker.squareId(board);
-            List<Piece> victims = occupied.entrySet().stream()
-                    .filter(e -> e.getKey().state() == Piece.State.CASTLE && landing.equals(e.getValue()))
-                    .map(Map.Entry::getKey).sorted(java.util.Comparator.comparing(Piece::id)).toList();
+            List<Piece> victims = capturedOn(attacker.squareId(board));
             if (victims.isEmpty()) return null;
             List<Board.Position> route = new ArrayList<>();
             List<String> path = attacker.route(board);
@@ -54,6 +51,13 @@ public record CaptureMove(Piece attacker, List<Board.Position> route, List<Piece
                 if (i == end) break;
             }
             return new CaptureMove(attacker, route, victims);
+        }
+
+        /** Opponent pieces that stood on {@code landing} before the move and are now back in their castle, by ID. */
+        private List<Piece> capturedOn(String landing) {
+            return occupied.entrySet().stream()
+                    .filter(e -> e.getKey().state() == Piece.State.CASTLE && landing.equals(e.getValue()))
+                    .map(Map.Entry::getKey).sorted(java.util.Comparator.comparing(Piece::id)).toList();
         }
     }
 }
