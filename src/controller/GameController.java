@@ -1116,12 +1116,7 @@ private void resolveSpecial(
             try {
                 var entry = history.save(session);
                 matchSaved = true;
-                info = "Game saved in your local match history.";
-                try {
-                    replays.save(entry, recorder.complete());
-                } catch (IOException | RuntimeException ex) {
-                    info = "Game saved, but its replay could not be saved.";
-                }
+                info = saveReplay(entry);
                 break;
             } catch (IOException | SecurityException ex) {
                 info = "Could not save local history: " + ex.getMessage();
@@ -1131,7 +1126,20 @@ private void resolveSpecial(
         }
         view.stopObservingSession();
         view.showMatchEnd(session, info);
-    
+
+    }
+
+    /**
+     * Saves the finished match's replay next to its history entry and returns the message for the end screen.
+     * A replay that cannot be saved does not undo the saved history.
+     */
+    private String saveReplay(HistoryRepository.Entry entry) {
+        try {
+            replays.save(entry, recorder.complete());
+            return "Game saved in your local match history.";
+        } catch (IOException | RuntimeException ex) {
+            return "Game saved, but its replay could not be saved.";
+        }
     }
 
     @Override
