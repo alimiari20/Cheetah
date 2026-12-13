@@ -78,7 +78,7 @@ public final class SpecialSquareGenerator {
 
             // Only ordinary shared-track cells can ever be chosen. The board's
             // arrows, starts, home paths and geometry are immutable.
-            if ("track".equals(cell.type()) && "-".equals(cell.symbol())) {
+            if (isEligibleForPlacement(cell)) {
                 int lane = trackFor.applyAsInt(cell);
                 available.computeIfAbsent(lane, key -> new ArrayList<>()).add(cell.id());
             }
@@ -101,6 +101,11 @@ public final class SpecialSquareGenerator {
         return Math.min(
             Math.min(cell.row() - 1, cell.column() - 1),
             Math.min(size - cell.row(), size - cell.column()));
+    }
+
+    /** An ordinary shared-track cell with no symbol; starts, arrows, home paths and castles never qualify. */
+    private static boolean isEligibleForPlacement(Board.Cell cell) {
+        return "track".equals(cell.type()) && "-".equals(cell.symbol());
     }
 
     private static boolean isMovableSpecial(String symbol) {
