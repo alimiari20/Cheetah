@@ -50,13 +50,18 @@ public final class FirstPlayerSelection {
             tieRound = false;
             return Result.WINNER;
         }
+        startTieRound(tied);
+        return Result.TIE;
+    }
+
+    /** Starts a new round in which only the tied players roll again, from the first of them, with their dice cleared. */
+    private void startTieRound(List<Integer> tied) {
         round++;
         tieRound = true;
         contenders.clear();
         contenders.addAll(tied);
         turn = 0;
         for (int player : tied) rolls[player] = 0;
-        return Result.TIE;
     }
 
     /** The players of the current round who rolled its highest die, in turn order. */
