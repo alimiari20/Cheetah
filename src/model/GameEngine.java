@@ -823,7 +823,7 @@ public final class GameEngine {
             prepareNextRoll(session, "Immediate surprise UltraBoost roll!");
             return;
         }
-        if (session.pendingExtraRolls() > 0 && !session.current().hasFinished()) {
+        if (canUseExtraRoll(session)) {
             session.pendingExtraRolls(session.pendingExtraRolls() - 1);
             prepareNextRoll(session, session.current().name() + " gets an extra roll!");
             return;
@@ -838,6 +838,11 @@ public final class GameEngine {
         }
 
         advanceTurn(session);
+    }
+
+    /** The current player has an earned extra roll waiting and still has pieces to move. */
+    private static boolean canUseExtraRoll(GameSession session) {
+        return session.pendingExtraRolls() > 0 && !session.current().hasFinished();
     }
 
     private void prepareNextRoll(GameSession session, String message) {
