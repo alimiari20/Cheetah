@@ -28,6 +28,7 @@ class ColorBlindButtonTest {
 
     @AfterEach
     void removeTemporarySettings() throws Exception {
+        if (ColorBlindMode.isOn()) ColorBlindMode.button(settings).doClick();   // later tests expect the heroes
         settings.removeNode();
         Messages.apply(false);
     }

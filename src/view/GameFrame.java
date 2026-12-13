@@ -100,8 +100,6 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final PauseOverlay pauseOverlay=new PauseOverlay();
     private boolean paused;                    // the paused time itself is kept by GameSession
     private final JLabel diceDetails=Theme.label("Roll to begin",12,Font.BOLD,TEXT);
-    private final JLabel movementTitle =
-            Theme.label("AVAILABLE MOVES", 11, Font.BOLD, MUTED);
     private final JLabel resultValue =
             Theme.label("–", 30, Font.BOLD, ACCENT);
 
@@ -128,7 +126,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JPanel leftPlayers=UiKit.transparent();
     private final JPanel rightPlayers=UiKit.transparent();
     private final DieFace regularFace=new DieFace(),specialFace=new DieFace();
-    // the game's own bar (menu, pause, mode, clock, exit) sits in the top row next to the theme and language controls,
+    // the game's own bar (menu, pause, eye, mode, clock) sits in the top row next to the theme and language controls,
     // so the board gets the height that a second row would take
     private final JPanel gameBar=UiKit.transparent(new BorderLayout(12,0));
     private final JLabel multiplier=Theme.label("",12,Font.BOLD,ACCENT);
@@ -261,27 +259,25 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     private JPanel buildGameScreen(){
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(10,6));
-        root.setBorder(new EmptyBorder(6,14,8,14));
+        root.setBorder(new EmptyBorder(4,14,4,14));                // thin edges: the board gets the height
+        // MENU leaves the game (the pause screen can leave it too), so there is no separate EXIT GAME button
         JButton menu=Theme.button("⌂  MENU",false);menu.addActionListener(e->{if(actions!=null)actions.showMenu();});
-        JButton exit=Theme.button("EXIT GAME",false);exit.addActionListener(e->{if(actions!=null)actions.showMenu();});
         JButton pause=Theme.button("",false);pause.addActionListener(e->setPaused(true));
         pause.setIcon(new PauseIcon());Messages.bind(pause, () -> pause.setToolTipText(Messages.get("Pause (Esc)")));               // just the pause symbol
         // one row only: these controls go into the top row of the window (see gameBar), not above the board
-        for(JButton b:new JButton[]{menu,exit}){b.setFont(Theme.font(11,Font.BOLD));b.setPreferredSize(new Dimension(b.getPreferredSize().width,30));}
+        menu.setFont(Theme.font(11,Font.BOLD));menu.setPreferredSize(new Dimension(menu.getPreferredSize().width,30));
         pause.setPreferredSize(new Dimension(48,30));
-        JButton colorBlind=ColorBlindMode.button();                 // eye: show a shape for each team (colour-blind mode)
-        ColorBlindMode.whenChanged(boardPanel::repaint);
+        JButton colorBlind=ColorBlindMode.button();                 // eye: a team sign on every hero's head (colour-blind mode)
+        ColorBlindMode.whenChanged(this::repaint);                   // board, player cards and LAST MOVES show the signs
         JPanel leftButtons=UiKit.transparent(new FlowLayout(FlowLayout.LEFT,8,3));
         leftButtons.add(menu);leftButtons.add(pause);leftButtons.add(colorBlind);leftButtons.add(Box.createHorizontalStrut(6));leftButtons.add(modeLabel);
         JPanel rightSide=UiKit.transparent(new FlowLayout(FlowLayout.RIGHT,10,3));
-        rightSide.add(clockLabel);rightSide.add(exit);
+        rightSide.add(clockLabel);rightSide.add(Box.createVerticalStrut(30));   // same row height as the buttons, so the clock lines up with them
         gameBar.add(leftButtons,BorderLayout.WEST);gameBar.add(rightSide,BorderLayout.EAST);
 
-        // centre: the board itself, as big as possible (no extra frame around it)
+        // centre: the board itself, as big as possible: it takes the whole height (the clock and the legend are at the side)
         boardPanel.setOpaque(false);boardPanel.setPreferredSize(new Dimension(640,640));
-        JPanel centre=UiKit.transparent(new BorderLayout(0,4));
-        centre.add(boardPanel,BorderLayout.CENTER);centre.add(boardGuide,BorderLayout.SOUTH);
-        root.add(centre,BorderLayout.CENTER);
+        root.add(boardPanel,BorderLayout.CENTER);
 
         // left side: players + the dice
         leftPlayers.setLayout(new BoxLayout(leftPlayers,BoxLayout.Y_AXIS));
@@ -330,35 +326,42 @@ public final class GameFrame extends JFrame implements GameObserver {
         log.setOpaque(false);log.getViewport().setOpaque(false);log.setBorder(BorderFactory.createEmptyBorder());
         log.getVerticalScrollBar().setUnitIncrement(12);
         historyCard.add(log,BorderLayout.CENTER);
-        root.add(sideColumn(rightPlayers,historyCard),BorderLayout.LINE_END);
+        // under the history: the legend of the special squares (it used to take a row under the board)
+        JPanel infoCard=new UiKit.GlassCard(new BorderLayout());
+        infoCard.setBorder(new EmptyBorder(10,14,10,14));
+        infoCard.add(boardGuide,BorderLayout.CENTER);
+        JPanel rightCards=UiKit.transparent(new BorderLayout(0,12));
+        rightCards.add(historyCard,BorderLayout.CENTER);rightCards.add(infoCard,BorderLayout.SOUTH);
+        root.add(sideColumn(rightPlayers,rightCards),BorderLayout.LINE_END);
         return root;
     }
-    /** One-line legend of the special squares under the board, drawn with the same pixel icons as the board. */
-    private static final class BoardGuide extends JComponent {
-        private static final String[][] ITEMS={{"star","Protected"},{"question","Question"},{"surprise","Surprise"},{"start","Start"},{"arrow","Home entry"}};
-        BoardGuide(){setPreferredSize(new Dimension(400,26));setMinimumSize(new Dimension(200,26));}
+    /** Legend of the special squares in two columns at the side of the board, drawn with the same pixel icons as the board. */
+    static final class BoardGuide extends JComponent {
+        static final String[][] ITEMS={{"star","Protected"},{"question","Question"},{"surprise","Surprise"},{"start","Start"},{"arrow","Home entry"}};
+        static final int ROW=22;
+        BoardGuide(){
+            int rows=(ITEMS.length+1)/2;
+            setPreferredSize(new Dimension(180,rows*ROW));setMinimumSize(new Dimension(150,rows*ROW));
+        }
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();
             d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            d.setFont(Theme.font(12,Font.BOLD));
-            paintItems(d, ITEMS, getHeight()/2);
+            d.setFont(Theme.font(11,Font.BOLD));
+            boolean rtl=!getComponentOrientation().isLeftToRight();      // Hebrew: the columns read from the right
+            int column=getWidth()/2;
+            for(int i=0;i<ITEMS.length;i++){
+                int left=(i%2==0)!=rtl ? 0 : column, y=(i/2)*ROW+ROW/2;
+                String text=Messages.get(ITEMS[i][1]);
+                if(rtl){
+                    int iconX=left+column-11, textWidth=d.getFontMetrics().stringWidth(text);
+                    BoardPanel.paintLegendIcon(d,ITEMS[i][0],iconX,y,20);
+                    d.setColor(MUTED.color());d.drawString(text,iconX-14-textWidth,y+4);
+                }else{
+                    BoardPanel.paintLegendIcon(d,ITEMS[i][0],left+10,y,20);
+                    d.setColor(MUTED.color());d.drawString(text,left+24,y+4);
+                }
+            }
             d.dispose();
-        }
-        private void paintItems(Graphics2D d, String[][] items, int y) {
-            FontMetrics fm=d.getFontMetrics();
-            int gap=26, total=0;
-            for(String[] item:items) total+=22+fm.stringWidth(Messages.get(item[1]));
-            total+=gap*(items.length-1);
-            int x=(getWidth()-total)/2;
-            if (!Theme.isDarkMode()) {
-                d.setColor(SECONDARY.color());
-                d.fillRoundRect(Math.max(0,x-7),y-13,Math.min(getWidth(),total+14),26,12,12);
-            }
-            for(String[] item:items){
-                BoardPanel.paintLegendIcon(d,item[0],x+9,y,22);
-                d.setColor(MUTED.color());d.drawString(Messages.get(item[1]),x+22,y+5);
-                x+=22+fm.stringWidth(Messages.get(item[1]))+gap;
-            }
         }
     }
     private static final String[] HERO_NAMES={"Knight","Wizard","Archer","Lancer"};
@@ -457,7 +460,10 @@ public final class GameFrame extends JFrame implements GameObserver {
         public int getIconWidth(){return 10;} public int getIconHeight(){return 16;}
         public void paintIcon(Component c,Graphics g,int x,int y){
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            d.setColor(color);d.fillOval(x,y+4,9,9);d.dispose();
+            PlayerColor team=ColorBlindMode.isOn()?ColorBlindMode.teamOf(color):null;   // colour-blind mode: the team's sign
+            if(team!=null) ColorBlindMode.paintMark(d,team,x,y+4,1);
+            else {d.setColor(color);d.fillOval(x,y+4,9,9);}
+            d.dispose();
         }
     }
     /** Side column: player cards on top, the given card fills the rest of the height (no empty space). */
@@ -802,7 +808,9 @@ public final class GameFrame extends JFrame implements GameObserver {
                 boolean home=piece.state()==Piece.State.FINISHED, out=piece.state()!=Piece.State.CASTLE;
                 // draw the hero on its own small image first, so a pale hero fades evenly
                 java.awt.image.BufferedImage img=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
-                Graphics2D h2=img.createGraphics();BoardPanel.paintHero(h2,piece.number(),team,32,32,28,false);h2.dispose();
+                Graphics2D h2=img.createGraphics();
+                ColorBlindMode.onGameScreen(()->BoardPanel.paintHero(h2,piece.number(),team,32,32,28,false));   // with the team sign when the eye is on
+                h2.dispose();
                 Composite old=d.getComposite();
                 if(out) d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,.3f*light));    // left the castle: shown switched off
                 d.drawImage(img,(int)Math.round(cx-32),(int)Math.round(cy-32),null);
