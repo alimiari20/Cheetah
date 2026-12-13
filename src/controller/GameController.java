@@ -838,25 +838,14 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     private void performSelection(String pieceId) {
-        if(view.isCapturePlaying()) return;
+        if (view.isCapturePlaying()) return;
 
         if (isSelectingOpponentPiece()) {
             tryAction(() -> resolveOpponentSelection(pieceId));
             return;
         }
 
-
-        if (resolvingDialog
-
-                || session.phase()
-
-                    != GameSession.Phase.SELECT_PIECE
-
-                || !session.legalPieceIds().contains(pieceId)) {
-
-            return;
-
-        }
+        if (!canMovePiece(pieceId)) return;
 
         tryAction(() -> {
 
@@ -881,6 +870,13 @@ postMatchCheck();
 
         });
 
+    }
+
+    /** A normal move: no dialog is open, the dice are rolled, and the piece is one of the highlighted ones. */
+    private boolean canMovePiece(String pieceId) {
+        return !resolvingDialog
+                && session.phase() == GameSession.Phase.SELECT_PIECE
+                && session.legalPieceIds().contains(pieceId);
     }
 
     /**
