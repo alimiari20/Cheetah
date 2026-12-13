@@ -73,6 +73,15 @@ public interface AiMoveStrategy {
     static int answer(AiLevel level, Difficulty difficulty, String prompt, List<String> choices, Random random) {
         int chance = answerChance(level, difficulty);
         if (random.nextInt(Weights.PERCENT) >= chance) return random.nextInt(choices.size());
+        List<Integer> candidates = bestMatchingChoices(prompt, choices);
+        return candidates.get(random.nextInt(candidates.size()));
+    }
+
+    /**
+     * Indices of the choices sharing the most keywords with the prompt, in choice order.
+     * When no choice shares a keyword, every choice is a candidate.
+     */
+    private static List<Integer> bestMatchingChoices(String prompt, List<String> choices) {
         Set<String> words = words(prompt);
         int best = 0;
         var candidates = new java.util.ArrayList<Integer>();
@@ -85,7 +94,7 @@ public interface AiMoveStrategy {
             }
             if (matches == best) candidates.add(i);
         }
-        return candidates.get(random.nextInt(candidates.size()));
+        return candidates;
     }
 
     /** Chance (out of 100) that the AI looks for the best answer; 0 for players without an answer policy. */
