@@ -120,9 +120,15 @@ public final class SetupPage extends UiKit.GradientPage {
     }
     private void chooseCount(int n) {
         playerCount=n;for(int i=0;i<3;i++)((UiKit.GlowButton)countButtons[i]).setActive(i==n-2);
+        // two players start in opposite corners (red and yellow, green and blue); any colour can still be chosen after that
+        if(n==2)chooseColor(1,opposite(selectedColors[0]));
         for(int i=0;i<4;i++){playerRows[i].setVisible(i<n);names[i].setEnabled(i<n);}
         for(int i=0;i<3;i++)Messages.set(countButtons[i],(i+2)+" PLAYERS"+(i==n-2?"  ✓":""));
         updatePreview();revalidate();repaint();
+    }
+    /** The colour whose castle is in the opposite corner of the board. */
+    static PlayerColor opposite(PlayerColor color){
+        return PlayerColor.values()[(color.ordinal()+2)%PlayerColor.values().length];
     }
     private void chooseColor(int row,PlayerColor chosen){
         int other=-1;for(int i=0;i<4;i++)if(selectedColors[i]==chosen){other=i;break;}
