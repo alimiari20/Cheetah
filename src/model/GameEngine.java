@@ -306,10 +306,7 @@ public final class GameEngine {
             }
 
             int movement = stepsFor(session, piece);
-            if (movement <= 0
-                    || piece.pathIndex() + movement
-                        >= track.size()) {
-
+            if (!isMoveWithinTrack(piece, movement, track)) {
                 continue;
             }
 
@@ -336,6 +333,19 @@ public final class GameEngine {
             full.addAll(truncated);
         }
         return full;
+    }
+
+    /**
+     * A piece must move forward and may land at most on the last square of its track:
+     * finishing needs an exact roll, so a move past the end is not legal.
+     */
+    private static boolean isMoveWithinTrack(
+            Piece piece,
+            int movement,
+            List<String> track) {
+
+        return movement > 0
+                && piece.pathIndex() + movement < track.size();
     }
 
     /**
