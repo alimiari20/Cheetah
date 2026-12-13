@@ -155,9 +155,18 @@ public interface AiMoveStrategy {
         return value + (hard ? finishPotential(board, piece, index) : 0);
     }
 
+    /** How many of the player's pieces on the board stand on {@code square}, not counting {@code exclude}. */
     private static long occupying(Player player, Board board, String square, Piece exclude) {
-        return player.pieces().stream().filter(p -> p != exclude && p.state() != Piece.State.CASTLE
-                && p.state() != Piece.State.FINISHED && square.equals(p.squareId(board))).count();
+        return player.pieces().stream()
+                .filter(p -> p != exclude)
+                .filter(AiMoveStrategy::isOnBoard)
+                .filter(p -> square.equals(p.squareId(board)))
+                .count();
+    }
+
+    /** Neither waiting in the castle nor finished. */
+    private static boolean isOnBoard(Piece piece) {
+        return piece.state() != Piece.State.CASTLE && piece.state() != Piece.State.FINISHED;
     }
 
     private static double threat(GameSession game, Player opponent, String square, boolean hard) {

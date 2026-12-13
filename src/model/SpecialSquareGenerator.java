@@ -90,18 +90,26 @@ public final class SpecialSquareGenerator {
                 available.computeIfAbsent(lane, key -> new ArrayList<>()).add(cell.id());
             }
         }
-        for (List<String> candidates : available.values()) {
-            // The template's cells come from Map.copyOf, whose order changes on every run.
-            // Sorting first makes the same Random give the same board (reproducible tests).
-            Collections.sort(candidates);
-            Collections.shuffle(candidates, random);
-        }
+        shuffleCandidates(available, random);
 
         for (Placement placement : placements) {
             place(cells, available, placement.track(), placement.symbol(),
                 placement.specialColor(), placement.count());
         }
         return template.withCells(cells);
+    }
+
+    /**
+     * Puts each lane's candidate cells in a random order. The lanes are visited in the map's
+     * order, so the same Random always shuffles the same lane first.
+     */
+    private static void shuffleCandidates(Map<Integer, List<String>> available, Random random) {
+        for (List<String> candidates : available.values()) {
+            // The template's cells come from Map.copyOf, whose order changes on every run.
+            // Sorting first makes the same Random give the same board (reproducible tests).
+            Collections.sort(candidates);
+            Collections.shuffle(candidates, random);
+        }
     }
 
     private static int distanceFromEdge(int size, Board.Cell cell) {

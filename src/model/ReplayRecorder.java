@@ -99,19 +99,25 @@ public final class ReplayRecorder {
     }
 
     private List<String> route(Piece piece, int from, int to, boolean jump) {
-        var board = game.board();
-        var path = piece.route(board);
-        String castle = board.castleSlot(piece.color(), piece.number());
-        if (from < 0 || to < 0 || jump) {
-            var originPath = board.path(piece.color());
-            return List.of(from < 0 ? castle : originPath.get(from), to < 0 ? castle : path.get(to));
-        }
+        if (from < 0 || to < 0 || jump) return endpointsOnly(piece, from, to);
+        var path = piece.route(game.board());
         int step = Integer.compare(to, from);
         var result = new ArrayList<String>();
         for (int i=from; ; i+=step) {
             result.add(path.get(i));
             if (i == to) return result;
         }
+    }
+
+    /**
+     * A move into or out of the castle (position -1), or a direct jump: the animation goes straight
+     * from the first square to the last, so the route holds only those two.
+     */
+    private List<String> endpointsOnly(Piece piece, int from, int to) {
+        var board = game.board();
+        var path = piece.route(board);
+        String castle = board.castleSlot(piece.color(), piece.number());
+        return List.of(from < 0 ? castle : path.get(from), to < 0 ? castle : path.get(to));
     }
 
     public Replay complete() {

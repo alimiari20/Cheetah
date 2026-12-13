@@ -9,6 +9,8 @@ public final class QuestionBank {
     private final Map<Difficulty, List<Question>> remaining = new EnumMap<>(Difficulty.class);
     private final Random random;
     private final Random choiceRandom;
+    /** The four answers in the order they are stored; {@code Presentation.order} starts from it. */
+    private static final List<Integer> STORED_ANSWER_ORDER = List.of(0, 1, 2, 3);
 
     public QuestionBank(Random random) {
         this(random, bundledQuestions());
@@ -44,10 +46,9 @@ public final class QuestionBank {
     }
     public Presentation nextForPlay(Difficulty difficulty) {
         Question original = next(difficulty);
-        List<Integer> indices = List.of(0, 1, 2, 3);
-        if (choiceRandom == null) return new Presentation(original, original, indices);
+        if (choiceRandom == null) return new Presentation(original, original, STORED_ANSWER_ORDER);
 
-        var order = new ArrayList<>(indices);
+        var order = new ArrayList<>(STORED_ANSWER_ORDER);
         Collections.shuffle(order, choiceRandom);
         return new Presentation(original, reorderedChoices(original, order), order);
     }

@@ -78,6 +78,15 @@ final class ColorBlindMode {
         settings.flush();
     }
 
+    /** Saves the choice for the next game; if the settings cannot be written, the mode still works for this game. */
+    private static void saveQuietly(Preferences settings, boolean value) {
+        try {
+            save(settings, value);
+        } catch (BackingStoreException | SecurityException | IllegalStateException ignored) {
+            // the mode still works for this game even if it cannot be saved
+        }
+    }
+
     /** Runs after every change, for example to paint the board again. */
     static void whenChanged(Runnable listener) { listeners.add(listener); }
 
@@ -100,11 +109,7 @@ final class ColorBlindMode {
         Messages.bind(eye, () -> describe(eye));
         eye.addActionListener(e -> {
             on = !on;
-            try {
-                save(settings, on);
-            } catch (BackingStoreException | SecurityException | IllegalStateException ignored) {
-                // the mode still works for this game even if it cannot be saved
-            }
+            saveQuietly(settings, on);
             show(eye);
             for (Runnable listener : List.copyOf(listeners)) listener.run();
         });
