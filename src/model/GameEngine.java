@@ -884,12 +884,7 @@ public final class GameEngine {
 
     private void advanceTurn(GameSession session) {
 
-        session.dice(null);
-        session.ultraNextRoll(false);
-        session.pendingExtraRolls(0);
-        session.surpriseRollInProgress(false);
-        session.mutableLegalMoves().clear();
-        session.consecutiveSixes(0);
+        resetTurnState(session);
 
         PlayerColor[] clockwise = PlayerColor.values();
         int currentColor = session.current().color().ordinal();
@@ -926,6 +921,17 @@ public final class GameEngine {
 
      throw new IllegalStateException("No eligible player found");
     }
+
+    /** Clears the dice, pending rolls, legal moves and six counter before the next player's turn. */
+    private static void resetTurnState(GameSession session) {
+        session.dice(null);
+        session.ultraNextRoll(false);
+        session.pendingExtraRolls(0);
+        session.surpriseRollInProgress(false);
+        session.mutableLegalMoves().clear();
+        session.consecutiveSixes(0);
+    }
+
     void finishPieceDirectly(GameSession session, Piece piece) {
         piece.place(
             session.board(),
