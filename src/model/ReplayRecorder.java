@@ -51,7 +51,15 @@ public final class ReplayRecorder {
      * {@link Replay#piece} uses the same order to find a piece from its position in this list.
      */
     private List<Integer> piecePositions() {
-        return game.players().stream().flatMap(p -> p.pieces().stream()).map(Piece::pathIndex).toList();
+        // List.of gives a list that Replay.Frame keeps as it is, instead of copying it once more.
+        int count = 0;
+        for (Player player : game.players()) count += player.pieces().size();
+        Integer[] positions = new Integer[count];
+        int next = 0;
+        for (Player player : game.players()) {
+            for (Piece piece : player.pieces()) positions[next++] = piece.pathIndex();
+        }
+        return List.of(positions);
     }
 
     /**
@@ -84,8 +92,8 @@ public final class ReplayRecorder {
      */
     private List<Replay.Motion> buildMotions(List<Integer> positions, CaptureMove capture,
                                              SurpriseOutcome surprise) {
+        if (frames.isEmpty()) return List.of();
         List<Replay.Motion> motions = new ArrayList<>();
-        if (frames.isEmpty()) return motions;
         List<Integer> before = frames.get(frames.size()-1).positions();
         for (int i=0; i<positions.size(); i++) {
             int from = before.get(i), to = positions.get(i);
