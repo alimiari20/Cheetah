@@ -24,6 +24,20 @@ import model.SpecialSquareGenerator.Placement;
  */
 public abstract class BoardFactory {
 
+    /** Square colors of the three question levels (easy, medium, hard). */
+    private static final String EASY_QUESTION = "green";
+    private static final String MEDIUM_QUESTION = "yellow";
+    private static final String HARD_QUESTION = "red";
+
+    /** Protection squares on each track that has them. */
+    private static final int PROTECTION_PER_TRACK = 4;
+    /** Middle track (Medium and Hard): questions of each level, and surprise squares. */
+    private static final int MIDDLE_QUESTIONS_PER_LEVEL = 2;
+    private static final int MIDDLE_SURPRISES = 2;
+    /** Outer track (Hard only): questions of each level, and surprise squares. */
+    private static final int OUTER_QUESTIONS_PER_LEVEL = 1;
+    private static final int OUTER_SURPRISES = 1;
+
     private final Function<Difficulty, Board> templateFor;
     private final SpecialSquareGenerator generator = new SpecialSquareGenerator();
 
@@ -62,7 +76,7 @@ public abstract class BoardFactory {
         /** SRS 3.2.2.3.2: 4 protection squares, no question or surprise squares. */
         @Override public Board createBoard(Random random) {
             return randomBoard(random,
-                protection(ORIGINAL_TRACK, 4));
+                protection(ORIGINAL_TRACK, PROTECTION_PER_TRACK));
         }
     }
 
@@ -74,12 +88,12 @@ public abstract class BoardFactory {
         /** Medium board diagram (project specification): 8 protection, 6 question (2 per level) and 2 surprise squares. */
         @Override public Board createBoard(Random random) {
             return randomBoard(random,
-                protection(ORIGINAL_TRACK, 4),
-                protection(MIDDLE_TRACK, 4),
-                question(MIDDLE_TRACK, "green", 2),
-                question(MIDDLE_TRACK, "yellow", 2),
-                question(MIDDLE_TRACK, "red", 2),
-                surprise(MIDDLE_TRACK, 2));
+                protection(ORIGINAL_TRACK, PROTECTION_PER_TRACK),
+                protection(MIDDLE_TRACK, PROTECTION_PER_TRACK),
+                question(MIDDLE_TRACK, EASY_QUESTION, MIDDLE_QUESTIONS_PER_LEVEL),
+                question(MIDDLE_TRACK, MEDIUM_QUESTION, MIDDLE_QUESTIONS_PER_LEVEL),
+                question(MIDDLE_TRACK, HARD_QUESTION, MIDDLE_QUESTIONS_PER_LEVEL),
+                surprise(MIDDLE_TRACK, MIDDLE_SURPRISES));
         }
     }
 
@@ -91,17 +105,17 @@ public abstract class BoardFactory {
         /** SRS 3.2.2.3.4: 12 protection, 9 question (3 per level) and 3 surprise squares. */
         @Override public Board createBoard(Random random) {
             return randomBoard(random,
-                protection(ORIGINAL_TRACK, 4),
-                protection(MIDDLE_TRACK, 4),
-                protection(OUTER_TRACK, 4),
-                question(MIDDLE_TRACK, "green", 2),
-                question(MIDDLE_TRACK, "yellow", 2),
-                question(MIDDLE_TRACK, "red", 2),
-                question(OUTER_TRACK, "green", 1),
-                question(OUTER_TRACK, "yellow", 1),
-                question(OUTER_TRACK, "red", 1),
-                surprise(MIDDLE_TRACK, 2),
-                surprise(OUTER_TRACK, 1));
+                protection(ORIGINAL_TRACK, PROTECTION_PER_TRACK),
+                protection(MIDDLE_TRACK, PROTECTION_PER_TRACK),
+                protection(OUTER_TRACK, PROTECTION_PER_TRACK),
+                question(MIDDLE_TRACK, EASY_QUESTION, MIDDLE_QUESTIONS_PER_LEVEL),
+                question(MIDDLE_TRACK, MEDIUM_QUESTION, MIDDLE_QUESTIONS_PER_LEVEL),
+                question(MIDDLE_TRACK, HARD_QUESTION, MIDDLE_QUESTIONS_PER_LEVEL),
+                question(OUTER_TRACK, EASY_QUESTION, OUTER_QUESTIONS_PER_LEVEL),
+                question(OUTER_TRACK, MEDIUM_QUESTION, OUTER_QUESTIONS_PER_LEVEL),
+                question(OUTER_TRACK, HARD_QUESTION, OUTER_QUESTIONS_PER_LEVEL),
+                surprise(MIDDLE_TRACK, MIDDLE_SURPRISES),
+                surprise(OUTER_TRACK, OUTER_SURPRISES));
         }
     }
 }
