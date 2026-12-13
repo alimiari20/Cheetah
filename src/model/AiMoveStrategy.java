@@ -71,19 +71,7 @@ public interface AiMoveStrategy {
 
     /** This policy receives only the displayed prompt and choices, never the answer key. */
     static int answer(AiLevel level, Difficulty difficulty, String prompt, List<String> choices, Random random) {
-        int chance = switch (level) {
-            case MEDIUM -> switch (difficulty) {
-                case EASY -> Weights.MEDIUM_AI_EASY_QUESTION;
-                case MEDIUM -> Weights.MEDIUM_AI_MEDIUM_QUESTION;
-                case HARD -> Weights.MEDIUM_AI_HARD_QUESTION;
-            };
-            case HARD -> switch (difficulty) {
-                case EASY -> Weights.HARD_AI_EASY_QUESTION;
-                case MEDIUM -> Weights.HARD_AI_MEDIUM_QUESTION;
-                case HARD -> Weights.HARD_AI_HARD_QUESTION;
-            };
-            default -> 0;
-        };
+        int chance = answerChance(level, difficulty);
         if (random.nextInt(Weights.PERCENT) >= chance) return random.nextInt(choices.size());
         Set<String> words = words(prompt);
         int best = 0;
@@ -98,6 +86,23 @@ public interface AiMoveStrategy {
             if (matches == best) candidates.add(i);
         }
         return candidates.get(random.nextInt(candidates.size()));
+    }
+
+    /** Chance (out of 100) that the AI looks for the best answer; 0 for players without an answer policy. */
+    private static int answerChance(AiLevel level, Difficulty difficulty) {
+        return switch (level) {
+            case MEDIUM -> switch (difficulty) {
+                case EASY -> Weights.MEDIUM_AI_EASY_QUESTION;
+                case MEDIUM -> Weights.MEDIUM_AI_MEDIUM_QUESTION;
+                case HARD -> Weights.MEDIUM_AI_HARD_QUESTION;
+            };
+            case HARD -> switch (difficulty) {
+                case EASY -> Weights.HARD_AI_EASY_QUESTION;
+                case MEDIUM -> Weights.HARD_AI_MEDIUM_QUESTION;
+                case HARD -> Weights.HARD_AI_HARD_QUESTION;
+            };
+            default -> 0;
+        };
     }
 
     private static Set<String> words(String text) {
