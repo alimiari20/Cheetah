@@ -905,7 +905,7 @@ public final class GameEngine {
         int currentColor = session.current().color().ordinal();
         for (int offset = 1; offset <= clockwise.length * 2; offset++) {
             Player player = session.findPlayer(clockwise[(currentColor + offset) % clockwise.length]);
-            if (player == null || player.hasFinished()) {
+            if (!isStillPlaying(player)) {
                 continue;
             }
 
@@ -935,6 +935,11 @@ public final class GameEngine {
 
 
      throw new IllegalStateException("No eligible player found");
+    }
+
+    /** A color that is in this match (not an empty seat) whose player has not finished yet. */
+    private static boolean isStillPlaying(Player player) {
+        return player != null && !player.hasFinished();
     }
 
     /** Clears the dice, pending rolls, legal moves and six counter before the next player's turn. */
