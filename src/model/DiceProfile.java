@@ -19,13 +19,21 @@ public enum DiceProfile {
     DiceProfile(int specialSides, boolean ultraBoost) {
         this.specialSides = specialSides;
         this.ultraBoost = ultraBoost;
+        outcomes = allOutcomes();
+    }
+
+    /**
+     * Every pair of regular and special die faces, regular die first, each one equally likely.
+     * Needs {@code specialSides} and {@code ultraBoost} to be set already.
+     */
+    private List<DiceRoll> allOutcomes() {
         var rolls = new ArrayList<DiceRoll>();
         for (int regular = 1; regular <= REGULAR_SIDES; regular++) {
             for (int special = 1; special <= specialSides; special++) {
                 rolls.add(outcome(regular, special));
             }
         }
-        outcomes = List.copyOf(rolls);
+        return List.copyOf(rolls);
     }
 
     public boolean hasSpecialDie() {
