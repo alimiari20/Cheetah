@@ -299,15 +299,9 @@ public final class GameEngine {
             }
 
             if (piece.state() == Piece.State.CASTLE) {
-
-                if (dice.regular() == 6
-                        && !blocked.contains(
-                            session.board().start(current.color())
-                        )) {
-
+                if (canExitCastle(session, current, dice, blocked)) {
                     full.add(piece.id());
                 }
-
                 continue;
             }
 
@@ -342,6 +336,20 @@ public final class GameEngine {
             full.addAll(truncated);
         }
         return full;
+    }
+
+    /**
+     * A castle piece may enter the board on a regular six, unless an opponent's
+     * double block occupies the player's start square.
+     */
+    private static boolean canExitCastle(
+            GameSession session,
+            Player player,
+            DiceRoll dice,
+            Set<String> blocked) {
+
+        return dice.regular() == 6
+                && !blocked.contains(session.board().start(player.color()));
     }
 
     public MoveFeedback move(GameSession session, String pieceId) {
