@@ -161,19 +161,23 @@ public final class GameSession implements GameSubject {
         deliveringEvents = true;
         try {
             while (!queuedEvents.isEmpty()) {
-                GameEvent next = queuedEvents.removeFirst();
-                for (GameObserver observer : observerSnapshot()) {
-                    try {
-                        observer.update(next);
-                    } catch (RuntimeException failure) {
-                        OBSERVER_LOG.log(System.Logger.Level.WARNING, "Game observer failed ({0}).",
-                                failure.getClass().getSimpleName());
-                    }
-                }
+                deliverToObservers(queuedEvents.removeFirst());
             }
         } finally {
             queuedEvents.clear();
             deliveringEvents = false;
+        }
+    }
+
+    /** Sends one event to every observer registered now; a failing observer does not stop the others. */
+    private void deliverToObservers(GameEvent event) {
+        for (GameObserver observer : observerSnapshot()) {
+            try {
+                observer.update(event);
+            } catch (RuntimeException failure) {
+                OBSERVER_LOG.log(System.Logger.Level.WARNING, "Game observer failed ({0}).",
+                        failure.getClass().getSimpleName());
+            }
         }
     }
 
