@@ -105,17 +105,7 @@ public final class BoardRepository {
                         );
 
                     case "CELL" -> {
-
-                        Board.Cell cell = new Board.Cell(
-                            Integer.parseInt(fields[1]),
-                            Integer.parseInt(fields[2]),
-                            fields[3],
-                            fields[4],
-                            fields[5],
-                            fields[6],
-                            fields[7]
-                        );
-
+                        Board.Cell cell = parseCell(fields);
                         cells.put(cell.id(), cell);
                     }
 
@@ -153,6 +143,19 @@ public final class BoardRepository {
             homes,
             castles,
             starts
+        );
+    }
+
+    /** A CELL record: row, column, type, color, symbol, arrow and special color, after the record name. */
+    private static Board.Cell parseCell(String[] fields) {
+        return new Board.Cell(
+            Integer.parseInt(fields[1]),
+            Integer.parseInt(fields[2]),
+            fields[3],
+            fields[4],
+            fields[5],
+            fields[6],
+            fields[7]
         );
     }
 
