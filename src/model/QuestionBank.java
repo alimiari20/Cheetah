@@ -49,11 +49,18 @@ public final class QuestionBank {
 
         var order = new ArrayList<>(indices);
         Collections.shuffle(order, choiceRandom);
-        Question displayed = new Question(original.id(), original.difficulty(), original.category(),
+        return new Presentation(original, reorderedChoices(original, order), order);
+    }
+
+    /**
+     * Copy of {@code original} whose English and Hebrew choices follow {@code order}
+     * (display position -> original index), with the correct index moved to match.
+     */
+    private static Question reorderedChoices(Question original, List<Integer> order) {
+        return new Question(original.id(), original.difficulty(), original.category(),
                 original.text(), order.stream().map(original.choices()::get).toList(),
                 order.indexOf(original.correctIndex()), original.explanation(),
                 original.hebrew() == null ? null : original.hebrew().inOrder(order));
-        return new Presentation(original, displayed, order);
     }
 
     /** The displayed choice indices, in order, refer back to the original question. */
