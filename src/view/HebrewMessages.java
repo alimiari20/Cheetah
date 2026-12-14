@@ -154,6 +154,13 @@ public final class HebrewMessages extends ListResourceBundle {
         No legal moves. Pass your turn.=>אין מהלכים חוקיים. העבירו את התור.
         No legal moves. Passing the turn…=>אין מהלכים חוקיים. התור עובר…
         Move {0}. Pick a glowing hero.=>בחרו כלי מודגש. מהלך אפשרי: {0}.
+        Roll a 6 to leave the castle.=>הטילו 6 כדי לצאת מהטירה.
+        An opponent's double block is on your start square.=>חסימה כפולה של היריב נמצאת במשבצת ההתחלה שלכם.
+        This roll gives no movement on the shared track.=>ההטלה הזאת לא מזיזה כלים במסלול המשותף.
+        You need an exact roll to reach Home.=>נדרשת תוצאה מדויקת כדי להגיע הביתה.
+        A double block stops this hero on the next square.=>חסימה כפולה עוצרת את הכלי הזה במשבצת הבאה.
+        Another hero can make a full move. Pick a glowing hero.=>כלי אחר יכול לבצע מהלך מלא. בחרו כלי מודגש.
+        This hero is already Home.=>הכלי הזה כבר הגיע הביתה.
         {0} TRACK=>{0} במסלול
         {0} HOME=>{0} בנתיב הבית
         NO LEGAL MOVES=>אין מהלכים חוקיים
