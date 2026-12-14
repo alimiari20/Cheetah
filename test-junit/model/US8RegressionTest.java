@@ -168,7 +168,9 @@ class US8RegressionTest {
             pointAt(board, pieces.get(1).squareId(session.board()), MouseEvent.MOUSE_CLICKED);
             assertTrue(instruction.getText().contains("2 TRACK"));
             pointAt(board, pieces.get(2).squareId(session.board()), MouseEvent.MOUSE_MOVED);
-            assertTrue(instruction.getText().contains("0 TRACK"));
+            // a hero stopped by the block right in front of it gets no preview, only the reason
+            assertTrue(instruction.getText().contains("A double block stops this hero on the next square."));
+            assertFalse(instruction.getText().contains("0 TRACK"));
             board.dispatchEvent(new MouseEvent(board, MouseEvent.MOUSE_EXITED, 0, 0, 0, 0, 0, false));
             assertTrue(instruction.getText().contains("3 track / 2 track"));
 

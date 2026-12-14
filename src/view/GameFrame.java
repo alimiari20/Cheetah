@@ -78,6 +78,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     private Actions actions;
     private String previewPieceId;
+    private String blockedPieceId;   // a hero of the current player under the mouse that cannot move
     private java.util.Map<PlayerColor,AiLevel> playerControls = java.util.Map.of();
     private final CardLayout screenLayout=new CardLayout();
     private final JPanel screens=new JPanel(screenLayout);
@@ -183,6 +184,11 @@ public final class GameFrame extends JFrame implements GameObserver {
             if (Objects.equals(previewPieceId, id)) return;
             previewPieceId = id;
             Messages.refresh(movementValue);
+            Messages.refresh(instruction);
+        });
+        boardPanel.setOnBlockedHover(id -> {
+            if (Objects.equals(blockedPieceId, id)) return;
+            blockedPieceId = id;
             Messages.refresh(instruction);
         });
         boardPanel.setOnSelect(id->{timeoutsInRow=0;if(actions!=null)actions.selectPiece(id);});
@@ -485,6 +491,7 @@ public final class GameFrame extends JFrame implements GameObserver {
 
     public void render(GameSession session, boolean automated){
         previewPieceId = null;
+        blockedPieceId = null;
         boardPanel.setSession(session);
         Messages.set(turnCounter,"TURN  "+String.format("%02d",session.turn()));
         Player player=session.current();
@@ -529,9 +536,12 @@ public final class GameFrame extends JFrame implements GameObserver {
         else { text = null; color = SUCCESS; }
         Messages.bind(instruction, () -> {
             String moves=availableMovesText(session);
+            String blocked=automated || text != null || selectingOpponent ? null : blockedPieceText(session, blockedPieceId);
             if (!automated && session.phase() == GameSession.Phase.SELECT_PIECE
                     && movementPreview(session) != null) {
                 instruction.setText(localizeMoves(moves));
+            } else if (blocked != null) {
+                instruction.setText(Messages.get(blocked));
             } else {
                 instruction.setText(text == null
                         ? Messages.get("Move " + (Messages.isHebrew()
@@ -648,9 +658,32 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
 
     private Piece movementPreview(GameSession session) {
-        if (previewPieceId == null || selectingOpponent) return null;
-        Piece piece = session.findPiece(previewPieceId);
+        if (selectingOpponent) return null;
+        return previewPiece(session, previewPieceId);
+    }
+
+    /** The hovered hero whose move is previewed: only a legal choice of the current player after the roll. */
+    static Piece previewPiece(GameSession session, String pieceId) {
+        if (pieceId == null || session.phase() != GameSession.Phase.SELECT_PIECE
+                || !session.legalPieceIds().contains(pieceId)) return null;
+        Piece piece = session.findPiece(pieceId);
         return piece != null && piece.color() == session.current().color() ? piece : null;
+    }
+
+    /** A short reason, in English for Messages, why the hovered hero cannot move; null when there is none. */
+    static String blockedPieceText(GameSession session, String pieceId) {
+        Piece piece = pieceId == null ? null : session.findPiece(pieceId);
+        GameEngine.MoveBlock block = piece == null ? null : GameEngine.moveBlock(session, piece);
+        if (block == null) return null;
+        return switch (block) {
+            case CASTLE_NEEDS_SIX -> "Roll a 6 to leave the castle.";
+            case START_BLOCKED -> "An opponent's double block is on your start square.";
+            case NO_MOVEMENT -> "This roll gives no movement on the shared track.";
+            case EXACT_ROLL_HOME -> "You need an exact roll to reach Home.";
+            case BLOCK_AHEAD -> "A double block stops this hero on the next square.";
+            case FULL_MOVE_FIRST -> "Another hero can make a full move. Pick a glowing hero.";
+            case FINISHED -> "This hero is already Home.";
+        };
     }
 
     private String pieceMovementText(GameSession session, Piece piece) {

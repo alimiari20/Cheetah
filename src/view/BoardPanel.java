@@ -87,6 +87,7 @@ public final class BoardPanel extends JPanel {
     }
     private Consumer<String> onSelect = id -> {};
     private Consumer<String> onPreview = id -> {};
+    private Consumer<String> onBlockedHover = id -> {};
     private final List<Hit> hitTargets = new ArrayList<>();
     private record Hit(String id, double x, double y, double radius) {
         boolean contains(double px, double py) { return Math.hypot(px - x, py - y) <= radius; }
@@ -109,7 +110,7 @@ public final class BoardPanel extends JPanel {
                 if (id == null || (!opponentSelectionIds.isEmpty() && !opponentSelectionIds.contains(id))) {
                     return;
                 }
-                if (opponentSelectionIds.isEmpty()) onPreview.accept(id);
+                if (opponentSelectionIds.isEmpty()) onPreview.accept(selectable(id) ? id : null);
                 onSelect.accept(id);
             }
 
@@ -118,13 +119,16 @@ public final class BoardPanel extends JPanel {
                 boolean legal = id != null && session != null && (opponentSelectionIds.isEmpty()
                         ? session.legalPieceIds().contains(id) : opponentSelectionIds.contains(id));
                 setCursor(Cursor.getPredefinedCursor(legal ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
-                showTargetOf(legal && opponentSelectionIds.isEmpty() ? id : null);
-                onPreview.accept(opponentSelectionIds.isEmpty() ? id : null);
+                boolean ownMove = opponentSelectionIds.isEmpty();
+                showTargetOf(legal && ownMove ? id : null);
+                onPreview.accept(legal && ownMove ? id : null);       // only a hero that can move gets a preview
+                onBlockedHover.accept(!legal && ownMove ? id : null); // any other hero may get a short reason
             }
 
             @Override public void mouseExited(MouseEvent e) {
                 showTargetOf(null);
                 onPreview.accept(null);
+                onBlockedHover.accept(null);
             }
         };
         addMouseListener(mouse);
@@ -158,6 +162,8 @@ public final class BoardPanel extends JPanel {
     }
 
     void setOnPreview(Consumer<String> callback) { onPreview=Objects.requireNonNull(callback); }
+
+    void setOnBlockedHover(Consumer<String> callback) { onBlockedHover=Objects.requireNonNull(callback); }
 
     public void setOnSelect(Consumer<String> callback) { onSelect=Objects.requireNonNull(callback); }
 

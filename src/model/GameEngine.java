@@ -252,6 +252,38 @@ public final class GameEngine {
         return landingIndex(session, piece) - piece.pathIndex();
     }
 
+    /** The rule that stops a hero of the current player from moving with this roll. */
+    public enum MoveBlock {
+        CASTLE_NEEDS_SIX, START_BLOCKED, NO_MOVEMENT, EXACT_ROLL_HOME, BLOCK_AHEAD, FULL_MOVE_FIRST, FINISHED
+    }
+
+    /**
+     * Why a hero of the current player cannot be picked now, using the same checks as
+     * {@link #calculateLegalMoves}; null when it can move or when no roll is waiting for a move.
+     */
+    public static MoveBlock moveBlock(GameSession session, Piece piece) {
+        DiceRoll dice = session.dice();
+        if (dice == null || session.phase() != GameSession.Phase.SELECT_PIECE
+                || session.consecutiveSixes() >= 3
+                || piece.color() != session.current().color()
+                || session.legalPieceIds().contains(piece.id())) {
+            return null;
+        }
+        if (piece.state() == Piece.State.FINISHED) return MoveBlock.FINISHED;
+        if (piece.state() == Piece.State.CASTLE) {
+            return dice.regular() == 6 ? MoveBlock.START_BLOCKED : MoveBlock.CASTLE_NEEDS_SIX;
+        }
+        List<String> track = session.board().path(piece.color());
+        int movement = calculatedSteps(session, piece);
+        if (movement <= 0) return MoveBlock.NO_MOVEMENT;
+        if (piece.pathIndex() + movement >= track.size()) return MoveBlock.EXACT_ROLL_HOME;
+        if (firstBlockedStep(track, piece.pathIndex(), movement,
+                opponentDoubleBlocks(session, piece.color())) == 1) {
+            return MoveBlock.BLOCK_AHEAD;
+        }
+        return MoveBlock.FULL_MOVE_FIRST;
+    }
+
     private static int landingIndex(GameSession session, Piece piece) {
         if (!session.legalPieceIds().contains(piece.id())) {
             throw new IllegalArgumentException("A preview requires a legal move");
