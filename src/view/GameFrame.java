@@ -274,9 +274,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         // no header row on this screen: these controls stand on top of the side columns (see gameTopLeft / gameTopRight)
         menu.setFont(Theme.font(11,Font.BOLD));menu.setPreferredSize(new Dimension(Math.min(menu.getPreferredSize().width,110),30));
         pause.setPreferredSize(new Dimension(48,30));
-        JButton colorBlind=ColorBlindMode.button();                 // eye: a team sign on every hero's head (colour-blind mode)
-        ColorBlindMode.whenChanged(this::repaint);                   // board, player cards and LAST MOVES show the signs
-        gameTopLeft.add(menu);gameTopLeft.add(pause);gameTopLeft.add(colorBlind);
+        JButton access=AccessibilityPanel.button();                 // accessibility: colour profiles and player symbols
+        Accessibility.whenChanged(this,GameFrame::accessibilityChanged);
+        gameTopLeft.add(menu);gameTopLeft.add(pause);gameTopLeft.add(access);
         clockLabel.setBorder(new EmptyBorder(0,4,0,0));
         gameTopRight.add(clockLabel,BorderLayout.LINE_START);       // the header lends its day/night switch and language box (LINE_END)
 
@@ -406,7 +406,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             String text=Messages.isHebrew() ? esc(Messages.get(body)) : name+describe(rest,body);
             row.setText("<html><div dir='"+(Messages.isHebrew()?"rtl":"ltr")
                     +"' style='width:118px;text-align:"+(Messages.isHebrew()?"right":"left")+"'>"+text+"</div></html>");
-            row.setIcon(new Marker(player==null?ACCENT.color():Theme.player(player.color())));
+            row.setIcon(new Marker(player==null?null:player.color()));
         };
         Theme.onAppearance(row, update);
         Messages.bind(row, update);
@@ -455,6 +455,31 @@ public final class GameFrame extends JFrame implements GameObserver {
     private static String hero(String number){int n=Integer.parseInt(number)-1;return n>=0&&n<HERO_NAMES.length?HERO_NAMES[n]:"piece "+number;}
     private static String esc(String t){return t.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");}
     private static String hex(Color c){return String.format("#%02x%02x%02x",c.getRed(),c.getGreen(),c.getBlue());}
+    /** Whose turn it is: the player symbol (or a dot) in the team colour, then the name. */
+    private static String turnText(Player player){
+        String mark=Accessibility.symbols()?PlayerSymbols.letter(player.color()):"●";
+        return "<html><span style='color:"+hex(onDark(Theme.player(player.color())))+"'>"+mark+"</span> "+esc(player.name())+"</html>";
+    }
+    /** A team colour light enough to read on the dark dice card (the greyscale profile has a very dark team). */
+    static Color onDark(Color c){
+        Color light=c;
+        for(float k=.15f;luminance(light)<.2 && k<=1f;k+=.15f) light=Theme.blend(c,Color.WHITE,k);
+        return light;
+    }
+    private static double luminance(Color c){
+        return (.2126*c.getRed()+.7152*c.getGreen()+.0722*c.getBlue())/255;
+    }
+    /** The name in the turn line: the team text colour, or the plain text colour with a new colour profile. */
+    private void turnColour(Player player){
+        Theme.foreground(turnLabel,Accessibility.profile()==Accessibility.Profile.DEFAULT?Theme.playerText(player.color()):TEXT);
+    }
+    /** A new colour profile or symbols setting: the turn line, the player cards and the board are painted again. */
+    private void accessibilityChanged(){
+        Messages.refresh(turnLabel);
+        if(clockSession!=null) turnColour(clockSession.current());
+        if(clockSession!=null) updatePlayers(clockSession);
+        repaint();
+    }
     /** Pause symbol: two white rounded bars. */
     private static final class PauseIcon implements Icon {
         public int getIconWidth(){return 18;} public int getIconHeight(){return 20;}
@@ -465,13 +490,12 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     /** Small round marker in the player's colour at the start of a history line. */
     private static final class Marker implements Icon {
-        private final Color color; Marker(Color color){this.color=color;}
+        private final PlayerColor team; Marker(PlayerColor team){this.team=team;}
         public int getIconWidth(){return 10;} public int getIconHeight(){return 16;}
         public void paintIcon(Component c,Graphics g,int x,int y){
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            PlayerColor team=ColorBlindMode.isOn()?ColorBlindMode.teamOf(color):null;   // colour-blind mode: the team's sign
-            if(team!=null) ColorBlindMode.paintMark(d,team,x,y+4,1);
-            else {d.setColor(color);d.fillOval(x,y+4,9,9);}
+            if(team!=null && Accessibility.symbols()) PlayerSymbols.paint(d,team,x+5,y+8.5,10);   // accessibility: the player symbol
+            else {d.setColor(team==null?ACCENT.color():Theme.player(team));d.fillOval(x,y+4,9,9);}
             d.dispose();
         }
     }
@@ -495,8 +519,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         boardPanel.setSession(session);
         Messages.set(turnCounter,"TURN  "+String.format("%02d",session.turn()));
         Player player=session.current();
-        Messages.bind(turnLabel, () -> turnLabel.setText("● "+player.name()));
-        Theme.foreground(turnLabel,Theme.playerText(player.color()));
+        Messages.bind(turnLabel, () -> turnLabel.setText(turnText(player)));
+        turnColour(player);
         Messages.set(phaseLabel,switch(session.phase()){
             case ROLL->"ROLL THE DICE TO BEGIN YOUR TURN";
             case SELECT_PIECE->"CHOOSE A HIGHLIGHTED PIECE";
@@ -852,8 +876,14 @@ public final class GameFrame extends JFrame implements GameObserver {
             d.setColor(Theme.teamInk(team));d.setFont(Theme.font(13,Font.BOLD));
             String name=player.name();FontMetrics fm=d.getFontMetrics();
             int maxName=active?w-110:w-40;
+            int nameX=20;
+            if(Accessibility.symbols()){                                                  // accessibility: the player symbol before the name
+                PlayerSymbols.paint(d,player.color(),27,top+20,15,Color.WHITE);
+                nameX=40;maxName-=20;
+                d.setColor(Theme.teamInk(team));d.setFont(Theme.font(13,Font.BOLD));
+            }
             while(fm.stringWidth(name)>maxName && name.length()>3) name=name.substring(0,name.length()-2)+"…";
-            d.drawString(name,20,top+25);
+            d.drawString(name,nameX,top+25);
             if(active){                                                                   // "YOUR TURN" tag on the ribbon
                 d.setFont(Theme.font(10,Font.BOLD));
                 int tw=d.getFontMetrics().stringWidth(Messages.get("YOUR TURN"))+14, tx=w-14-tw;
@@ -868,7 +898,7 @@ public final class GameFrame extends JFrame implements GameObserver {
                 // draw the hero on its own small image first, so a pale hero fades evenly
                 java.awt.image.BufferedImage img=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
                 Graphics2D h2=img.createGraphics();
-                ColorBlindMode.onGameScreen(()->BoardPanel.paintHero(h2,piece.number(),team,32,32,28,false));   // with the team sign when the eye is on
+                BoardPanel.paintHero(h2,piece.number(),team,32,32,28,false);
                 h2.dispose();
                 Composite old=d.getComposite();
                 if(out) d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,.3f*light));    // left the castle: shown switched off

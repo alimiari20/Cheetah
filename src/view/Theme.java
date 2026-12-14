@@ -216,13 +216,9 @@ public final class Theme {
         return team.getGreen() < 120 ? Color.WHITE : Tone.ON_PRIMARY.color();
     }
 
+    /** The team colour of the chosen accessibility colour profile (the original colours by default). */
     public static Color player(PlayerColor color) {
-        return switch (color) {
-            case RED -> new Color(230, 24, 50);
-            case GREEN -> new Color(6, 158, 103);
-            case YELLOW -> new Color(255, 179, 13);
-            case BLUE -> new Color(27, 111, 236);
-        };
+        return Accessibility.color(color);
     }
     public static Color light(Color c) { return blend(c,Color.WHITE,.82f); }
     public static Color blend(Color a, Color b,float k) {
