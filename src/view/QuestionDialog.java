@@ -34,19 +34,19 @@ public final class QuestionDialog {
                                       GameSession session, GameSession.PendingQuestion pending) {
         JDialog dialog=new JDialog(owner,"QUESTION SQUARE",true);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,13));
-        root.setBorder(new EmptyBorder(22,27,24,27));
-        JPanel heading=UiKit.transparent(new GridLayout(3,1,0,6));
+        UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,8));
+        root.setBorder(new EmptyBorder(12,24,14,24));
+        JPanel heading=UiKit.transparent(new GridLayout(3,1,0,2));
         heading.add(UiKit.title("?  QUESTION CHALLENGE",24));
         heading.add(UiKit.sub(question.category()+"  •  "+question.difficulty().name()+" QUESTION"));
         heading.add(UiKit.sub("Correct: +"+question.movementReward()+" squares     Incorrect: -"+question.movementReward()+" squares"));
         root.add(heading,BorderLayout.NORTH);
-        JPanel center=new UiKit.GlassCard(new BorderLayout(0,13));center.setBorder(new EmptyBorder(15,18,17,18));
-        JTextArea prompt=UiKit.area(question.text(),4);prompt.setEditable(false);prompt.setFocusable(false);
+        JPanel center=new UiKit.GlassCard(new BorderLayout(0,9));center.setBorder(new EmptyBorder(12,16,14,16));
+        JTextArea prompt=UiKit.area(question.text(),2);prompt.setEditable(false);prompt.setFocusable(false);   // at least two lines; a longer question grows the box
         Messages.bind(prompt, () -> prompt.setText(question.prompt(Messages.isHebrew())));
         prompt.setFont(Theme.font(17,Font.BOLD));
         center.add(prompt,BorderLayout.NORTH);
-        JPanel answers=UiKit.transparent(new GridLayout(4,1,0,9));
+        JPanel answers=UiKit.transparent(new GridLayout(4,1,0,6));
         JRadioButton[] radio=new JRadioButton[4];ButtonGroup group=new ButtonGroup();
         for(int i=0;i<4;i++){
             int index=i;
@@ -60,7 +60,7 @@ public final class QuestionDialog {
             });
             Theme.background(radio[i],SECONDARY);Theme.foreground(radio[i],TEXT);
             radio[i].setFont(Theme.font(13,Font.PLAIN));radio[i].setFocusPainted(false);
-            radio[i].setOpaque(true);radio[i].setBorder(new EmptyBorder(12,10,12,10));
+            radio[i].setOpaque(true);radio[i].setBorder(new EmptyBorder(9,10,9,10));
             group.add(radio[i]);answers.add(radio[i]);
         }
         var answerScroll = new JScrollPane(answers);
@@ -71,10 +71,10 @@ public final class QuestionDialog {
         answerScroll.getVerticalScrollBar().setUnitIncrement(16);
         center.add(answerScroll,BorderLayout.CENTER);
         JLabel feedback=Theme.label("Select one answer to continue.",12,Font.BOLD,MUTED);
-        JTextArea explanation=UiKit.area("",3);explanation.setEditable(false);explanation.setFocusable(false);
+        JTextArea explanation=UiKit.area("",2);explanation.setEditable(false);explanation.setFocusable(false);
         Messages.bind(explanation, () -> explanation.setText(question.rationale(Messages.isHebrew())));
         explanation.setVisible(false);
-        JPanel bottom=UiKit.transparent(new BorderLayout(0,10));
+        JPanel bottom=UiKit.transparent(new BorderLayout(0,8));
         bottom.add(feedback,BorderLayout.NORTH);bottom.add(explanation,BorderLayout.CENTER);
         JButton apply=Theme.button("CHECK ANSWER",true);
         bottom.add(apply,BorderLayout.SOUTH);center.add(bottom,BorderLayout.SOUTH);
@@ -95,7 +95,7 @@ public final class QuestionDialog {
                  "✕  INCORRECT. MOVE "+question.movementReward()+" SQUARES BACK.");
             explanation.setVisible(true);
             Messages.set(apply,"APPLY MOVEMENT & CONTINUE  →");
-            dialog.pack();dialog.setSize(Math.max(dialog.getWidth(),600),Math.min(720,dialog.getHeight()));
+            fitToContent(dialog,owner);   // the explanation is now shown: grow to fit it, within the screen
             dialog.setLocationRelativeTo(owner);
             answered.set(true);
         };
@@ -123,7 +123,8 @@ public final class QuestionDialog {
             } else showFeedback.accept(new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex()));
         };
         apply.addActionListener(e->submit.run());
-        GlobalHeader.install(dialog,root);dialog.setSize(670,660);dialog.setMinimumSize(new Dimension(580,500));
+        GlobalHeader.install(dialog,root);dialog.setSize(670,600);dialog.setMinimumSize(new Dimension(580,420));
+        fitToContent(dialog,owner);
         Timer finish=new Timer(1450,event -> dialog.dispose());
         finish.setRepeats(false);
         Timer think=new Timer(850,event -> {
@@ -147,6 +148,24 @@ public final class QuestionDialog {
             if(observer!=null) observer.clearQuestionFeedback(showFeedback);
         }
         return new Result(choice[0],correct.get());
+    }
+
+    /**
+     * Gives the dialog the height its content needs at its current width, so the question and all four
+     * answers show without scrolling; on a small or scaled screen it stays inside the usable screen area
+     * and only then the answers scroll.
+     */
+    private static void fitToContent(JDialog dialog, Window owner) {
+        int width = Math.max(dialog.getWidth(), 640), height = dialog.getHeight();
+        dialog.pack();                                  // makes the window real, so its title bar is measured too
+        dialog.setSize(width, height);
+        dialog.validate();                              // the text areas wrap at this width before they are measured
+        GraphicsConfiguration screen = (owner != null ? owner : dialog).getGraphicsConfiguration();
+        Rectangle bounds = screen.getBounds();
+        Insets taskbar = Toolkit.getDefaultToolkit().getScreenInsets(screen);
+        int usable = bounds.height - taskbar.top - taskbar.bottom - 16;
+        dialog.setSize(width, Math.min(dialog.getPreferredSize().height, usable));
+        dialog.validate();
     }
 
     private static String answerLabel(String text, boolean hebrew) {
