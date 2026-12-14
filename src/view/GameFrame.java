@@ -97,6 +97,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final Timer clock=new Timer(1000,e->updateClock());
     private GameSession clockSession;
     // pause: the screen is covered, buttons and keys do nothing, and the clock does not count the paused time
+    private JButton accessButton;                                     // ♿ in the top row; it still works while paused
     private final PauseOverlay pauseOverlay=new PauseOverlay();
     private boolean paused;                    // the paused time itself is kept by GameSession
     private final JLabel diceDetails=Theme.label("Roll to begin",12,Font.BOLD,TEXT);
@@ -275,6 +276,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         menu.setFont(Theme.font(11,Font.BOLD));menu.setPreferredSize(new Dimension(Math.min(menu.getPreferredSize().width,110),30));
         pause.setPreferredSize(new Dimension(48,30));
         JButton access=AccessibilityPanel.button();                 // accessibility: colour profiles and player symbols
+        accessButton=access;
         Accessibility.whenChanged(this,GameFrame::accessibilityChanged);
         for(JButton fixed:new JButton[]{menu,pause,access}) fixed.putClientProperty(TextScale.KEEP_SIZE,true);   // the row keeps all three, with any text size
         gameTopLeft.add(menu);gameTopLeft.add(pause);gameTopLeft.add(access);
@@ -619,7 +621,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(actions!=null)actions.gameAvailabilityChanged();
     }
     public boolean isPaused(){return paused;}
-    /** Dark layer over the whole window with a "PAUSED" card and two choices: EXIT GAME or CONTINUE. It swallows all clicks. */
+    /** Dark layer over the whole window with a "PAUSED" card and three choices: EXIT GAME, ACCESSIBILITY or CONTINUE. It swallows all clicks. */
     private final class PauseOverlay extends JPanel {
         private final JButton resume=Theme.button("▶  CONTINUE",true);
         PauseOverlay(){
@@ -632,17 +634,23 @@ public final class GameFrame extends JFrame implements GameObserver {
             JButton leave=Theme.button("EXIT GAME",false);
             leave.addActionListener(e->{setPaused(false);if(actions!=null)actions.showMenu();});
             resume.addActionListener(e->setPaused(false));
-            for(JButton b:new JButton[]{leave,resume})b.setPreferredSize(new Dimension(190,48));
-            JPanel buttons=UiKit.transparent(new FlowLayout(FlowLayout.CENTER,14,0));buttons.add(leave);buttons.add(resume);
+            JButton access=Theme.button("♿  ACCESSIBILITY",false);   // the accessibility sidebar can be changed while paused
+            access.addActionListener(e->AccessibilityPanel.show(accessButton!=null&&accessButton.isShowing()?accessButton:access));
+            for(JButton b:new JButton[]{leave,access,resume})b.setPreferredSize(new Dimension(190,48));
+            JPanel buttons=UiKit.transparent(new FlowLayout(FlowLayout.CENTER,14,0));buttons.add(leave);buttons.add(access);buttons.add(resume);
             card.add(buttons);
             add(card);
         }
         void focusResume(){SwingUtilities.invokeLater(resume::requestFocusInWindow);}
-        /** The day/night switch and the language box stay usable while the game is paused. */
+        /** The day/night switch, the language box and the ♿ button stay usable while the game is paused. */
         private Rectangle headerBounds() {
-            Component controls=header.controls();
-            if(!controls.isShowing()) return new Rectangle();
-            return SwingUtilities.convertRectangle(controls.getParent(), controls.getBounds(), this);
+            Rectangle open=new Rectangle();
+            for(Component controls:new Component[]{header.controls(),accessButton}) {
+                if(controls==null || !controls.isShowing()) continue;
+                Rectangle r=SwingUtilities.convertRectangle(controls.getParent(), controls.getBounds(), this);
+                open=open.isEmpty()?r:open.union(r);
+            }
+            return open;
         }
         @Override public boolean contains(int x,int y) {
             return !headerBounds().contains(x,y) && super.contains(x,y);

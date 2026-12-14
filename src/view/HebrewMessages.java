@@ -130,6 +130,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Pause (Esc)=>השהיה (Esc)
         Accessibility settings (Alt+A)=>הגדרות נגישות (Alt+A)
         ACCESSIBILITY=>נגישות
+        ♿  ACCESSIBILITY=>♿  נגישות
         Close (Esc)=>סגירה (Esc)
         Colour profile=>פרופיל צבעים
         Default (original colours)=>ברירת מחדל (הצבעים המקוריים)

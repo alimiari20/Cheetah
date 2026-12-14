@@ -250,6 +250,24 @@ class VisualAccessibilityTest {
                         .filter(b -> AccessibilityPanel.BUTTON_TEXT.equals(b.getToolTipText())).findFirst().orElseThrow();
                 assertEquals(new Dimension(48, 30), access.getPreferredSize());
                 assertTrue(GameFrame.columnWidth() > 236, "the side columns get a little wider for big text");
+                Accessibility.reset();
+
+                frame.setSize(1366, 768);                                    // paused: the sidebar can still be opened
+                frame.setVisible(true);
+                frame.validate();
+                frame.setPaused(true);
+                assertTrue(frame.isPaused());
+                Component overlay = frame.getGlassPane();
+                java.awt.Point middle = SwingUtilities.convertPoint(access, access.getWidth() / 2, access.getHeight() / 2, overlay);
+                assertFalse(overlay.contains(middle.x, middle.y), "the pause layer lets clicks through to the ♿ button");
+                JButton fromPause = button((Container) overlay, "♿  ACCESSIBILITY");
+                fromPause.doClick(0);
+                JDialog sidebar = AccessibilityPanel.openPanel(frame);
+                assertNotNull(sidebar, "the pause screen opens the accessibility sidebar");
+                assertTrue(frame.isPaused(), "the game stays paused");
+                AccessibilityPanel.close(sidebar);
+                sidebar.dispose();
+                frame.setPaused(false);
             } finally {
                 frame.showMainMenu();
                 frame.dispose();
