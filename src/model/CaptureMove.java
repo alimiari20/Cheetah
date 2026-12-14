@@ -37,23 +37,34 @@ public record CaptureMove(Piece attacker, List<Board.Position> route, List<Piece
 
         public CaptureMove resolved(boolean relocation) {
             if (attacker.state() != Piece.State.TRACK || origin < 0) return null;
-            String landing = attacker.squareId(board);
-            List<Piece> victims = occupied.entrySet().stream()
-                    .filter(e -> e.getKey().state() == Piece.State.CASTLE && landing.equals(e.getValue()))
-                    .map(Map.Entry::getKey).sorted(java.util.Comparator.comparing(Piece::id)).toList();
+            List<Piece> victims = capturedOn(attacker.squareId(board));
             if (victims.isEmpty()) return null;
-            List<Board.Position> route = new ArrayList<>();
+            return new CaptureMove(attacker, movementRoute(relocation), victims);
+        }
+
+        /**
+         * Squares the attacker crossed from {@code origin} to where it stands now, both included, forward or backward.
+         * A relocation jumps, so its route holds only the two ends.
+         */
+        private List<Board.Position> movementRoute(boolean relocation) {
             List<String> path = attacker.route(board);
             int end = attacker.pathIndex();
             if (relocation) {
-                return new CaptureMove(attacker, List.of(Board.Position.parse(path.get(origin)),
-                        Board.Position.parse(path.get(end))), victims);
+                return List.of(Board.Position.parse(path.get(origin)), Board.Position.parse(path.get(end)));
             }
+            List<Board.Position> route = new ArrayList<>();
             for (int i = origin; ; i += Integer.compare(end, origin)) {
                 route.add(Board.Position.parse(path.get(i)));
                 if (i == end) break;
             }
-            return new CaptureMove(attacker, route, victims);
+            return route;
+        }
+
+        /** Opponent pieces that stood on {@code landing} before the move and are now back in their castle, by ID. */
+        private List<Piece> capturedOn(String landing) {
+            return occupied.entrySet().stream()
+                    .filter(e -> e.getKey().state() == Piece.State.CASTLE && landing.equals(e.getValue()))
+                    .map(Map.Entry::getKey).sorted(java.util.Comparator.comparing(Piece::id)).toList();
         }
     }
 }

@@ -55,8 +55,15 @@ public final class SpecialSquareGenerator {
     public Board generate(Board template, Random random, List<Placement> placements) {
         Objects.requireNonNull(template, "template");
         int extraRings = template.difficulty().extraPlacementRings();
-        return generate(template, random, placements, cell ->
-                ORIGINAL_TRACK - Math.max(0, extraRings - distanceFromEdge(template.size(), cell)));
+        return generate(template, random, placements, cell -> trackOf(cell, template.size(), extraRings));
+    }
+
+    /**
+     * The track a cell belongs to: each ring added around the original board, counted from the
+     * outer edge, is one track further out. Cells inside the added rings are on the original track.
+     */
+    private static int trackOf(Board.Cell cell, int boardSize, int extraRings) {
+        return ORIGINAL_TRACK - Math.max(0, extraRings - distanceFromEdge(boardSize, cell));
     }
 
     /** Applies the same eligibility and placement rules with a supplied track classifier. */
@@ -78,17 +85,12 @@ public final class SpecialSquareGenerator {
 
             // Only ordinary shared-track cells can ever be chosen. The board's
             // arrows, starts, home paths and geometry are immutable.
-            if ("track".equals(cell.type()) && "-".equals(cell.symbol())) {
+            if (isEligibleForPlacement(cell)) {
                 int lane = trackFor.applyAsInt(cell);
                 available.computeIfAbsent(lane, key -> new ArrayList<>()).add(cell.id());
             }
         }
-        for (List<String> candidates : available.values()) {
-            // The template's cells come from Map.copyOf, whose order changes on every run.
-            // Sorting first makes the same Random give the same board (reproducible tests).
-            Collections.sort(candidates);
-            Collections.shuffle(candidates, random);
-        }
+        shuffleCandidates(available, random);
 
         for (Placement placement : placements) {
             place(cells, available, placement.track(), placement.symbol(),
@@ -97,10 +99,28 @@ public final class SpecialSquareGenerator {
         return template.withCells(cells);
     }
 
+    /**
+     * Puts each lane's candidate cells in a random order. The lanes are visited in the map's
+     * order, so the same Random always shuffles the same lane first.
+     */
+    private static void shuffleCandidates(Map<Integer, List<String>> available, Random random) {
+        for (List<String> candidates : available.values()) {
+            // The template's cells come from Map.copyOf, whose order changes on every run.
+            // Sorting first makes the same Random give the same board (reproducible tests).
+            Collections.sort(candidates);
+            Collections.shuffle(candidates, random);
+        }
+    }
+
     private static int distanceFromEdge(int size, Board.Cell cell) {
         return Math.min(
             Math.min(cell.row() - 1, cell.column() - 1),
             Math.min(size - cell.row(), size - cell.column()));
+    }
+
+    /** An ordinary shared-track cell with no symbol; starts, arrows, home paths and castles never qualify. */
+    private static boolean isEligibleForPlacement(Board.Cell cell) {
+        return "track".equals(cell.type()) && "-".equals(cell.symbol());
     }
 
     private static boolean isMovableSpecial(String symbol) {

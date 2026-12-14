@@ -338,10 +338,7 @@ public final class GameEngine {
             }
 
             int movement = stepsFor(session, piece);
-            if (movement <= 0
-                    || piece.pathIndex() + movement
-                        >= track.size()) {
-
+            if (!isMoveWithinTrack(piece, movement, track)) {
                 continue;
             }
 
@@ -368,6 +365,19 @@ public final class GameEngine {
             full.addAll(truncated);
         }
         return full;
+    }
+
+    /**
+     * A piece must move forward and may land at most on the last square of its track:
+     * finishing needs an exact roll, so a move past the end is not legal.
+     */
+    private static boolean isMoveWithinTrack(
+            Piece piece,
+            int movement,
+            List<String> track) {
+
+        return movement > 0
+                && piece.pathIndex() + movement < track.size();
     }
 
     /**
@@ -845,7 +855,7 @@ public final class GameEngine {
             prepareNextRoll(session, "Immediate surprise UltraBoost roll!");
             return;
         }
-        if (session.pendingExtraRolls() > 0 && !session.current().hasFinished()) {
+        if (canUseExtraRoll(session)) {
             session.pendingExtraRolls(session.pendingExtraRolls() - 1);
             prepareNextRoll(session, session.current().name() + " gets an extra roll!");
             return;
@@ -860,6 +870,11 @@ public final class GameEngine {
         }
 
         advanceTurn(session);
+    }
+
+    /** The current player has an earned extra roll waiting and still has pieces to move. */
+    private static boolean canUseExtraRoll(GameSession session) {
+        return session.pendingExtraRolls() > 0 && !session.current().hasFinished();
     }
 
     private void prepareNextRoll(GameSession session, String message) {
@@ -916,18 +931,13 @@ public final class GameEngine {
 
     private void advanceTurn(GameSession session) {
 
-        session.dice(null);
-        session.ultraNextRoll(false);
-        session.pendingExtraRolls(0);
-        session.surpriseRollInProgress(false);
-        session.mutableLegalMoves().clear();
-        session.consecutiveSixes(0);
+        resetTurnState(session);
 
         PlayerColor[] clockwise = PlayerColor.values();
         int currentColor = session.current().color().ordinal();
         for (int offset = 1; offset <= clockwise.length * 2; offset++) {
             Player player = session.findPlayer(clockwise[(currentColor + offset) % clockwise.length]);
-            if (player == null || player.hasFinished()) {
+            if (!isStillPlaying(player)) {
                 continue;
             }
 
@@ -958,6 +968,22 @@ public final class GameEngine {
 
      throw new IllegalStateException("No eligible player found");
     }
+
+    /** A color that is in this match (not an empty seat) whose player has not finished yet. */
+    private static boolean isStillPlaying(Player player) {
+        return player != null && !player.hasFinished();
+    }
+
+    /** Clears the dice, pending rolls, legal moves and six counter before the next player's turn. */
+    private static void resetTurnState(GameSession session) {
+        session.dice(null);
+        session.ultraNextRoll(false);
+        session.pendingExtraRolls(0);
+        session.surpriseRollInProgress(false);
+        session.mutableLegalMoves().clear();
+        session.consecutiveSixes(0);
+    }
+
     void finishPieceDirectly(GameSession session, Piece piece) {
         piece.place(
             session.board(),

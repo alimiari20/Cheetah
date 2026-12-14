@@ -18,6 +18,10 @@ public final class GameSession implements GameSubject {
     private final List<PlayerColor> ranking = new ArrayList<>();
     private final EnumSet<PlayerColor> skips = EnumSet.noneOf(PlayerColor.class);
     private final Set<String> legalPieceIds = new LinkedHashSet<>();
+    // Read-only live views, made once: they always show the current contents of the collections above.
+    private final List<String> eventsView = Collections.unmodifiableList(events);
+    private final List<PlayerColor> rankingView = Collections.unmodifiableList(ranking);
+    private final Set<String> legalPieceIdsView = Collections.unmodifiableSet(legalPieceIds);
     private int currentPlayer = 0;
     private int turn = 1;
     private int consecutiveSixes = 0;
@@ -113,9 +117,9 @@ public final class GameSession implements GameSubject {
     public Integer effectPlayerIndex() {
         return effectPlayerStack.peek();
     }
-    public List<String> events() { return Collections.unmodifiableList(events); }
-    public Set<String> legalPieceIds() { return Collections.unmodifiableSet(legalPieceIds); }
-    public List<PlayerColor> ranking() { return Collections.unmodifiableList(ranking); }
+    public List<String> events() { return eventsView; }
+    public Set<String> legalPieceIds() { return legalPieceIdsView; }
+    public List<PlayerColor> ranking() { return rankingView; }
     public Instant started() { return started; }
     Instant finished() { return finished; }
 
@@ -161,19 +165,23 @@ public final class GameSession implements GameSubject {
         deliveringEvents = true;
         try {
             while (!queuedEvents.isEmpty()) {
-                GameEvent next = queuedEvents.removeFirst();
-                for (GameObserver observer : observerSnapshot()) {
-                    try {
-                        observer.update(next);
-                    } catch (RuntimeException failure) {
-                        OBSERVER_LOG.log(System.Logger.Level.WARNING, "Game observer failed ({0}).",
-                                failure.getClass().getSimpleName());
-                    }
-                }
+                deliverToObservers(queuedEvents.removeFirst());
             }
         } finally {
             queuedEvents.clear();
             deliveringEvents = false;
+        }
+    }
+
+    /** Sends one event to every observer registered now; a failing observer does not stop the others. */
+    private void deliverToObservers(GameEvent event) {
+        for (GameObserver observer : observerSnapshot()) {
+            try {
+                observer.update(event);
+            } catch (RuntimeException failure) {
+                OBSERVER_LOG.log(System.Logger.Level.WARNING, "Game observer failed ({0}).",
+                        failure.getClass().getSimpleName());
+            }
         }
     }
 

@@ -44,21 +44,32 @@ public final class FirstPlayerSelection {
         turn++;
         if (turn < contenders.size()) return Result.NEXT_PLAYER;
 
-        int high = highestRoll();
-        List<Integer> tied = new ArrayList<>();
-        for (int player : contenders) if (rolls[player] == high) tied.add(player);
+        List<Integer> tied = playersWithHighestRoll();
         if (tied.size() == 1) {
             winner = tied.get(0);
             tieRound = false;
             return Result.WINNER;
         }
+        startTieRound(tied);
+        return Result.TIE;
+    }
+
+    /** Starts a new round in which only the tied players roll again, from the first of them, with their dice cleared. */
+    private void startTieRound(List<Integer> tied) {
         round++;
         tieRound = true;
         contenders.clear();
         contenders.addAll(tied);
         turn = 0;
         for (int player : tied) rolls[player] = 0;
-        return Result.TIE;
+    }
+
+    /** The players of the current round who rolled its highest die, in turn order. */
+    private List<Integer> playersWithHighestRoll() {
+        int high = highestRoll();
+        List<Integer> tied = new ArrayList<>();
+        for (int player : contenders) if (rolls[player] == high) tied.add(player);
+        return tied;
     }
 
     /** Highest die among the players of the current round (0 if nobody rolled yet). */

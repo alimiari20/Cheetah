@@ -38,10 +38,7 @@ public final class BoardRepository {
 
     private Board parse(Difficulty difficulty) {
 
-        String path =
-            "/com/cheetahludo/model/data/"
-            + difficulty.name().toLowerCase(Locale.ROOT)   // not the computer's language: in Turkish "MEDIUM" would become "medıum"
-            + ".tsv";
+        String path = resourcePath(difficulty);
 
         InputStream input =
             BoardRepository.class.getResourceAsStream(path);
@@ -108,17 +105,7 @@ public final class BoardRepository {
                         );
 
                     case "CELL" -> {
-
-                        Board.Cell cell = new Board.Cell(
-                            Integer.parseInt(fields[1]),
-                            Integer.parseInt(fields[2]),
-                            fields[3],
-                            fields[4],
-                            fields[5],
-                            fields[6],
-                            fields[7]
-                        );
-
+                        Board.Cell cell = parseCell(fields);
                         cells.put(cell.id(), cell);
                     }
 
@@ -157,6 +144,26 @@ public final class BoardRepository {
             castles,
             starts
         );
+    }
+
+    /** A CELL record: row, column, type, color, symbol, arrow and special color, after the record name. */
+    private static Board.Cell parseCell(String[] fields) {
+        return new Board.Cell(
+            Integer.parseInt(fields[1]),
+            Integer.parseInt(fields[2]),
+            fields[3],
+            fields[4],
+            fields[5],
+            fields[6],
+            fields[7]
+        );
+    }
+
+    /** Classpath location of a difficulty's board template, for example {@code .../data/medium.tsv}. */
+    private static String resourcePath(Difficulty difficulty) {
+        return "/com/cheetahludo/model/data/"
+            + difficulty.name().toLowerCase(Locale.ROOT)   // not the computer's language: in Turkish "MEDIUM" would become "medıum"
+            + ".tsv";
     }
 
     private static PlayerColor color(String value) {

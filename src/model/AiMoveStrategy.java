@@ -1,9 +1,11 @@
 package model;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -71,20 +73,17 @@ public interface AiMoveStrategy {
 
     /** This policy receives only the displayed prompt and choices, never the answer key. */
     static int answer(AiLevel level, Difficulty difficulty, String prompt, List<String> choices, Random random) {
-        int chance = switch (level) {
-            case MEDIUM -> switch (difficulty) {
-                case EASY -> Weights.MEDIUM_AI_EASY_QUESTION;
-                case MEDIUM -> Weights.MEDIUM_AI_MEDIUM_QUESTION;
-                case HARD -> Weights.MEDIUM_AI_HARD_QUESTION;
-            };
-            case HARD -> switch (difficulty) {
-                case EASY -> Weights.HARD_AI_EASY_QUESTION;
-                case MEDIUM -> Weights.HARD_AI_MEDIUM_QUESTION;
-                case HARD -> Weights.HARD_AI_HARD_QUESTION;
-            };
-            default -> 0;
-        };
+        int chance = answerChance(level, difficulty);
         if (random.nextInt(Weights.PERCENT) >= chance) return random.nextInt(choices.size());
+        List<Integer> candidates = bestMatchingChoices(prompt, choices);
+        return candidates.get(random.nextInt(candidates.size()));
+    }
+
+    /**
+     * Indices of the choices sharing the most keywords with the prompt, in choice order.
+     * When no choice shares a keyword, every choice is a candidate.
+     */
+    private static List<Integer> bestMatchingChoices(String prompt, List<String> choices) {
         Set<String> words = words(prompt);
         int best = 0;
         var candidates = new java.util.ArrayList<Integer>();
@@ -97,7 +96,24 @@ public interface AiMoveStrategy {
             }
             if (matches == best) candidates.add(i);
         }
-        return candidates.get(random.nextInt(candidates.size()));
+        return candidates;
+    }
+
+    /** Chance (out of 100) that the AI looks for the best answer; 0 for players without an answer policy. */
+    private static int answerChance(AiLevel level, Difficulty difficulty) {
+        return switch (level) {
+            case MEDIUM -> switch (difficulty) {
+                case EASY -> Weights.MEDIUM_AI_EASY_QUESTION;
+                case MEDIUM -> Weights.MEDIUM_AI_MEDIUM_QUESTION;
+                case HARD -> Weights.MEDIUM_AI_HARD_QUESTION;
+            };
+            case HARD -> switch (difficulty) {
+                case EASY -> Weights.HARD_AI_EASY_QUESTION;
+                case MEDIUM -> Weights.HARD_AI_MEDIUM_QUESTION;
+                case HARD -> Weights.HARD_AI_HARD_QUESTION;
+            };
+            default -> 0;
+        };
     }
 
     private static Set<String> words(String text) {
@@ -111,8 +127,11 @@ public interface AiMoveStrategy {
     }
 
     private static String best(GameEngine engine, GameSession game, boolean hard) {
+        // Score each piece once; comparing inside max() would score both sides of every comparison again.
+        Map<String, Double> scores = new HashMap<>();
+        for (String id : game.legalPieceIds()) scores.put(id, score(engine, game, game.findPiece(id), hard));
         return game.legalPieceIds().stream()
-                .max(Comparator.<String>comparingDouble(id -> score(engine, game, game.findPiece(id), hard))
+                .max(Comparator.<String>comparingDouble(scores::get)
                         .thenComparing(Comparator.naturalOrder())).orElse(null);
     }
 
@@ -122,11 +141,12 @@ public interface AiMoveStrategy {
         int index = engine.previewLandingIndex(game, piece);
         String square = track.get(index);
         if (index == track.size() - 1) return Weights.FINISH_SCORE;
-        boolean safe = board.isSafe(square) || board.isHome(piece.color(), square);
+        boolean homePath = board.isHome(piece.color(), square);
+        boolean safe = board.isSafe(square) || homePath;
         double value = (index - piece.pathIndex()) * Weights.PROGRESS_PER_STEP + index * Weights.DISTANCE_PER_SQUARE;
         if (piece.state() == Piece.State.CASTLE) value += Weights.LEAVE_CASTLE_BONUS;
         if (safe) value += Weights.SAFE_SQUARE_BONUS;
-        if (board.isHome(piece.color(), square)) value += Weights.HOME_PATH_BONUS;
+        if (homePath) value += Weights.HOME_PATH_BONUS;
         long allies = occupying(game.current(), board, square, piece);
         if (hard && allies == 1) value += Weights.DOUBLE_BLOCK_BONUS;
         if (hard && allies > 1) value -= Weights.CROWDING_PENALTY;
@@ -141,15 +161,24 @@ public interface AiMoveStrategy {
         return value + (hard ? finishPotential(board, piece, index) : 0);
     }
 
+    /** How many of the player's pieces on the board stand on {@code square}, not counting {@code exclude}. */
     private static long occupying(Player player, Board board, String square, Piece exclude) {
-        return player.pieces().stream().filter(p -> p != exclude && p.state() != Piece.State.CASTLE
-                && p.state() != Piece.State.FINISHED && square.equals(p.squareId(board))).count();
+        return player.pieces().stream()
+                .filter(p -> p != exclude)
+                .filter(AiMoveStrategy::isOnBoard)
+                .filter(p -> square.equals(p.squareId(board)))
+                .count();
+    }
+
+    /** Neither waiting in the castle nor finished. */
+    private static boolean isOnBoard(Piece piece) {
+        return piece.state() != Piece.State.CASTLE && piece.state() != Piece.State.FINISHED;
     }
 
     private static double threat(GameSession game, Player opponent, String square, boolean hard) {
         Board board = game.board();
         if (board.isHome(opponent.color(), square)) return 0;
-        Set<String> blocks = GameEngine.opponentDoubleBlocks(game, opponent.color());
+        Set<String> blocks = null;   // built only once some foe can actually reach the square
         Set<Integer> reaches = new HashSet<>();
         for (Piece foe : opponent.pieces()) {
             if (foe.state() != Piece.State.TRACK) continue;
@@ -160,6 +189,7 @@ public interface AiMoveStrategy {
             int target = first + offset;
             int distance = offset + 1;
             if (!hard && distance > Weights.DIE_FACES) continue;
+            if (blocks == null) blocks = GameEngine.opponentDoubleBlocks(game, opponent.color());
             if (path.subList(foe.pathIndex() + 1, target + 1).stream().noneMatch(blocks::contains)) {
                 if (!hard) return Weights.MEDIUM_THREAT;
                 reaches.add(distance);
@@ -176,8 +206,10 @@ public interface AiMoveStrategy {
 
     private static double finishPotential(Board board, Piece piece, int index) {
         List<String> path = board.path(piece.color());
-        int remaining = path.size() - index - 1;
-        return board.isHome(piece.color(), path.get(index)) && remaining <= Weights.DIE_FACES
-                ? Weights.FINISH_POTENTIAL_BASE + (Weights.DIE_FACES - remaining) : 0;
+        boolean onHomePath = board.isHome(piece.color(), path.get(index));
+        if (!onHomePath) return 0;
+        int squaresToFinish = path.size() - index - 1;
+        if (squaresToFinish > Weights.DIE_FACES) return 0;
+        return Weights.FINISH_POTENTIAL_BASE + (Weights.DIE_FACES - squaresToFinish);
     }
 }

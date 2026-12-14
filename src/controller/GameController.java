@@ -838,25 +838,14 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     private void performSelection(String pieceId) {
-        if(view.isCapturePlaying()) return;
+        if (view.isCapturePlaying()) return;
 
         if (isSelectingOpponentPiece()) {
             tryAction(() -> resolveOpponentSelection(pieceId));
             return;
         }
 
-
-        if (resolvingDialog
-
-                || session.phase()
-
-                    != GameSession.Phase.SELECT_PIECE
-
-                || !session.legalPieceIds().contains(pieceId)) {
-
-            return;
-
-        }
+        if (!canMovePiece(pieceId)) return;
 
         tryAction(() -> {
 
@@ -881,6 +870,13 @@ postMatchCheck();
 
         });
 
+    }
+
+    /** A normal move: no dialog is open, the dice are rolled, and the piece is one of the highlighted ones. */
+    private boolean canMovePiece(String pieceId) {
+        return !resolvingDialog
+                && session.phase() == GameSession.Phase.SELECT_PIECE
+                && session.legalPieceIds().contains(pieceId);
     }
 
     /**
@@ -1120,12 +1116,7 @@ private void resolveSpecial(
             try {
                 var entry = history.save(session);
                 matchSaved = true;
-                info = "Game saved in your local match history.";
-                try {
-                    replays.save(entry, recorder.complete());
-                } catch (IOException | RuntimeException ex) {
-                    info = "Game saved, but its replay could not be saved.";
-                }
+                info = saveReplay(entry);
                 break;
             } catch (IOException | SecurityException ex) {
                 info = "Could not save local history: " + ex.getMessage();
@@ -1135,7 +1126,20 @@ private void resolveSpecial(
         }
         view.stopObservingSession();
         view.showMatchEnd(session, info);
-    
+
+    }
+
+    /**
+     * Saves the finished match's replay next to its history entry and returns the message for the end screen.
+     * A replay that cannot be saved does not undo the saved history.
+     */
+    private String saveReplay(HistoryRepository.Entry entry) {
+        try {
+            replays.save(entry, recorder.complete());
+            return "Game saved in your local match history.";
+        } catch (IOException | RuntimeException ex) {
+            return "Game saved, but its replay could not be saved.";
+        }
     }
 
     @Override
