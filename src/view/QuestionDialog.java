@@ -42,7 +42,7 @@ public final class QuestionDialog {
         heading.add(UiKit.sub("Correct: +"+question.movementReward()+" squares     Incorrect: -"+question.movementReward()+" squares"));
         root.add(heading,BorderLayout.NORTH);
         JPanel center=new UiKit.GlassCard(new BorderLayout(0,9));center.setBorder(new EmptyBorder(12,16,14,16));
-        JTextArea prompt=UiKit.area(question.text(),2);   // at least two lines; a longer question grows the boxprompt.setEditable(false);prompt.setFocusable(false);
+        JTextArea prompt=UiKit.area(question.text(),2);prompt.setEditable(false);prompt.setFocusable(false);   // at least two lines; a longer question grows the box
         Messages.bind(prompt, () -> prompt.setText(question.prompt(Messages.isHebrew())));
         prompt.setFont(Theme.font(17,Font.BOLD));
         center.add(prompt,BorderLayout.NORTH);
