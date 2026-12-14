@@ -276,6 +276,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         pause.setPreferredSize(new Dimension(48,30));
         JButton access=AccessibilityPanel.button();                 // accessibility: colour profiles and player symbols
         Accessibility.whenChanged(this,GameFrame::accessibilityChanged);
+        for(JButton fixed:new JButton[]{menu,pause,access}) fixed.putClientProperty(TextScale.KEEP_SIZE,true);   // the row keeps all three, with any text size
         gameTopLeft.add(menu);gameTopLeft.add(pause);gameTopLeft.add(access);
         clockLabel.setBorder(new EmptyBorder(0,4,0,0));
         gameTopRight.add(clockLabel,BorderLayout.LINE_START);       // the header lends its day/night switch and language box (LINE_END)
@@ -323,7 +324,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         rollButton.setPreferredSize(new Dimension(190,46));
         c.insets=new Insets(8,0,8,0);diceCard.add(rollButton,c);
         c.insets=new Insets(0,0,0,0);c.weighty=1;diceCard.add(Box.createVerticalGlue(),c);
-        root.add(sideColumn(gameTopLeft,leftPlayers,diceCard,leftBottomPlayers),BorderLayout.LINE_START);
+        root.add(sideColumn(gameTopLeft,leftPlayers,FitWidthPanel.scroll(diceCard),leftBottomPlayers),BorderLayout.LINE_START);   // scrolls if big text makes it taller than the window
 
         // right side: players + the history of the game, as long as there is room
         JPanel historyCard=new UiKit.GlassCard(new BorderLayout(0,6));
@@ -499,10 +500,14 @@ public final class GameFrame extends JFrame implements GameObserver {
             d.dispose();
         }
     }
+    /** Width of a side column: a little wider with bigger text (accessibility), so the board keeps most of the room. */
+    static int columnWidth(){return (int)Math.round(236*(1+(Math.min(TextScale.textFactor(),2)-1)*.3));}
     /** Side column: a row of controls and the top players, the given card fills the middle, the bottom players at the foot. */
-    private static JPanel sideColumn(JPanel controls,JPanel players,JPanel card,JPanel bottomPlayers){
-        JPanel column=UiKit.transparent(new BorderLayout(0,12));
-        column.setPreferredSize(new Dimension(236,400));
+    private static JPanel sideColumn(JPanel controls,JPanel players,JComponent card,JPanel bottomPlayers){
+        JPanel column=new JPanel(new BorderLayout(0,12)){
+            @Override public Dimension getPreferredSize(){return new Dimension(columnWidth(),400);}
+        };
+        column.setOpaque(false);
         controls.setPreferredSize(new Dimension(236,36));                    // the same height on both sides
         JPanel top=UiKit.transparent(new BorderLayout(0,10));
         top.add(controls,BorderLayout.NORTH);top.add(players,BorderLayout.CENTER);
@@ -596,6 +601,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         boolean rollEnabled=rollButton.isEnabled();
         rollButton.setEnabled(false);
         // Leave time inside the one-second move budget for rendering and EDT dispatch.
+        if(Accessibility.on(Accessibility.Option.REDUCE_MOTION)){rollButton.setEnabled(rollEnabled);return true;}   // no attack animation
         try{return boardPanel.playCapture(move, 2.5);}
         finally{rollButton.setEnabled(rollEnabled);}
     }
@@ -838,6 +844,8 @@ public final class GameFrame extends JFrame implements GameObserver {
      * The player whose turn it is glows and has the timer line around the card; the others are dimmed.
      */
     private static final class PlayerCard extends JComponent {
+        /** Card text grows with the text size up to 125 %: the card keeps its size, so its lines still fit. */
+        private static Font cardFont(float size,int style){return Theme.font((float)(size*Math.min(1,1.25/TextScale.textFactor())),style);}
         private final Player player;
         private final boolean active,dimmed;
         private final AiLevel control;
@@ -873,19 +881,19 @@ public final class GameFrame extends JFrame implements GameObserver {
             }
             // name ribbon
             d.setColor(team);d.fill(new RoundRectangle2D.Double(10,top+8,w-20,24,10,10));
-            d.setColor(Theme.teamInk(team));d.setFont(Theme.font(13,Font.BOLD));
+            d.setColor(Theme.teamInk(team));d.setFont(cardFont(13,Font.BOLD));
             String name=player.name();FontMetrics fm=d.getFontMetrics();
             int maxName=active?w-110:w-40;
             int nameX=20;
             if(Accessibility.symbols()){                                                  // accessibility: the player symbol before the name
                 PlayerSymbols.paint(d,player.color(),27,top+20,15,Color.WHITE);
                 nameX=40;maxName-=20;
-                d.setColor(Theme.teamInk(team));d.setFont(Theme.font(13,Font.BOLD));
+                d.setColor(Theme.teamInk(team));d.setFont(cardFont(13,Font.BOLD));
             }
             while(fm.stringWidth(name)>maxName && name.length()>3) name=name.substring(0,name.length()-2)+"…";
             d.drawString(name,nameX,top+25);
             if(active){                                                                   // "YOUR TURN" tag on the ribbon
-                d.setFont(Theme.font(10,Font.BOLD));
+                d.setFont(cardFont(10,Font.BOLD));
                 int tw=d.getFontMetrics().stringWidth(Messages.get("YOUR TURN"))+14, tx=w-14-tw;
                 d.setColor(Color.WHITE);d.fill(new RoundRectangle2D.Double(tx,top+11,tw,18,9,9));
                 d.setColor(team);d.drawString(Messages.get("YOUR TURN"),tx+7,top+24);
@@ -904,13 +912,14 @@ public final class GameFrame extends JFrame implements GameObserver {
                 if(out) d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,.3f*light));    // left the castle: shown switched off
                 d.drawImage(img,(int)Math.round(cx-32),(int)Math.round(cy-32),null);
                 d.setComposite(old);
-                if(home){d.setColor(ACCENT.color());d.setFont(Theme.font(15,Font.BOLD));d.drawString("★",(int)cx-6,(int)cy+6);}
+                if(home){d.setColor(ACCENT.color());d.setFont(cardFont(15,Font.BOLD));d.drawString("★",(int)cx-6,(int)cy+6);}
             }
             // counts
-            d.setFont(Theme.font(10,Font.BOLD));d.setColor(MUTED.color());
+            d.setFont(cardFont(10,Font.BOLD));d.setColor(MUTED.color());
             String counts=player.finishedCount()+"/4 HOME   •   "+player.castleCount()+" IN CASTLE";
             counts=Messages.get(counts);
             counts=Messages.get(control.toString())+"  ·  "+counts;
+            for(float size=10;d.getFontMetrics().stringWidth(counts)>w-12 && size>7;size-=.5f) d.setFont(cardFont(size,Font.BOLD));   // bigger text: still one line
             d.drawString(counts,(w-d.getFontMetrics().stringWidth(counts))/2,top+h-9);
             d.dispose();
         }

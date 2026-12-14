@@ -63,7 +63,7 @@ public final class BoardPanel extends JPanel {
     private String hoverPieceId;                           // movable hero under the mouse: its landing square is shown
     private final javax.swing.Timer glowTimer =
         new javax.swing.Timer(80, e -> {                   // 12 frames a second are enough for a slow pulse
-        	if (session != null &&
+        	if (session != null && !Accessibility.on(Accessibility.Option.REDUCE_MOTION) &&
         	        (!session.legalPieceIds().isEmpty()
         	        || !opponentSelectionIds.isEmpty())) {
                 glowPhase += 0.24f;                        // twice the step, so the pulse keeps its speed
@@ -73,7 +73,7 @@ public final class BoardPanel extends JPanel {
 
     /** Idle animation: only the heroes that open or close their eyes are painted again, not the whole board. */
     private void tickLife() {
-        if (session == null || !isShowing()) return;
+        if (session == null || !isShowing() || Accessibility.on(Accessibility.Option.REDUCE_MOTION)) return;
         java.awt.Window window = javax.swing.SwingUtilities.getWindowAncestor(this);
         if (window != null && !window.isActive()) return;  // paused, behind a dialog or in the background
         lifeTick++;
@@ -264,6 +264,7 @@ public final class BoardPanel extends JPanel {
             List<String> squares=new ArrayList<>();
             if(before<0) { squares.add(board.castleSlot(piece.color(),piece.number())); squares.addAll(path.subList(0,now+1)); }
             else squares.addAll(path.subList(before,now+1));
+            if(Accessibility.on(Accessibility.Option.REDUCE_MOTION)) return;   // the hero is drawn at once in its new place
             hopPieceId=piece.id();hopSquares=squares;hopStartedAt=System.currentTimeMillis();
             // the same pace on every square (one clear step each); a long move goes faster, never longer than about 0.65 s
             hopStepMillis=Math.min(120,650.0/(squares.size()-1));
@@ -293,7 +294,8 @@ public final class BoardPanel extends JPanel {
         Board.Position a=Board.Position.parse(hopSquares.get(k)), b=Board.Position.parse(hopSquares.get(k+1));
         double ax=x+(a.column()-.5)*s, ay=y+(a.row()-.5)*s, bx=x+(b.column()-.5)*s, by=y+(b.row()-.5)*s;
         double cx=ax+(bx-ax)*t, cy=ay+(by-ay)*t;                    // walks at an even pace from square to square, no jump
-        paintPiece(d,piece,cx,cy,s*.69,false,false);
+        double grow=Accessibility.factor(Accessibility.Size.TOKEN_SIZE);
+        paintPiece(d,piece,cx,cy,s*.69*grow,false,false,grow);
         return true;
     }
     public void setOpponentSelectionIds(Set<String> ids) {
@@ -396,16 +398,21 @@ public final class BoardPanel extends JPanel {
             d.fill(new Rectangle2D.Double(xx,yy,square,bevel)); d.fill(new Rectangle2D.Double(xx,yy,bevel,square));
             d.setColor(Theme.blend(fill,new Color(20,30,70),.08f));             // soft shade bottom-right
             d.fill(new Rectangle2D.Double(xx,yy+square-bevel,square,bevel)); d.fill(new Rectangle2D.Double(xx+square-bevel,yy,bevel,square));
+            if(Accessibility.on(Accessibility.Option.PATTERNS) && "homePath".equals(cell.type())) {
+                PlayerColor team=parseColor(cell.color());
+                if(team!=null) PlayerSymbols.pattern(d,team,new Rectangle2D.Double(xx,yy,square,square),square,fill);
+            }
             d.setColor(new Color(120,134,170));
             d.setStroke(new BasicStroke(.8f));
             d.draw(new Rectangle2D.Double(xx,yy,square,square));
         }
         drawCastles(d,board,x,y,square);
         drawGoal(d,board,x,y,square);
+        double icon=Math.min(Accessibility.factor(Accessibility.Size.SYMBOL_SIZE),1.3);   // icons stay inside their square
         for(int row=1;row<=n;row++)for(int col=1;col<=n;col++) {
             Board.Cell cell=board.cell(row,col);
             if("-".equals(cell.symbol())) continue;
-            drawSymbol(d,cell,x+(col-.5)*square,y+(row-.5)*square,square);
+            drawSymbol(d,cell,x+(col-.5)*square,y+(row-.5)*square,square*icon);
         }
         if(Accessibility.symbols()) drawPathSymbols(d,board,x,y,square);
     }
@@ -491,6 +498,8 @@ private void drawCastles(Graphics2D d, Board board,
             d.fill(new Rectangle2D.Double(
                 x, y, 6 * s, 6 * s
             ));
+            if (Accessibility.on(Accessibility.Option.PATTERNS))      // accessibility: the team pattern on the frame
+                PlayerSymbols.pattern(d, colors[i], new Rectangle2D.Double(x, y, 6 * s, 6 * s), s, color);
 
             // White inner castle
             double margin = CASTLE_MARGIN * s;
@@ -562,7 +571,10 @@ private void drawCastles(Graphics2D d, Board board,
                                  new int[]{(int)(cy-r),(int)(cy+r),(int)cy},3);
         Polygon[] quadrants={north,east,south,west};
         PlayerColor[] colors=goalColors(board.difficulty());
-        for(int i=0;i<4;i++) {d.setColor(Theme.player(colors[i]));d.fill(quadrants[i]);}
+        for(int i=0;i<4;i++) {
+            d.setColor(Theme.player(colors[i]));d.fill(quadrants[i]);
+            if(Accessibility.on(Accessibility.Option.PATTERNS)) PlayerSymbols.pattern(d,colors[i],quadrants[i],s,Theme.player(colors[i]));
+        }
         d.setStroke(new BasicStroke(1.5f));
         d.setColor(new Color(96,109,134));
         for(Polygon triangle:quadrants) d.draw(triangle);      // the four colours say it is home; no word on top
@@ -572,23 +584,24 @@ private void drawCastles(Graphics2D d, Board board,
      * so the paths can be told apart without their colours.
      */
     private void drawPathSymbols(Graphics2D d,Board board,double x,double y,double s) {
+        double k=Math.min(Accessibility.factor(Accessibility.Size.SYMBOL_SIZE),1.9);   // .42 x 1.9: still inside the square
         int centre=board.size()/2+1;
         for(int row=1;row<=board.size();row++)for(int col=1;col<=board.size();col++) {
             if(Math.abs(row-centre)<=1 && Math.abs(col-centre)<=1) continue;   // under the HOME triangles: one symbol there
             Board.Cell cell=board.cell(row,col);
             if(!"homePath".equals(cell.type()) || !"-".equals(cell.symbol())) continue;
             PlayerColor color=parseColor(cell.color());
-            if(color!=null) PlayerSymbols.paint(d,color,x+(col-.5)*s,y+(row-.5)*s,s*.42);
+            if(color!=null) PlayerSymbols.paint(d,color,x+(col-.5)*s,y+(row-.5)*s,s*.42*k);
         }
         int mid=board.size()/2;
         double cx=x+(mid+.5)*s,cy=y+(mid+.5)*s,out=s*1.3;
         double[][] side={{0,-1},{1,0},{0,1},{-1,0}};                  // top, right, bottom, left
         PlayerColor[] goal=goalColors(board.difficulty());
-        for(int k=0;k<4;k++) PlayerSymbols.paint(d,goal[k],cx+side[k][0]*out,cy+side[k][1]*out,s*.34,Color.WHITE);
+        for(int i=0;i<4;i++) PlayerSymbols.paint(d,goal[i],cx+side[i][0]*out,cy+side[i][1]*out,s*.34*Math.min(k,1.6),Color.WHITE);
     }
     /** Accessibility: the player symbol in the corner of its castle. */
     private static void drawCastleSymbol(Graphics2D d,double[] yard,double s,PlayerColor color) {
-        double size=s*.6, margin=CASTLE_MARGIN*s+size*.62;
+        double size=s*.6*Accessibility.factor(Accessibility.Size.SYMBOL_SIZE), margin=CASTLE_MARGIN*s+size*.62;
         PlayerSymbols.paint(d,color,yard[0]+margin,yard[1]+margin,size);
     }
     /** Colour of each HOME triangle, in the order top, right, bottom, left. */
@@ -727,6 +740,7 @@ private void drawCastles(Graphics2D d, Board board,
             }
         }
         drawMoveTarget(d,board,x,y,s);
+        double grow=Accessibility.factor(Accessibility.Size.TOKEN_SIZE);   // accessibility: bigger heroes on the track
         for(Map.Entry<String,List<Piece>> entry:grouped.entrySet()) {
             Board.Position pos=Board.Position.parse(entry.getKey());
             List<Piece> occupied=entry.getValue();
@@ -735,18 +749,20 @@ private void drawCastles(Graphics2D d, Board board,
             for(int i=0;i<occupied.size();i++) {
                 Piece piece=occupied.get(i);
                 double cx=x+(pos.column()-.5)*s,cy=y+(pos.row()-.5)*s;
-                double diameter=s*.69, reach=-1;
+                double heroGrow=grow, diameter=s*.69*grow, reach=-1;
                 if(occupied.size()>1) {
                     double[] spot=sharedSpot(i,occupied.size(),s,Math.abs(d.getTransform().getScaleX()));
                     cx+=spot[0];
                     cy+=spot[1];
-                    diameter=spot[2];
+                    // heroes sharing a square grow less, so each one stays apart and can still be clicked on its own
+                    heroGrow=Math.min(grow,1.25);
+                    diameter=spot[2]*heroGrow;
                     reach=spot[3];
                 }
                 paintPiece(d, piece, cx, cy, diameter,
                         opponentSelectionIds.isEmpty()
                                 && session.legalPieceIds().contains(piece.id()),
-                        opponentSelectionIds.contains(piece.id()));
+                        opponentSelectionIds.contains(piece.id()),heroGrow);
                 hitTargets.add(new Hit(piece.id(),cx,cy,reach>0?reach:Math.max(diameter*.53,9)));
             }
         }
@@ -765,7 +781,7 @@ private void drawCastles(Graphics2D d, Board board,
                 double out=HOME_SPOTS[count][0]*s, along=HOME_SPOTS[count][1]*s;
                 double cx=centerX+side[k][0]*out-side[k][1]*along;
                 double cy=centerY+side[k][1]*out+side[k][0]*along;
-                paintPiece(d, piece, cx, cy, s * HOME_HERO, false, false);
+                paintPiece(d, piece, cx, cy, s * HOME_HERO * Math.min(grow, 1.15), false, false, Math.min(grow, 1.15));
                 count++;
             }
         }
@@ -784,7 +800,7 @@ private void drawCastles(Graphics2D d, Board board,
         String target=landingSquare(hoverPieceId);
         if(target==null) return;
         Board.Position pos=Board.Position.parse(target);
-        float pulse=(float)((Math.sin(glowPhase)+1)/2);
+        float pulse=pulse();
         double inset=s*.08, side=s-2*inset;
         Shape ring=new java.awt.geom.RoundRectangle2D.Double(x+(pos.column()-1)*s+inset,y+(pos.row()-1)*s+inset,side,side,s*.3,s*.3);
         Stroke old=d.getStroke();
@@ -794,6 +810,10 @@ private void drawCastles(Graphics2D d, Board board,
         d.setStroke(new BasicStroke((float)Math.max(2.5,s*.09)));
         d.draw(ring);
         d.setStroke(old);
+    }
+    /** 0..1 for the slow glow; a steady middle value when Reduce motion is on. */
+    private float pulse() {
+        return Accessibility.on(Accessibility.Option.REDUCE_MOTION) ? .6f : (float)((Math.sin(glowPhase)+1)/2);
     }
     /**
      * The square ("row,column" as on the board) where this hero lands if it is clicked now, or null
@@ -1289,10 +1309,11 @@ private void drawCastles(Graphics2D d, Board board,
         castlePixel(d,ox,oy,u,x-1,y-1,w+2,h+2,ink); castlePixel(d,ox,oy,u,x,y,w,h,fill);
     }
 
-    private void drawHero(Graphics2D d,Piece p,double cx,double cy,double diameter) {
+    private void drawHero(Graphics2D d,Piece p,double cx,double cy,double diameter,double grow) {
         // a little life: the heroes blink now and then (each one at its own moment)
         int phase=Math.floorMod(p.id().hashCode(),40);
-        paintHero(d,p.number(),Theme.player(p.color()),cx,cy,diameter,(lifeTick+phase)%30==0);
+        paintHero(d,p.number(),Theme.player(p.color()),cx,cy,diameter,
+                (lifeTick+phase)%30==0 && !Accessibility.on(Accessibility.Option.REDUCE_MOTION),true,grow);
     }
     /** Paints hero number {@code number} (0 knight, 1 wizard, 2 archer, 3 lancer) centred on (cx,cy); also used outside the board. */
     static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,boolean blink) {
@@ -1303,6 +1324,12 @@ private void drawCastles(Graphics2D d, Board board,
     private static final int[] WEAPON_COLUMN = {26, 28, 27, 33};
     static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
                           boolean blink, boolean restingWeapon) {
+        paintHero(d,number,outfit,cx,cy,diameter,blink,restingWeapon,1);
+    }
+    /** {@code grow} above 1 (hero size in the accessibility panel): every art pixel is that much bigger, so
+     *  each size step shows, instead of jumping to the next whole pixel. {@code diameter} already counts it. */
+    static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
+                          boolean blink, boolean restingWeapon, double grow) {
         java.awt.image.BufferedImage sprite=null;
         AffineTransform at=d.getTransform();
         double scale=at.getScaleX();
@@ -1316,7 +1343,7 @@ private void drawCastles(Graphics2D d, Board board,
         if(plain) {
             // A hero that stands still is asked for again with exactly the same key: from the second
             // time on it is copied from an image. A moving hero has a new key each frame and is painted directly.
-            HeroKey key=new HeroKey(Math.floorMod(number,HEROES.length),outfit.getRGB(),diameter,blink,restingWeapon,scale,
+            HeroKey key=new HeroKey(Math.floorMod(number,HEROES.length),outfit.getRGB(),diameter,grow,blink,restingWeapon,scale,
                     at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top);
             synchronized(HERO_SPRITES) {
                 sprite=HERO_SPRITES.get(key);
@@ -1329,14 +1356,14 @@ private void drawCastles(Graphics2D d, Board board,
                     g.setRenderingHints(d.getRenderingHints());
                     g.translate(-left,-top);
                     g.transform(at);                                  // same pixel grid as painting on the screen
-                    paintHeroPixels(g,number,outfit,cx,cy,diameter,blink,restingWeapon);
+                    paintHeroPixels(g,number,outfit,cx,cy,diameter,blink,restingWeapon,grow);
                     g.dispose();
                     HERO_SPRITES.put(key,sprite);
                 }
             }
         }
         if(sprite==null || sprite==SEEN_ONCE) {
-            paintHeroPixels(d,number,outfit,cx,cy,diameter,blink,restingWeapon);
+            paintHeroPixels(d,number,outfit,cx,cy,diameter,blink,restingWeapon,grow);
             return;
         }
         Graphics2D pixels=(Graphics2D)d.create();
@@ -1344,14 +1371,14 @@ private void drawCastles(Graphics2D d, Board board,
         pixels.drawImage(sprite,left,top,null);
         pixels.dispose();
     }
-    private record HeroKey(int who,int outfit,double diameter,boolean blink,boolean restingWeapon,
+    private record HeroKey(int who,int outfit,double diameter,double grow,boolean blink,boolean restingWeapon,
                            double scale,double offsetX,double offsetY) {}
     private static final Map<HeroKey,java.awt.image.BufferedImage> HERO_SPRITES=new HashMap<>();
     private static final java.awt.image.BufferedImage SEEN_ONCE=
             new java.awt.image.BufferedImage(1,1,java.awt.image.BufferedImage.TYPE_INT_ARGB);
 
     private static void paintHeroPixels(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
-                          boolean blink, boolean restingWeapon) {
+                          boolean blink, boolean restingWeapon, double grow) {
         int who=Math.floorMod(number,HEROES.length);
         Color ink=new Color(14,18,40);
         // Work in whole screen pixels: every art pixel becomes k x k screen pixels, so no pixel is
@@ -1359,23 +1386,25 @@ private void drawCastles(Graphics2D d, Board board,
         AffineTransform at=d.getTransform();
         double scale=Math.abs(at.getScaleX());
         boolean grid=scale>0 && scale==Math.abs(at.getScaleY()) && at.getShearX()==0 && at.getShearY()==0;
-        HeroScale size=heroScale(diameter*1.3/38.0*(grid?scale:1));
+        grow=Math.max(1,grow);
+        HeroScale size=heroScale(diameter/grow*1.3/38.0*(grid?scale:1));   // the art and pixel size of the normal hero
         String[] art=size.compact()?COMPACT_HEROES[who]:HEROES[who];
         int weapon=size.compact()?COMPACT_WEAPON_COLUMN[who]:WEAPON_COLUMN[who];
         int k=size.pixel();
+        double kk=k*grow;                                   // screen pixels per art pixel (k when grow is 1)
         int body=size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who];
         Point2D centre=grid?at.transform(new Point2D.Double(cx,cy),null):new Point2D.Double(cx,cy);
         Graphics2D g=(Graphics2D)d.create();
         try {
             if(grid) g.setTransform(new AffineTransform());
-            int ox=(int)Math.round(centre.getX()-body*k);
-            int oy=(int)Math.round(centre.getY()-art.length*k*.55);
+            int ox=(int)Math.round(centre.getX()-body*kk);
+            int oy=(int)Math.round(centre.getY()-art.length*kk*.55);
             int wide=Math.max(6,(int)Math.round(art.length*.5)), narrow=wide-4;
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
             // ground shadow in whole pixels: a wide row under the feet and a narrower row below it
             g.setColor(new Color(10,15,40,62));
-            g.fillRect(ox+(body-wide/2)*k,oy+(art.length-1)*k,wide*k,k);
-            g.fillRect(ox+(body-narrow/2)*k,oy+art.length*k,narrow*k,k);
+            fillCells(g,ox,oy,kk,body-wide/2,art.length-1,wide);
+            fillCells(g,ox,oy,kk,body-narrow/2,art.length,narrow);
             for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
                 if (!restingWeapon && col >= weapon) continue;
                 char ch=art[row].charAt(col);
@@ -1393,18 +1422,24 @@ private void drawCastles(Graphics2D d, Board board,
                     if(bottom||right) c=Theme.blend(c,ink,bottom&&right?.28f:.15f);              // shade at the bottom-right
                 }
                 g.setColor(c);
-                g.fillRect(ox+col*k,oy+row*k,k,k);
+                fillCells(g,ox,oy,kk,col,row,1);
                 if(ch=='E' && !blink && at(art,row-1,col)!='E' && at(art,row,col-1)!='E') {  // a little shine in each eye
-                    int shine=at(art,row,col+1)=='E'?(int)Math.ceil(k*.55):k/2;          // a one-pixel eye keeps its dark centre
+                    int shine=at(art,row,col+1)=='E'?(int)Math.ceil(kk*.55):(int)(kk/2);          // a one-pixel eye keeps its dark centre
                     if(shine>0) {
                         g.setColor(Color.WHITE);
-                        g.fillRect(ox+col*k,oy+row*k,shine,shine);
+                        g.fillRect(ox+(int)Math.round(col*kk),oy+(int)Math.round(row*kk),shine,shine);
                     }
                 }
             }
         } finally {
             g.dispose();
         }
+    }
+    /** Fills {@code count} art pixels of one row; with a fractional size each edge is rounded to the screen pixel. */
+    private static void fillCells(Graphics2D g,int ox,int oy,double k,int col,int row,int count) {
+        int x0=ox+(int)Math.round(col*k), x1=ox+(int)Math.round((col+count)*k);
+        int y0=oy+(int)Math.round(row*k), y1=oy+(int)Math.round((row+1)*k);
+        g.fillRect(x0,y0,x1-x0,y1-y0);
     }
     /** Base colour of one letter of the hero art (see HEROES). */
     private static Color heroColor(char ch,Color outfit,Color ink) {
@@ -1447,9 +1482,15 @@ private void drawCastles(Graphics2D d, Board board,
     private void paintPiece(Graphics2D d, Piece p,
             double cx, double cy, double diameter,
             boolean legal, boolean opponentTarget) {
+        paintPiece(d,p,cx,cy,diameter,legal,opponentTarget,1);
+    }
+    /** {@code grow}: the hero size from the accessibility panel, already counted in {@code diameter}. */
+    private void paintPiece(Graphics2D d, Piece p,
+            double cx, double cy, double diameter,
+            boolean legal, boolean opponentTarget, double grow) {
         double r=diameter/2;
         if (legal || opponentTarget) {
-            float pulse = (float) ((Math.sin(glowPhase) + 1.0) / 2.0);
+            float pulse = pulse();
             Color glowColor = opponentTarget
                     ? new Color(255, 45, 65)
                     : new Color(70, 255, 180);
@@ -1488,13 +1529,14 @@ private void drawCastles(Graphics2D d, Board board,
                 diameter + 6
             ));
         }
-        drawHero(d,p,cx,cy,diameter);
+        drawHero(d,p,cx,cy,diameter,grow);
         if(Accessibility.symbols()) {                          // accessibility: the player symbol on a white badge
-            double badge=Math.max(diameter*.5,12);
+            double badge=Math.max(diameter*.5,12)*Math.min(Accessibility.factor(Accessibility.Size.SYMBOL_SIZE),1.6);
             PlayerSymbols.badge(d,p.color(),cx+diameter*.42,cy+diameter*.36,badge);
         }
-        if (legal && !opponentTarget) {                      // bouncing arrow: "move me!"
-            double a=diameter*.22, ay=cy-diameter*1.02-Math.abs(Math.sin(lifeTick*.5))*diameter*.12;
+        if (legal && !opponentTarget) {         // bouncing arrow: "move me!"
+            double bounce=Accessibility.on(Accessibility.Option.REDUCE_MOTION) ? 0 : Math.abs(Math.sin(lifeTick*.5));
+            double a=diameter*.22, ay=cy-diameter*1.02-bounce*diameter*.12;
             Path2D arrow=new Path2D.Double();
             arrow.moveTo(cx-a,ay); arrow.lineTo(cx+a,ay); arrow.lineTo(cx,ay+a*1.1); arrow.closePath();
             d.setColor(new Color(255,200,40)); d.fill(arrow);

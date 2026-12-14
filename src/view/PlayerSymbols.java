@@ -108,4 +108,58 @@ final class PlayerSymbols {
         d.dispose();
         paint(g, team, cx, cy, size * .68);
     }
+
+    /** The name of a team's pattern, for the panel and tests. */
+    static String patternName(PlayerColor team) {
+        return switch (team) {
+            case RED -> "diagonal stripes";
+            case GREEN -> "dots";
+            case BLUE -> "horizontal stripes";
+            case YELLOW -> "grid";
+        };
+    }
+
+    /**
+     * Fills {@code area} with the team's pattern (Red diagonal stripes, Green dots, Blue horizontal stripes,
+     * Yellow grid), so a coloured area can be told apart without its colour. {@code s} is one board square.
+     * The lines are dark on a light colour and white on a dark one.
+     */
+    static void pattern(Graphics2D d, PlayerColor team, Shape area, double s, Color under) {
+        Graphics2D g = (Graphics2D) d.create();
+        try {
+            g.clip(area);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            double light = (0.299 * under.getRed() + 0.587 * under.getGreen() + 0.114 * under.getBlue()) / 255;
+            g.setColor(light > .55 ? new Color(14, 18, 40, 120) : new Color(255, 255, 255, 150));
+            double gap = Math.max(5, s * .3), width = Math.max(1.2, s * .07);
+            g.setStroke(new BasicStroke((float) width));
+            Rectangle2D box = area.getBounds2D();
+            double left = Math.floor(box.getMinX() / gap) * gap, top = Math.floor(box.getMinY() / gap) * gap;
+            double right = box.getMaxX() + gap, bottom = box.getMaxY() + gap;
+            switch (team) {
+                case RED -> {
+                    for (double x = left - box.getHeight(); x < right; x += gap)
+                        g.draw(new java.awt.geom.Line2D.Double(x, bottom, x + (bottom - top), top));
+                }
+                case GREEN -> {
+                    double dot = Math.max(2, s * .1);
+                    for (double y = top; y < bottom; y += gap)
+                        for (double x = left; x < right; x += gap)
+                            g.fill(new Ellipse2D.Double(x + gap / 2 - dot / 2, y + gap / 2 - dot / 2, dot, dot));
+                }
+                case BLUE -> {
+                    for (double y = top; y < bottom; y += gap)
+                        g.draw(new java.awt.geom.Line2D.Double(left, y, right, y));
+                }
+                case YELLOW -> {
+                    for (double y = top; y < bottom; y += gap)
+                        g.draw(new java.awt.geom.Line2D.Double(left, y, right, y));
+                    for (double x = left; x < right; x += gap)
+                        g.draw(new java.awt.geom.Line2D.Double(x, top, x, bottom));
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+    }
 }
