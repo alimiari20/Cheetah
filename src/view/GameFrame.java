@@ -89,7 +89,6 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final QuestionAdminPage adminPage;
     private final BoardPanel boardPanel=new BoardPanel();
     private final BoardGuide boardGuide = new BoardGuide();
-    private final JLabel modeLabel=UiKit.goldLabel("CLASSIC MODE");
     private final JLabel turnLabel=Theme.label("Player 1",14,Font.BOLD,ACCENT);
     private final JLabel turnCounter=Theme.label("TURN 01",11,Font.BOLD,MUTED);
     /** Live total game duration (SRS 3.2.2.3.8), refreshed every second while a match is running. */
@@ -125,10 +124,12 @@ public final class GameFrame extends JFrame implements GameObserver {
     private PlayerCard activeCard;
     private final JPanel leftPlayers=UiKit.transparent();
     private final JPanel rightPlayers=UiKit.transparent();
+    // cards of the players whose castle is in a bottom corner stand at the bottom of the column, beside their castle
+    private final JPanel leftBottomPlayers=UiKit.transparent(), rightBottomPlayers=UiKit.transparent();
     private final DieFace regularFace=new DieFace(),specialFace=new DieFace();
-    // the game's own bar (menu, pause, eye, mode, clock) sits in the top row next to the theme and language controls,
-    // so the board gets the height that a second row would take
-    private final JPanel gameBar=UiKit.transparent(new BorderLayout(12,0));
+    // the game screen has no header row, so the board gets its height: MENU, pause and the eye stand on top of the
+    // left column; the clock, the day/night switch and the language box (lent by the header) on top of the right one
+    private final JPanel gameTopLeft=UiKit.transparent(new FlowLayout(FlowLayout.LEADING,6,0)), gameTopRight=UiKit.transparent(new BorderLayout(6,0));
     private final JLabel multiplier=Theme.label("",12,Font.BOLD,ACCENT);
     // seconds left in the turn, written as a number above the dice (red in the last 10 seconds)
     private final JLabel countdown=Theme.label(" ",20,Font.BOLD,ACCENT);
@@ -229,8 +230,8 @@ public final class GameFrame extends JFrame implements GameObserver {
             if(!paused && clockSession.phase()!=GameSession.Phase.FINISHED)clock.start();
         }
         newGameMenuItem.setEnabled(!adminMode && !"REPLAY".equals(key));
-        header.setScreenBar(isGameVisible()?gameBar:null);
-        if(isGameVisible())Messages.refresh(gameBar);
+        header.lendControls(isGameVisible()?gameTopRight:null);
+        if(isGameVisible()){Messages.refresh(gameTopLeft);Messages.refresh(gameTopRight);}
         screenLayout.show(screens,key);
         screens.revalidate();
         screens.repaint();
@@ -264,24 +265,26 @@ public final class GameFrame extends JFrame implements GameObserver {
         JButton menu=Theme.button("⌂  MENU",false);menu.addActionListener(e->{if(actions!=null)actions.showMenu();});
         JButton pause=Theme.button("",false);pause.addActionListener(e->setPaused(true));
         pause.setIcon(new PauseIcon());Messages.bind(pause, () -> pause.setToolTipText(Messages.get("Pause (Esc)")));               // just the pause symbol
-        // one row only: these controls go into the top row of the window (see gameBar), not above the board
-        menu.setFont(Theme.font(11,Font.BOLD));menu.setPreferredSize(new Dimension(menu.getPreferredSize().width,30));
+        // no header row on this screen: these controls stand on top of the side columns (see gameTopLeft / gameTopRight)
+        menu.setFont(Theme.font(11,Font.BOLD));menu.setPreferredSize(new Dimension(Math.min(menu.getPreferredSize().width,110),30));
         pause.setPreferredSize(new Dimension(48,30));
         JButton colorBlind=ColorBlindMode.button();                 // eye: a team sign on every hero's head (colour-blind mode)
         ColorBlindMode.whenChanged(this::repaint);                   // board, player cards and LAST MOVES show the signs
-        JPanel leftButtons=UiKit.transparent(new FlowLayout(FlowLayout.LEFT,8,3));
-        leftButtons.add(menu);leftButtons.add(pause);leftButtons.add(colorBlind);leftButtons.add(Box.createHorizontalStrut(6));leftButtons.add(modeLabel);
-        JPanel rightSide=UiKit.transparent(new FlowLayout(FlowLayout.RIGHT,10,3));
-        rightSide.add(clockLabel);rightSide.add(Box.createVerticalStrut(30));   // same row height as the buttons, so the clock lines up with them
-        gameBar.add(leftButtons,BorderLayout.WEST);gameBar.add(rightSide,BorderLayout.EAST);
+        gameTopLeft.add(menu);gameTopLeft.add(pause);gameTopLeft.add(colorBlind);
+        clockLabel.setBorder(new EmptyBorder(0,4,0,0));
+        gameTopRight.add(clockLabel,BorderLayout.LINE_START);       // the header lends its day/night switch and language box (LINE_END)
 
-        // centre: the board itself, as big as possible: it takes the whole height (the clock and the legend are at the side)
+        // centre: the board itself, as big as possible: it takes the whole height of the window
         boardPanel.setOpaque(false);boardPanel.setPreferredSize(new Dimension(640,640));
         root.add(boardPanel,BorderLayout.CENTER);
 
         // left side: players + the dice
         leftPlayers.setLayout(new BoxLayout(leftPlayers,BoxLayout.Y_AXIS));
         rightPlayers.setLayout(new BoxLayout(rightPlayers,BoxLayout.Y_AXIS));
+        leftBottomPlayers.setLayout(new BoxLayout(leftBottomPlayers,BoxLayout.Y_AXIS));
+        rightBottomPlayers.setLayout(new BoxLayout(rightBottomPlayers,BoxLayout.Y_AXIS));
+        // Hebrew swaps the two columns: the cards move so each one still stands on its castle's side
+        Messages.bind(rightBottomPlayers,()->{if(clockSession!=null)SwingUtilities.invokeLater(()->{if(clockSession!=null)updatePlayers(clockSession);});});
         JPanel diceCard=new UiKit.GlassCard(new GridBagLayout());
         diceCard.setBorder(new EmptyBorder(12,12,12,12));
         GridBagConstraints c=new GridBagConstraints();
@@ -314,7 +317,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         rollButton.setPreferredSize(new Dimension(190,46));
         c.insets=new Insets(8,0,8,0);diceCard.add(rollButton,c);
         c.insets=new Insets(0,0,0,0);c.weighty=1;diceCard.add(Box.createVerticalGlue(),c);
-        root.add(sideColumn(leftPlayers,diceCard),BorderLayout.LINE_START);
+        root.add(sideColumn(gameTopLeft,leftPlayers,diceCard,leftBottomPlayers),BorderLayout.LINE_START);
 
         // right side: players + the history of the game, as long as there is room
         JPanel historyCard=new UiKit.GlassCard(new BorderLayout(0,6));
@@ -332,7 +335,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         infoCard.add(boardGuide,BorderLayout.CENTER);
         JPanel rightCards=UiKit.transparent(new BorderLayout(0,12));
         rightCards.add(historyCard,BorderLayout.CENTER);rightCards.add(infoCard,BorderLayout.SOUTH);
-        root.add(sideColumn(rightPlayers,rightCards),BorderLayout.LINE_END);
+        root.add(sideColumn(gameTopRight,rightPlayers,rightCards,rightBottomPlayers),BorderLayout.LINE_END);
         return root;
     }
     /** Legend of the special squares in two columns at the side of the board, drawn with the same pixel icons as the board. */
@@ -466,11 +469,14 @@ public final class GameFrame extends JFrame implements GameObserver {
             d.dispose();
         }
     }
-    /** Side column: player cards on top, the given card fills the rest of the height (no empty space). */
-    private static JPanel sideColumn(JPanel players,JPanel card){
+    /** Side column: a row of controls and the top players, the given card fills the middle, the bottom players at the foot. */
+    private static JPanel sideColumn(JPanel controls,JPanel players,JPanel card,JPanel bottomPlayers){
         JPanel column=UiKit.transparent(new BorderLayout(0,12));
-        column.setPreferredSize(new Dimension(214,400));
-        column.add(players,BorderLayout.NORTH);column.add(card,BorderLayout.CENTER);
+        column.setPreferredSize(new Dimension(236,400));
+        controls.setPreferredSize(new Dimension(236,36));                    // the same height on both sides
+        JPanel top=UiKit.transparent(new BorderLayout(0,10));
+        top.add(controls,BorderLayout.NORTH);top.add(players,BorderLayout.CENTER);
+        column.add(top,BorderLayout.NORTH);column.add(card,BorderLayout.CENTER);column.add(bottomPlayers,BorderLayout.SOUTH);
         return column;
     }
     public void render(GameSession session){
@@ -479,7 +485,7 @@ public final class GameFrame extends JFrame implements GameObserver {
 
     public void render(GameSession session, boolean automated){
         previewPieceId = null;
-        boardPanel.setSession(session);Messages.set(modeLabel,"★  "+session.difficulty().label().toUpperCase()+"  ★");
+        boardPanel.setSession(session);
         Messages.set(turnCounter,"TURN  "+String.format("%02d",session.turn()));
         Player player=session.current();
         Messages.bind(turnLabel, () -> turnLabel.setText("● "+player.name()));
@@ -592,18 +598,22 @@ public final class GameFrame extends JFrame implements GameObserver {
             add(card);
         }
         void focusResume(){SwingUtilities.invokeLater(resume::requestFocusInWindow);}
+        /** The day/night switch and the language box stay usable while the game is paused. */
         private Rectangle headerBounds() {
-            return SwingUtilities.convertRectangle(header, new Rectangle(header.getSize()), this);
+            Component controls=header.controls();
+            if(!controls.isShowing()) return new Rectangle();
+            return SwingUtilities.convertRectangle(controls.getParent(), controls.getBounds(), this);
         }
         @Override public boolean contains(int x,int y) {
             return !headerBounds().contains(x,y) && super.contains(x,y);
         }
         @Override protected void paintComponent(Graphics g){
-            Rectangle bounds=headerBounds();
-            g.setColor(SCRIM.color());
-            g.fillRect(0,0,getWidth(),bounds.y);
-            int bottom=bounds.y+bounds.height;
-            g.fillRect(0,bottom,getWidth(),getHeight()-bottom);
+            java.awt.geom.Area scrim=new java.awt.geom.Area(new Rectangle(getSize()));
+            scrim.subtract(new java.awt.geom.Area(headerBounds()));
+            Graphics2D d=(Graphics2D)g.create();
+            d.setColor(SCRIM.color());
+            d.fill(scrim);
+            d.dispose();
             super.paintComponent(g);
         }
     }
@@ -653,23 +663,39 @@ public final class GameFrame extends JFrame implements GameObserver {
                 .collect(java.util.stream.Collectors.joining(" / "));
     }
     private void updatePlayers(GameSession session){
-        leftPlayers.removeAll();rightPlayers.removeAll();
+        JPanel[] slots={leftPlayers,rightPlayers,leftBottomPlayers,rightBottomPlayers};
+        for(JPanel slot:slots)slot.removeAll();
         boolean running=session.phase()!=GameSession.Phase.FINISHED;
         activeCard=null;
         for(int i=0;i<session.players().size();i++){
             Player p=session.players().get(i);
             boolean active=p==session.current()&&running;
-            JPanel target=(i%2==0?leftPlayers:rightPlayers);
+            JPanel target=cardSlot(session.board(),p.color(),i);
             PlayerCard card=new PlayerCard(p,active,running&&!active,
                     playerControls.getOrDefault(p.color(),AiLevel.HUMAN));
             if(active && timerSession==session){
                 card.remaining=turnRemaining();
                 activeCard=card;
             }
+            boolean bottom=target==leftBottomPlayers||target==rightBottomPlayers;
+            if(bottom)target.add(Box.createVerticalStrut(12));
             target.add(card);
-            target.add(Box.createVerticalStrut(12));
+            if(!bottom)target.add(Box.createVerticalStrut(12));
         }
-        leftPlayers.revalidate();rightPlayers.revalidate();leftPlayers.repaint();rightPlayers.repaint();
+        for(JPanel slot:slots){slot.revalidate();slot.repaint();}
+    }
+    /**
+     * The card of a player stands beside its castle: on the castle's side of the board (left or right on the
+     * screen, also in Hebrew where the two columns swap) and at the top or the foot of that column.
+     */
+    private JPanel cardSlot(Board board,PlayerColor color,int index){
+        double[] castle=BoardPanel.castleArea(board,color,0,0,1);
+        if(castle==null)return index%2==0?leftPlayers:rightPlayers;
+        double middle=board.size()/2.0;
+        boolean leftOnScreen=castle[0]+castle[2]/2<middle, top=castle[1]+castle[3]/2<middle;
+        boolean startColumn=leftOnScreen==Messages.orientation().isLeftToRight();
+        if(top)return startColumn?leftPlayers:rightPlayers;
+        return startColumn?leftBottomPlayers:rightBottomPlayers;
     }
     /** Restarts the 30 seconds when a new player starts, or the same player gets a new roll (for example after a 6). */
     private void updateTurnTimer(GameSession session,boolean automated){
@@ -765,7 +791,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             this.active=active;
             this.dimmed=dimmed;
             this.control=control;
-            setPreferredSize(new Dimension(212,96));setMaximumSize(new Dimension(214,96));setAlignmentX(LEFT_ALIGNMENT);
+            setPreferredSize(new Dimension(234,96));setMaximumSize(new Dimension(236,96));setAlignmentX(LEFT_ALIGNMENT);
         }
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();

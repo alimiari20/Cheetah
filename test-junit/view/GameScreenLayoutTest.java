@@ -1,0 +1,182 @@
+package view;
+
+import model.BoardRepository;
+import model.Difficulty;
+import model.GameEngine;
+import model.PlayerColor;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import javax.swing.JPanel;
+import java.awt.BorderLayout;
+import java.util.List;
+
+import static model.PlayerColor.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Game screen polish: two players sit in opposite corners, every player card stands beside its castle,
+ * the hero walks square by square, and the game screen shows the day/night switch and the language box itself.
+ * Raghad Tarabeh, Iteration 3.
+ */
+class GameScreenLayoutTest {
+
+    // GL-01
+    @Test
+    void oppositeColoursArePairedBothWays() {
+        assertEquals(YELLOW, SetupPage.opposite(RED));
+        assertEquals(RED, SetupPage.opposite(YELLOW));
+        assertEquals(BLUE, SetupPage.opposite(GREEN));
+        assertEquals(GREEN, SetupPage.opposite(BLUE));
+    }
+
+    // GL-02
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void oppositeColoursHaveTheirCastlesInOppositeCorners(Difficulty difficulty) {
+        var board = new GameEngine(new BoardRepository())
+                .start(difficulty, List.of("A", "B", "C", "D")).board();
+        double middle = board.size() / 2.0;
+        for (PlayerColor color : PlayerColor.values()) {
+            double[] a = BoardPanel.castleArea(board, color, 0, 0, 1);              // the castle as it is drawn
+            double[] b = BoardPanel.castleArea(board, SetupPage.opposite(color), 0, 0, 1);
+            assertNotEquals(a[1] < middle, b[1] < middle, color + ": other half (top/bottom)");
+            assertNotEquals(a[0] < middle, b[0] < middle, color + ": other half (left/right)");
+        }
+    }
+
+    // GL-05: two players start in opposite corners, and any two colours can still be chosen afterwards
+    @Test
+    void twoPlayersStartOppositeButCanChooseAnyColours() throws Exception {
+        var setup = new SetupPage(() -> { }, config -> { });
+        call(setup, "chooseCount", new Class<?>[]{int.class}, 2);
+        assertEquals(SetupPage.opposite(colours(setup)[0]), colours(setup)[1], "right after choosing 2 players");
+
+        call(setup, "chooseColor", new Class<?>[]{int.class, PlayerColor.class}, 0, GREEN);
+        call(setup, "chooseColor", new Class<?>[]{int.class, PlayerColor.class}, 1, YELLOW);
+        assertEquals(GREEN, colours(setup)[0], "green is kept");
+        assertEquals(YELLOW, colours(setup)[1], "yellow is kept next to green: the choice is free");
+        assertEquals(4, java.util.Set.of(colours(setup)).size(), "all four rows still have different colours");
+    }
+
+    // GL-06: every player card stands beside its castle, at the top or the foot of the castle's side
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void everyPlayerCardStandsBesideItsCastle(Difficulty difficulty) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless(), "Requires the game window");
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var frame = new GameFrame();
+            try {
+                var game = new GameEngine(new BoardRepository())
+                        .start(difficulty, List.of("Red", "Green", "Yellow", "Blue"), 0, List.of(RED, GREEN, YELLOW, BLUE));
+                frame.observeSession(game, () -> false);
+                frame.showGame();
+                frame.render(game);
+                double middle = game.board().size() / 2.0;
+                for (PlayerColor color : PlayerColor.values()) {
+                    double[] castle = BoardPanel.castleArea(game.board(), color, 0, 0, 1);
+                    boolean top = castle[1] + castle[3] / 2 < middle, left = castle[0] + castle[2] / 2 < middle;
+                    String slot = (left ? "left" : "right") + (top ? "Players" : "BottomPlayers");
+                    var panel = (java.awt.Container) field(frame, slot).get(frame);
+                    assertTrue(java.util.Arrays.stream(panel.getComponents())
+                                    .anyMatch(c -> c.getClass().getSimpleName().equals("PlayerCard")
+                                            && color == cardColour(c)),
+                            difficulty + ": the " + color + " card should be in " + slot);
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            } finally {
+                frame.dispose();
+            }
+        });
+    }
+
+    private static PlayerColor cardColour(java.awt.Component card) {
+        try {
+            var player = field(card, "player").get(card);
+            return ((model.Player) player).color();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static PlayerColor[] colours(SetupPage setup) throws ReflectiveOperationException {
+        return (PlayerColor[]) field(setup, "selectedColors").get(setup);
+    }
+
+    private static void call(Object target, String name, Class<?>[] types, Object... args) throws Exception {
+        var method = target.getClass().getDeclaredMethod(name, types);
+        method.setAccessible(true);
+        method.invoke(target, args);
+    }
+
+    // GL-04: the window is busy for a moment after a move; the walk must still start on the first square
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void aBusyMomentAfterTheMoveDoesNotSkipTheFirstSquares(Difficulty difficulty) throws Exception {
+        var engine = new GameEngine(new BoardRepository());
+        var game = engine.start(difficulty, List.of("Red", "Green"));
+        var board = new BoardPanel();
+        try {
+            board.setSize(700, 700);
+            var piece = game.findPiece("red-0");
+            engine.roll(game, new java.util.Random() {          // a six: out of the castle, onto the start square
+                @Override public int nextInt(int bound) { return bound == 6 ? 5 : 0; }
+            });
+            engine.move(game, piece.id());
+            board.setSession(game);                             // the board notes where every piece stands
+            engine.shiftPiece(game, piece, 8);                 // an eight-square walk starts now
+            board.setSession(game);
+            assertEquals("red-0", field(board, "hopPieceId").get(board));
+
+            var started = field(board, "hopStartedAt");
+            started.setLong(board, started.getLong(board) - 300);   // 300 ms of work before the first frame
+            paint(board);
+            assertTrue(progress(board) < 1.5, "the first frame shows the hero near its first square (it used to skip about 4)");
+
+            field(board, "hopLastFrame").setLong(board, System.currentTimeMillis() - 300); // busy again mid-walk
+            double before = progress(board);
+            paint(board);
+            assertTrue(progress(board) - before < 2, "a busy moment holds the walk instead of skipping squares");
+        } finally {
+            board.cancelHop();
+        }
+    }
+
+    private static java.lang.reflect.Field field(Object target, String name) throws ReflectiveOperationException {
+        var field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static double progress(BoardPanel board) throws ReflectiveOperationException {
+        var method = BoardPanel.class.getDeclaredMethod("hopProgress");
+        method.setAccessible(true);
+        return (double) method.invoke(board);
+    }
+
+    private static void paint(BoardPanel board) {
+        var image = new java.awt.image.BufferedImage(700, 700, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var graphics = image.createGraphics();
+        board.paint(graphics);
+        graphics.dispose();
+    }
+
+    // GL-03
+    @Test
+    void theGameScreenBorrowsTheThemeAndLanguageControlsAndGivesThemBack() {
+        var header = new GlobalHeader();
+        var slot = new JPanel(new BorderLayout());
+        assertSame(header, header.controls().getParent());
+
+        header.lendControls(slot);
+        assertSame(slot, header.controls().getParent(), "shown at the top of the game screen's right column");
+        assertFalse(header.isVisible(), "no header row on the game screen");
+
+        header.lendControls(null);
+        assertSame(header, header.controls().getParent(), "back in the header row on the other screens");
+        assertTrue(header.isVisible());
+        assertEquals(0, slot.getComponentCount());
+    }
+}

@@ -201,26 +201,31 @@ public final class BoardPanel extends JPanel {
         paintPiece(graphics, tutorialActor, x + point.x() * tile,
                 y + (point.y() - Math.sin(Math.PI * fraction) * .45) * tile, tile * .69, false, false);
     }
-    // hop animation: when a hero moves forward it jumps square by square to its new place (quickly)
+    // walk animation: when a hero moves forward it walks square by square to its new place (quickly)
     private GameSession watchedSession;
     private final Map<String,Integer> lastPathIndex=new HashMap<>();   // piece id -> path index at the previous update
     private String hopPieceId;                                        // hero that is hopping right now (null = none)
     private List<String> hopSquares=List.of();                        // squares it hops over, start to end
     private long hopStartedAt;
+    private long hopLastFrame;                                        // time of the last drawn walk frame (0 = none yet)
+    private static final long HOP_MAX_FRAME_GAP=40;                   // longer gaps between frames hold the walk
     private double hopStepMillis;
-    private final javax.swing.Timer hopTimer=new javax.swing.Timer(33,e->tickHop());   // 30 frames a second
+    private final javax.swing.Timer hopTimer=new javax.swing.Timer(16,e->tickHop());   // 60 frames a second: smooth steps
 
     void cancelHop() {
         hopTimer.stop();
         hopPieceId = null;
         hopSquares = List.of();
         hopStartedAt = 0;
+        hopLastFrame = 0;
         hopStepMillis = 0;
     }
 
     private void tickHop() {
         if (hopPieceId == null) return;
-        if (hopProgress() >= hopSquares.size() - 1) cancelHop();
+        // a walk that is never drawn (the board is hidden) still ends, a little later than a drawn one
+        double end = hopSquares.size() - 1 + (hopLastFrame == 0 ? 1500 / hopStepMillis : 0);
+        if (hopProgress() >= end) cancelHop();
         repaint();
     }
 
@@ -254,21 +259,34 @@ public final class BoardPanel extends JPanel {
             if(before<0) { squares.add(board.castleSlot(piece.color(),piece.number())); squares.addAll(path.subList(0,now+1)); }
             else squares.addAll(path.subList(before,now+1));
             hopPieceId=piece.id();hopSquares=squares;hopStartedAt=System.currentTimeMillis();
-            hopStepMillis=Math.min(110,650.0/(squares.size()-1));   // fast: never longer than about 0.65 s
+            // the same pace on every square (one clear step each); a long move goes faster, never longer than about 0.65 s
+            hopStepMillis=Math.min(120,650.0/(squares.size()-1));
             hopTimer.start();
             return;
         }
     }
-    /** Draws the hopping hero between two squares with a small jump; returns false when the hop has finished. */
+    /**
+     * The walk starts on its first drawn frame, not when the move was made: the window is still busy for a
+     * moment after a move (player cards, LAST MOVES, replay), and that time used to skip the first squares.
+     * A pause between two frames (the window busy again) holds the walk instead of jumping ahead.
+     */
+    private void paceHop(){
+        long now=System.currentTimeMillis();
+        if(hopLastFrame==0) hopStartedAt=Math.max(hopStartedAt,now);
+        else if(now-hopLastFrame>HOP_MAX_FRAME_GAP) hopStartedAt+=now-hopLastFrame-HOP_MAX_FRAME_GAP;
+        hopLastFrame=now;
+    }
+    /** Draws the walking hero between two squares; returns false when the walk has finished. */
     private boolean drawHop(Graphics2D d,double x,double y,double s){
         int steps=hopSquares.size()-1;
+        paceHop();
         double progress=hopProgress();
         Piece piece=session.findPiece(hopPieceId);
         if(piece==null || steps<1 || progress>=steps){cancelHop();return false;}
-        int k=(int)progress; double t=progress-k;
+        int k=Math.max(0,(int)progress); double t=Math.max(0,progress-k);
         Board.Position a=Board.Position.parse(hopSquares.get(k)), b=Board.Position.parse(hopSquares.get(k+1));
         double ax=x+(a.column()-.5)*s, ay=y+(a.row()-.5)*s, bx=x+(b.column()-.5)*s, by=y+(b.row()-.5)*s;
-        double cx=ax+(bx-ax)*t, cy=ay+(by-ay)*t-Math.sin(Math.PI*t)*s*.45;          // arc: up and down on every square
+        double cx=ax+(bx-ax)*t, cy=ay+(by-ay)*t;                    // walks at an even pace from square to square, no jump
         paintPiece(d,piece,cx,cy,s*.69,false,false);
         return true;
     }

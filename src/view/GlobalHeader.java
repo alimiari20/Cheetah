@@ -13,14 +13,14 @@ import static view.Theme.Tone.*;
 final class GlobalHeader extends JPanel {
     private final JToggleButton theme = new ThemeSwitch();
     private final JComboBox<String> language = new JComboBox<>(new String[]{"English", "עברית"});
+    private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
     private boolean syncing;
 
     GlobalHeader() {
         super(new BorderLayout(10, 0));
         setBorder(new EmptyBorder(0, 4, 0, 6));
         Theme.background(this, SURFACE);
-        language.setPreferredSize(new Dimension(108, 28));
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        language.setPreferredSize(new Dimension(84, 28));          // narrow: "English" / "עברית" and the arrow still fit
         controls.setOpaque(false);
         controls.add(theme);
         controls.add(language);
@@ -34,15 +34,23 @@ final class GlobalHeader extends JPanel {
         });
     }
 
-    /** Shows a screen's own bar (buttons, mode, clock) in the free part of this row; null removes it. */
-    void setScreenBar(Component bar) {
-        BorderLayout layout = (BorderLayout) getLayout();
-        Component old = layout.getLayoutComponent(BorderLayout.CENTER);
-        if (old == bar) return;
-        if (old != null) remove(old);
-        if (bar != null) add(bar, BorderLayout.CENTER);
-        revalidate();
-        repaint();
+    /**
+     * The game screen has no header row (the board gets that height): it shows the day/night switch and the
+     * language box itself, in {@code slot} at the top of its right column. A null slot puts them back in this row.
+     */
+    void lendControls(Container slot) {
+        Container target = slot == null ? this : slot;
+        if (controls.getParent() == target) return;
+        Container old = controls.getParent();
+        if (old != null) old.remove(controls);
+        target.add(controls, slot == null ? BorderLayout.EAST : BorderLayout.LINE_END);
+        setVisible(slot == null);
+        for (Container c : new Container[]{old, target}) if (c != null) { c.revalidate(); c.repaint(); }
+    }
+
+    /** The day/night switch and the language box, wherever they are shown now. */
+    Component controls() {
+        return controls;
     }
 
     private void sync() {
