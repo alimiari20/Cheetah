@@ -581,10 +581,10 @@ private void drawCastles(Graphics2D d, Board board,
             if(color!=null) PlayerSymbols.paint(d,color,x+(col-.5)*s,y+(row-.5)*s,s*.42);
         }
         int mid=board.size()/2;
-        double cx=x+(mid+.5)*s,cy=y+(mid+.5)*s,out=s*1.2;
+        double cx=x+(mid+.5)*s,cy=y+(mid+.5)*s,out=s*1.3;
         double[][] side={{0,-1},{1,0},{0,1},{-1,0}};                  // top, right, bottom, left
         PlayerColor[] goal=goalColors(board.difficulty());
-        for(int k=0;k<4;k++) PlayerSymbols.paint(d,goal[k],cx+side[k][0]*out,cy+side[k][1]*out,s*.46,Color.WHITE);
+        for(int k=0;k<4;k++) PlayerSymbols.paint(d,goal[k],cx+side[k][0]*out,cy+side[k][1]*out,s*.34,Color.WHITE);
     }
     /** Accessibility: the player symbol in the corner of its castle. */
     private static void drawCastleSymbol(Graphics2D d,double[] yard,double s,PlayerColor color) {
@@ -750,7 +750,8 @@ private void drawCastles(Graphics2D d, Board board,
                 hitTargets.add(new Hit(piece.id(),cx,cy,reach>0?reach:Math.max(diameter*.53,9)));
             }
         }
-        // Finished pieces stand in a row inside the HOME triangle of their own colour.
+        // Finished pieces stand inside the HOME triangle of their own colour: the first in its middle,
+        // the next two in its outer corners and the last near the tip, big enough to see who is home.
         int mid=board.size()/2;
         double centerX=x+(mid+.5)*s,centerY=y+(mid+.5)*s;
         PlayerColor[] goal=goalColors(board.difficulty());
@@ -758,22 +759,21 @@ private void drawCastles(Graphics2D d, Board board,
         for(Player player:session.players()) {
             int k=Arrays.asList(goal).indexOf(player.color());
             if(k<0) continue;
-            int count=0, total=0;
-            for(Piece piece:player.pieces()) {
-                if(piece.state()==Piece.State.FINISHED
-                        && !(hopping && piece.id().equals(hopPieceId)) && !hidesTutorialPiece(piece)) total++;
-            }
+            int count=0;
             for(Piece piece:player.pieces()) if(piece.state()==Piece.State.FINISHED
                     && !(hopping && piece.id().equals(hopPieceId)) && !hidesTutorialPiece(piece)) {
-                double out=s*.85, along=(count-(total-1)/2.0)*s*.32;     // into the triangle, side by side, centred
+                double out=HOME_SPOTS[count][0]*s, along=HOME_SPOTS[count][1]*s;
                 double cx=centerX+side[k][0]*out-side[k][1]*along;
                 double cy=centerY+side[k][1]*out+side[k][0]*along;
-                paintPiece(d, piece, cx, cy, s * .3, false, false);
+                paintPiece(d, piece, cx, cy, s * HOME_HERO, false, false);
                 count++;
             }
         }
         if(hopping && !drawHop(d,x,y,s)) repaint();   // hop finished: draw the hero in its real place next time
     }
+    /** Places of the four finished heroes in a HOME triangle, in squares: {out from the centre, sideways}. */
+    private static final double[][] HOME_SPOTS={{.94,0},{1.12,-.64},{1.12,.64},{.36,0}};
+    private static final double HOME_HERO=.46;                     // size of a finished hero, in squares
     private void showTargetOf(String pieceId) {
         if(java.util.Objects.equals(hoverPieceId,pieceId)) return;
         hoverPieceId=pieceId;
