@@ -172,8 +172,8 @@ public final class Theme {
             @Override protected ColorUIResource getSecondary3() { return resource(Tone.SURFACE); }
             @Override protected ColorUIResource getBlack() { return resource(Tone.TEXT); }
             @Override protected ColorUIResource getWhite() { return resource(Tone.BACKGROUND); }
-            @Override public FontUIResource getControlTextFont() { return new FontUIResource(font(13, Font.BOLD)); }
-            @Override public FontUIResource getSystemTextFont() { return new FontUIResource(font(13, Font.PLAIN)); }
+            @Override public FontUIResource getControlTextFont() { return new FontUIResource(new Font("SansSerif", Font.BOLD, 13)); }   // TextScale resizes these
+            @Override public FontUIResource getSystemTextFont() { return new FontUIResource(new Font("SansSerif", Font.PLAIN, 13)); }
             @Override public FontUIResource getUserTextFont() { return getSystemTextFont(); }
         });
         try {
@@ -226,7 +226,8 @@ public final class Theme {
         return new Color((int)(a.getRed()*(1-k)+b.getRed()*k),(int)(a.getGreen()*(1-k)+b.getGreen()*k),
                 (int)(a.getBlue()*(1-k)+b.getBlue()*k));
     }
-    public static Font font(float size,int style){return new Font("SansSerif",style,Math.round(size));}
+    /** A font of the game: its size, family and weight follow the accessibility text settings (see TextScale). */
+    public static Font font(float size,int style){return TextScale.font(size,style);}
     static JLabel label(String text, int size, int weight, Tone tone) {
         JLabel label = label(text, size, weight, tone.color());
         foreground(label, tone);

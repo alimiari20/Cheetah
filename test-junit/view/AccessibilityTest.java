@@ -187,15 +187,17 @@ class AccessibilityTest {
             try {
                 @SuppressWarnings("unchecked")
                 JComboBox<Accessibility.Profile> profiles = all(panel, JComboBox.class).get(0);
-                assertEquals(5, profiles.getItemCount());
+                assertEquals(Accessibility.Profile.values().length, profiles.getItemCount());
                 profiles.setSelectedItem(Accessibility.Profile.DEUTERANOPIA);
                 assertEquals(Accessibility.Profile.DEUTERANOPIA, Accessibility.profile(), "applied at once");
 
-                JCheckBox symbols = all(panel, JCheckBox.class).get(0);
+                JCheckBox symbols = all(panel, JCheckBox.class).stream()
+                        .filter(b -> Accessibility.Option.SYMBOLS.label.equals(b.getAccessibleContext().getAccessibleName()))
+                        .findFirst().orElseThrow();
                 symbols.doClick(0);
                 assertTrue(Accessibility.symbols());
 
-                button(panel, "RESET TO DEFAULT").doClick(0);
+                button(panel, "RESET ALL SETTINGS").doClick(0);
                 assertEquals(Accessibility.Profile.DEFAULT, Accessibility.profile());
                 assertFalse(symbols.isSelected(), "the switch shows the reset too");
                 assertEquals(Accessibility.Profile.DEFAULT, profiles.getSelectedItem());
@@ -276,7 +278,7 @@ class AccessibilityTest {
                 "Colour profile", "New team colours that stay apart for this kind of colour blindness.",
                 "Player symbols: Red ◆  Green ▲  Blue ●  Yellow ■",
                 "A symbol on every hero, castle, home path, player card and in LAST MOVES.",
-                "RESET TO DEFAULT", "Preview of the four players"));
+                "RESET ALL SETTINGS", "Preview of the four players"));
         for (Accessibility.Profile profile : Accessibility.Profile.values()) texts.add(profile.label);
         SwingUtilities.invokeAndWait(() -> {
             Messages.apply(true);

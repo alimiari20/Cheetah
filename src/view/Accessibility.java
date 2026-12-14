@@ -4,20 +4,23 @@ import model.PlayerColor;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 /**
- * Accessibility settings of this computer: a colour profile for the four teams and the player symbols.
- * Every team colour of the game comes from {@link Theme#player}, which reads the profile here, so a new
- * profile changes the board, the heroes, the castles, the paths, the cards and the texts at once.
- * The palettes are real colours chosen to stay apart for each kind of colour blindness (no simulation filter);
- * AccessibilityTest checks them with the Machado (2009) simulation.
- * The choice is saved with the other appearance settings and restored when the game starts.
+ * Accessibility settings of this computer, in one place: the colour profile of the four teams, on/off options
+ * ({@link Option}) and sizes ({@link Size}). Every screen reads them from here and is told after each change
+ * ({@link #whenChanged}), so a change shows at once. Every team colour of the game comes from {@link Theme#player},
+ * which reads the profile here. The palettes are real colours chosen to stay apart for each kind of colour
+ * blindness (no simulation filter); AccessibilityTest checks them with the Machado (2009) simulation.
+ * The settings are saved with the other appearance settings and restored when the game starts.
+ * These are only settings of how the game looks: they never change a rule, a die or a move.
  * Raghad Tarabeh, Iteration 3 (bonus).
  */
 final class Accessibility {
@@ -48,14 +51,78 @@ final class Accessibility {
         }
     }
 
-    private static final String PROFILE_KEY = "accessibility.profile", SYMBOLS_KEY = "accessibility.symbols";
+    /** On/off settings, each with its label in the panel and its value before anything is changed. */
+    enum Option {
+        SYMBOLS("Player symbols: Red ◆  Green ▲  Blue ●  Yellow ■", false),
+        PATTERNS("Player patterns: Red stripes, Green dots, Blue lines, Yellow grid", false),
+        BOLD_TEXT("Bold text", false),
+        READABLE_FONT("Readable font (Verdana)", false),
+        LARGE_BUTTONS("Larger buttons", false),
+        REDUCE_MOTION("Reduce motion (no walking, blinking or pulsing)", false);
+
+        final String label;
+        final boolean standard;
+
+        Option(String label, boolean standard) {
+            this.label = label;
+            this.standard = standard;
+        }
+
+        String key() { return "accessibility." + name().toLowerCase(java.util.Locale.ROOT); }
+    }
+
+    /** Sizes in percent, each with its allowed steps; the first step is the default. */
+    enum Size {
+        TOKEN_SIZE("Hero size", 100, 110, 120, 130),
+        SYMBOL_SIZE("Symbol and icon size", 100, 125, 150, 175, 200),
+        TEXT_SIZE("Text size", 100, 125, 150, 175, 200);
+
+        final String label;
+        final int[] steps;
+
+        Size(String label, int... steps) {
+            this.label = label;
+            this.steps = steps;
+        }
+
+        int standard() { return steps[0]; }
+
+        /** The allowed step nearest to {@code value}. */
+        int snap(int value) {
+            int best = steps[0];
+            for (int step : steps) if (Math.abs(step - value) < Math.abs(best - value)) best = step;
+            return best;
+        }
+
+        /** The next step up (+1) or down (-1), staying inside the steps. */
+        int next(int value, int direction) {
+            int at = 0;
+            for (int i = 0; i < steps.length; i++) if (steps[i] == snap(value)) at = i;
+            return steps[Math.max(0, Math.min(steps.length - 1, at + direction))];
+        }
+
+        String key() { return "accessibility." + name().toLowerCase(java.util.Locale.ROOT); }
+    }
+
+    private static final String PROFILE_KEY = "accessibility.profile";
     private static Profile profile = Profile.DEFAULT;
-    private static boolean symbols;
+    private static final Map<Option, Boolean> options = new EnumMap<>(Option.class);
+    private static final Map<Size, Integer> sizes = new EnumMap<>(Size.class);
     private static Preferences settings;
     /** Screens to update after a change. Weak keys: a closed window does not stay in memory. */
     private static final Map<Component, Consumer<Component>> listeners = new WeakHashMap<>();
 
+    static {
+        defaults();
+    }
+
     private Accessibility() {}
+
+    private static void defaults() {
+        profile = Profile.DEFAULT;
+        for (Option option : Option.values()) options.put(option, option.standard);
+        for (Size size : Size.values()) sizes.put(size, size.standard());
+    }
 
     /** Reads the saved choice (once, from the appearance settings). */
     static void load() {
@@ -64,13 +131,15 @@ final class Accessibility {
 
     static void load(Preferences from) {
         settings = from;
+        defaults();
         try {
             profile = parse(from.get(PROFILE_KEY, Profile.DEFAULT.name()));
-            symbols = from.getBoolean(SYMBOLS_KEY, false);
+            for (Option option : Option.values()) options.put(option, from.getBoolean(option.key(), option.standard));
+            for (Size size : Size.values()) sizes.put(size, size.snap(from.getInt(size.key(), size.standard())));
         } catch (SecurityException | IllegalStateException ignored) {
-            profile = Profile.DEFAULT;
-            symbols = false;
+            defaults();
         }
+        TextScale.settle();                                  // the fonts made from now on carry this text size
     }
 
     private static Profile parse(String name) {
@@ -86,10 +155,20 @@ final class Accessibility {
         return profile;
     }
 
-    static boolean symbols() {
+    static boolean on(Option option) {
         load();
-        return symbols;
+        return options.get(option);
     }
+
+    static int size(Size size) {
+        load();
+        return sizes.get(size);
+    }
+
+    /** A size as a factor: 125 % gives 1.25. */
+    static double factor(Size size) { return size(size) / 100.0; }
+
+    static boolean symbols() { return on(Option.SYMBOLS); }
 
     /** The colour of a team in the chosen profile. */
     static Color color(PlayerColor team) {
@@ -98,27 +177,54 @@ final class Accessibility {
     }
 
     static void setProfile(Profile chosen) {
+        load();
         if (chosen == null || chosen == profile) return;
         profile = chosen;
         saveAndNotify();
     }
 
-    static void setSymbols(boolean on) {
-        if (on == symbols) return;
-        symbols = on;
+    static void set(Option option, boolean on) {
+        load();
+        if (options.get(option) == on) return;
+        options.put(option, on);
         saveAndNotify();
     }
 
-    /** Back to the original colours without symbols. */
+    static void set(Size size, int value) {
+        load();
+        int snapped = size.snap(value);
+        if (sizes.get(size) == snapped) return;
+        sizes.put(size, snapped);
+        saveAndNotify();
+    }
+
+    static void setSymbols(boolean on) { set(Option.SYMBOLS, on); }
+
+    /** Back to the original look: every setting to its default. */
     static void reset() {
-        if (profile == Profile.DEFAULT && !symbols) return;
-        profile = Profile.DEFAULT;
-        symbols = false;
+        load();
+        Profile before = profile;
+        Map<Option, Boolean> oldOptions = new EnumMap<>(options);
+        Map<Size, Integer> oldSizes = new EnumMap<>(sizes);
+        defaults();
+        if (before == profile && oldOptions.equals(options) && oldSizes.equals(sizes)) return;
         saveAndNotify();
     }
 
-    /** A value that changes whenever the look of the teams changes (for cached images). */
-    static int key() { return profile.ordinal() * 2 + (symbols ? 1 : 0); }
+    /** True when nothing differs from the defaults. */
+    static boolean isDefault() {
+        load();
+        if (profile != Profile.DEFAULT) return false;
+        for (Option option : Option.values()) if (options.get(option) != option.standard) return false;
+        for (Size size : Size.values()) if (sizes.get(size) != size.standard()) return false;
+        return true;
+    }
+
+    /** A value that changes whenever the look of the board changes (for cached images). */
+    static int key() {
+        load();
+        return Objects.hash(profile, options, sizes);
+    }
 
     /**
      * Calls {@code update} with {@code owner} after every change while the owner exists.
@@ -135,12 +241,14 @@ final class Accessibility {
         if (settings != null) {
             try {
                 settings.put(PROFILE_KEY, profile.name());
-                settings.putBoolean(SYMBOLS_KEY, symbols);
+                for (Option option : Option.values()) settings.putBoolean(option.key(), options.get(option));
+                for (Size size : Size.values()) settings.putInt(size.key(), sizes.get(size));
                 settings.flush();
             } catch (BackingStoreException | SecurityException | IllegalStateException ignored) {
                 // the choice still works for this game even if it cannot be saved
             }
         }
+        TextScale.applyAll();
         List<Map.Entry<Component, Consumer<Component>>> updates;
         synchronized (listeners) {
             updates = List.copyOf(listeners.entrySet());
