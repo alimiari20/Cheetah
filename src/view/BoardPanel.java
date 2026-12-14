@@ -301,9 +301,7 @@ public final class BoardPanel extends JPanel {
         repaint();
     }
     @Override protected void paintComponent(Graphics g) {
-        // colour-blind team signs only on the game screen (the one with the eye button), not in the tutorial
-        if(SwingUtilities.getWindowAncestor(this) instanceof GameFrame) ColorBlindMode.onGameScreen(()->paintBoard(g));
-        else paintBoard(g);
+        paintBoard(g);
     }
     private void paintBoard(Graphics g) {
         super.paintComponent(g);
@@ -360,7 +358,7 @@ public final class BoardPanel extends JPanel {
         int cells=0;
         for(int row=1;row<=n;row++)for(int col=1;col<=n;col++) cells=31*cells+board.cell(row,col).hashCode();
         List<Object> key=List.of(w,h,scale,at.getTranslateX()-left,at.getTranslateY()-top,
-                board.difficulty(),cells,Theme.isDarkMode(),Messages.isHebrew());
+                board.difficulty(),cells,Theme.isDarkMode(),Messages.isHebrew(),Accessibility.key());
         if(!key.equals(stillKey)) {
             stillImage=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_ARGB);
             stillKey=key;
@@ -409,6 +407,7 @@ public final class BoardPanel extends JPanel {
             if("-".equals(cell.symbol())) continue;
             drawSymbol(d,cell,x+(col-.5)*square,y+(row-.5)*square,square);
         }
+        if(Accessibility.symbols()) drawPathSymbols(d,board,x,y,square);
     }
 
     private Color cellFill(Board.Cell c) {
@@ -568,6 +567,30 @@ private void drawCastles(Graphics2D d, Board board,
         d.setColor(new Color(96,109,134));
         for(Polygon triangle:quadrants) d.draw(triangle);      // the four colours say it is home; no word on top
     }
+    /**
+     * Accessibility: the player symbol on every square of a home path and in each HOME triangle,
+     * so the paths can be told apart without their colours.
+     */
+    private void drawPathSymbols(Graphics2D d,Board board,double x,double y,double s) {
+        int centre=board.size()/2+1;
+        for(int row=1;row<=board.size();row++)for(int col=1;col<=board.size();col++) {
+            if(Math.abs(row-centre)<=1 && Math.abs(col-centre)<=1) continue;   // under the HOME triangles: one symbol there
+            Board.Cell cell=board.cell(row,col);
+            if(!"homePath".equals(cell.type()) || !"-".equals(cell.symbol())) continue;
+            PlayerColor color=parseColor(cell.color());
+            if(color!=null) PlayerSymbols.paint(d,color,x+(col-.5)*s,y+(row-.5)*s,s*.42);
+        }
+        int mid=board.size()/2;
+        double cx=x+(mid+.5)*s,cy=y+(mid+.5)*s,out=s*1.2;
+        double[][] side={{0,-1},{1,0},{0,1},{-1,0}};                  // top, right, bottom, left
+        PlayerColor[] goal=goalColors(board.difficulty());
+        for(int k=0;k<4;k++) PlayerSymbols.paint(d,goal[k],cx+side[k][0]*out,cy+side[k][1]*out,s*.46,Color.WHITE);
+    }
+    /** Accessibility: the player symbol in the corner of its castle. */
+    private static void drawCastleSymbol(Graphics2D d,double[] yard,double s,PlayerColor color) {
+        double size=s*.6, margin=CASTLE_MARGIN*s+size*.62;
+        PlayerSymbols.paint(d,color,yard[0]+margin,yard[1]+margin,size);
+    }
     /** Colour of each HOME triangle, in the order top, right, bottom, left. */
     private static PlayerColor[] goalColors(Difficulty difficulty) {
         return difficulty==Difficulty.EASY
@@ -685,6 +708,7 @@ private void drawCastles(Graphics2D d, Board board,
         for(Player player:session.players()) {
             double[] yard=castleArea(board,player.color(),x,y,s);
             if(yard!=null) drawCastleFloor(d,yard,s,Theme.player(player.color()));
+            if(yard!=null && Accessibility.symbols()) drawCastleSymbol(d,yard,s,player.color());
             for(Piece piece:player.pieces()) {
                 if(piece.state()!=Piece.State.CASTLE && yard!=null) drawCastleShadow(d,piece,yard,s);
                 if(hopping && piece.id().equals(hopPieceId)) continue;      // drawn by the hop animation
@@ -893,7 +917,7 @@ private void drawCastles(Graphics2D d, Board board,
         int top=leftInCastle(number)?0:1, bottom=top==0?3:2;    // the tall wizard stands above the short archer
         double spare=inside-(castleColumnRows(top,bottom)+CASTLE_GAP)*pixel;
         double whiteTop=(yard[1]+yard[3]/2)*scale-inside/2;
-        double inkTop=number<2 ? whiteTop+spare/3+signRows(number)*pixel : whiteTop+inside-spare/3-(inkRows(number)+1)*pixel;
+        double inkTop=number<2 ? whiteTop+spare/3 : whiteTop+inside-spare/3-(inkRows(number)+1)*pixel;
         double centreY=(inkTop-INK_TOP[number]*pixel+HEROES[number].length*pixel*.55)/scale;   // see paintHeroPixels
         double centreX=yardSpot(yard,number)[0];
         return new double[]{centreX,centreY,diameterForPixel(pixel,scale)};
@@ -903,21 +927,7 @@ private void drawCastles(Graphics2D d, Board board,
     private static int inkRows(int number) { return INK_BOTTOM[number]-INK_TOP[number]+1; }
     /** Art rows of two heroes standing one above the other, each with its one-row ground shadow. */
     private static int castleColumnRows(int above,int below) {
-        return signRows(above)+inkRows(above)+1+signRows(below)+inkRows(below)+1;
-    }
-    /**
-     * Art rows the tallest colour-blind team sign adds above a big hero's head. The castle always leaves this room,
-     * so the heroes have the same size with the eye on or off.
-     */
-    private static int signRows(int number) {
-        int most=0;
-        for(PlayerColor team:PlayerColor.values()) {
-            String[] signed=TeamMarks.withMark(HEROES[number],number,HERO_CENTRE[number],false,team);
-            int added=signed.length-HEROES[number].length, top=0;
-            while(signed[top].replace(".","").isEmpty()) top++;
-            most=Math.max(most,INK_TOP[number]+added-top);
-        }
-        return most;
+        return inkRows(above)+1+inkRows(below)+1;
     }
     /** A soft plain rug in the team colour under the four castle spots, so the castle reads as the team's hall. */
     private static void drawCastleFloor(Graphics2D d,double[] yard,double s,Color team) {
@@ -1307,7 +1317,7 @@ private void drawCastles(Graphics2D d, Board board,
             // A hero that stands still is asked for again with exactly the same key: from the second
             // time on it is copied from an image. A moving hero has a new key each frame and is painted directly.
             HeroKey key=new HeroKey(Math.floorMod(number,HEROES.length),outfit.getRGB(),diameter,blink,restingWeapon,scale,
-                    at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top,ColorBlindMode.showsMarks());
+                    at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top);
             synchronized(HERO_SPRITES) {
                 sprite=HERO_SPRITES.get(key);
                 if(sprite==null) {
@@ -1335,7 +1345,7 @@ private void drawCastles(Graphics2D d, Board board,
         pixels.dispose();
     }
     private record HeroKey(int who,int outfit,double diameter,boolean blink,boolean restingWeapon,
-                           double scale,double offsetX,double offsetY,boolean teamMarks) {}
+                           double scale,double offsetX,double offsetY) {}
     private static final Map<HeroKey,java.awt.image.BufferedImage> HERO_SPRITES=new HashMap<>();
     private static final java.awt.image.BufferedImage SEEN_ONCE=
             new java.awt.image.BufferedImage(1,1,java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -1361,13 +1371,6 @@ private void drawCastles(Graphics2D d, Board board,
             int ox=(int)Math.round(centre.getX()-body*k);
             int oy=(int)Math.round(centre.getY()-art.length*k*.55);
             int wide=Math.max(6,(int)Math.round(art.length*.5)), narrow=wide-4;
-            // colour-blind mode: the team's sign on the head (horns, crown, feather or heart); the feet stay where they are
-            PlayerColor team=ColorBlindMode.showsMarks()?ColorBlindMode.teamOf(outfit):null;
-            if(team!=null) {
-                String[] marked=TeamMarks.withMark(art,who,body,size.compact(),team);
-                oy-=(marked.length-art.length)*k;
-                art=marked;
-            }
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
             // ground shadow in whole pixels: a wide row under the feet and a narrower row below it
             g.setColor(new Color(10,15,40,62));
@@ -1486,6 +1489,10 @@ private void drawCastles(Graphics2D d, Board board,
             ));
         }
         drawHero(d,p,cx,cy,diameter);
+        if(Accessibility.symbols()) {                          // accessibility: the player symbol on a white badge
+            double badge=Math.max(diameter*.5,12);
+            PlayerSymbols.badge(d,p.color(),cx+diameter*.42,cy+diameter*.36,badge);
+        }
         if (legal && !opponentTarget) {                      // bouncing arrow: "move me!"
             double a=diameter*.22, ay=cy-diameter*1.02-Math.abs(Math.sin(lifeTick*.5))*diameter*.12;
             Path2D arrow=new Path2D.Double();

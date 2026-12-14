@@ -23,11 +23,11 @@ class HeroSpriteTest {
     private static final String LETTERS = ".OEXHDSTsKkMGBWNnLPR";
     private java.util.prefs.Preferences settings;
 
-    /** These tests are about the heroes: make sure the colour-blind team signs are off, whatever ran before. */
+    /** These tests are about the heroes: use the original colours without symbols, whatever ran before. */
     @BeforeEach
-    void teamSignsOff() {
+    void originalColours() {
         settings = java.util.prefs.Preferences.userRoot().node("/com/cheetahludo/test/" + java.util.UUID.randomUUID());
-        ColorBlindMode.button(settings);
+        Accessibility.load(settings);
     }
 
     @AfterEach
