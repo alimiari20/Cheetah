@@ -412,4 +412,18 @@ class HistoryCsvTest {
         repository.save(fixture.complete(List.of("East", "West")));
     }
 
+    @Test
+    void reorderedPlacementHeadersCannotSilentlySwapTheWinner() throws IOException {
+        String swapped = HistoryRepository.HEADER.replace("1st_place_name,2nd_place_name",
+                "2nd_place_name,1st_place_name");
+        String csv = swapped + "\n1,easy,01/01/2026; 00:00:00,B,A,,,00:01:00";
+        Files.writeString(file, csv);
+        var game = complete(List.of("C", "D"));
+
+        assertThrows(IOException.class, history::readEntries);
+        assertThrows(IOException.class, () -> history.save(game));
+
+        assertEquals(csv, Files.readString(file));
+        assertFalse(Files.exists(directory.resolve("history.csv.bak")));
+    }
 }
