@@ -104,6 +104,16 @@ class BilingualBankIntegrationTest {
         assertEquals(saved, new QuestionRepository(repo.workbookPath()).list());
     }
 
+    @Test
+    void translatedFieldsAtTheirLimitSurviveAnAuthenticatedEdit() throws Exception {
+        var repo = new QuestionRepository(directory.resolve("questions.xlsx"));
+        var before = repo.list();
+        var first = before.get(0);
+        String limit = "א".repeat(8_192);
+        var translation = new QuestionTranslation(limit, List.of("ב", "ג", "ד", limit), limit);
+        var expected = new ArrayList<>(before);
+        expected.set(0, first.withHebrew(translation));
+
         assertTrue(repo.saveIfUnchanged(before, expected));
 
         var loaded = new QuestionRepository(repo.workbookPath()).list();
