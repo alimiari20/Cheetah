@@ -183,4 +183,15 @@ class HistoryCsvTest {
     void durationRejectsMalformedTimeComponents(String value) {
         assertThrows(IllegalArgumentException.class, () -> HistoryRepository.parseDuration(value));
     }
+
+    @Test
+    void exportingToTheHistoryFilePreservesItsOriginalBytes() throws IOException {
+        String csv = HistoryRepository.HEADER + "\n1,easy,29/02/2024; 23:59:59,A,B,,,00:00:01";
+        Files.writeString(file, csv);
+        byte[] original = Files.readAllBytes(file);
+
+        history.export(directory.resolve(".").resolve("history.csv"));
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
 }
