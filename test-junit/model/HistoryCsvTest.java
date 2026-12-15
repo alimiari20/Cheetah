@@ -514,4 +514,25 @@ class HistoryCsvTest {
         assertArrayEquals(original, Files.readAllBytes(file));
         assertFalse(Files.exists(directory.resolve("history.csv.bak")));
     }
+
+    @Test
+    void legacyRankingWithMissingPlayersCannotBeMigrated() throws IOException {
+        writeLegacyRow("4", "Ali", "Ali > Ben > Carl");
+        byte[] original = Files.readAllBytes(file);
+
+        assertThrows(IOException.class, history::readEntries);
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Ali >  > Carl", "Ali > Ben > ", "Ali > Ben >   "})
+    void legacyRankingRejectsEmptyPlacementNames(String ranking) throws IOException {
+        writeLegacyRow("3", "Ali", ranking);
+        byte[] original = Files.readAllBytes(file);
+
+        assertThrows(IOException.class, history::readEntries);
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
 }
