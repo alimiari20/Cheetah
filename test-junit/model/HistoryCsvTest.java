@@ -576,4 +576,25 @@ class HistoryCsvTest {
         assertEquals("earlier backup", Files.readString(backup));
         assertEquals("earlier export", Files.readString(destination));
     }
+
+    @ParameterizedTest
+    @ValueSource(ints = {3, 4})
+    void migratedSeparatorNamesSurviveExportReopeningAndSubsequentSave(int players) throws IOException {
+        var names = List.of("One > Team", "Ben", "Carl", "Dana").subList(0, players);
+        writeLegacyRow(Integer.toString(players), names.get(0), String.join(" > ", names));
+        byte[] original = Files.readAllBytes(file);
+        Path destination = directory.resolve("export.csv");
+
+        history.export(destination);
+        var migrated = new HistoryRepository(destination).readEntries().get(0);
+        assertEquals(names, migrated.placements());
+        assertEquals(players, migrated.players());
+        assertEquals(1, migrated.gameId());
+
+        var next = new HistoryRepository(file).save(complete(List.of("East", "West")));
+        assertEquals(2, next.gameId());
+        assertEquals(List.of(next, migrated), new HistoryRepository(file).readEntries());
+        assertEquals(List.of(migrated), new HistoryRepository(destination).readEntries());
+        assertArrayEquals(original, Files.readAllBytes(directory.resolve("history.csv.bak")));
+    }
 }
