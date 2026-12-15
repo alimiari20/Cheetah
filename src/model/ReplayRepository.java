@@ -63,12 +63,40 @@ public final class ReplayRepository {
         } catch (IOException | SecurityException ex) {
             LOG.log(System.Logger.Level.WARNING, "Could not save Hebrew replay content.", ex);
         }
+        var db = database.DatabaseManager.forFile(directory);
+        if (db != null && directory.endsWith("history.csv.replays"))
+            database.ProfileSync.submit(() -> importRecording(db,entry));
+    }
+
+    void importRecording(database.DatabaseManager db, HistoryRepository.Entry entry) throws IOException {
+        var source = path(entry.gameId());
+        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) return;
+        var bytes = Files.readAllBytes(source);
+        var replay = decode(entry, new ByteArrayInputStream(bytes));
+        if (replay.isPresent()) database.MatchStore.record(db,entry,replay.get(),bytes);
     }
 
     public Optional<Replay> load(HistoryRepository.Entry entry) {
         if (entry.gameId() <= 0) return Optional.empty();
+        try {
+            return decode(entry, Files.newInputStream(path(entry.gameId())));
+        } catch (IOException | SecurityException unavailable) {
+            var db = database.DatabaseManager.forFile(directory);
+            if (db == null || !directory.endsWith("history.csv.replays")
+                    || javax.swing.SwingUtilities.isEventDispatchThread()) return Optional.empty();
+            try {
+                var bytes = database.MatchStore.recording(db, entry.gameId());
+                return bytes == null ? Optional.empty() : decode(entry, new ByteArrayInputStream(bytes));
+            } catch (IOException error) {
+                LOG.log(System.Logger.Level.WARNING, "Unable to read stored replay", error);
+                return Optional.empty();
+            }
+        }
+    }
+
+    private Optional<Replay> decode(HistoryRepository.Entry entry, InputStream source) {
         var digest = replayDigest();
-        try (var file = new DigestInputStream(Files.newInputStream(path(entry.gameId())), digest);
+        try (var file = new DigestInputStream(source, digest);
              var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file)))) {
             String magic = in.readUTF();
             if (!MAGIC.equals(magic) || in.readInt() != entry.gameId()

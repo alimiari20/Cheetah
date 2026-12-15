@@ -36,7 +36,19 @@ public final class Main {
             return;
         }
 
-        if (args.length > 0 && "--check".equals(args[0])) {
+        boolean check = args.length > 0 && "--check".equals(args[0]);
+        // Keep the installation diagnostic independent of the macOS window server.
+        if (check) System.setProperty("java.awt.headless", "true");
+        try {
+            database.DatabaseManager.start(Path.of(System.getProperty("user.home"), ".cheetah-ludo"));
+            Theme.initializeSettings();
+            new HistoryRepository().reconcile();
+        } catch (IOException | java.util.prefs.BackingStoreException error) {
+            if (check) throw new IllegalStateException("Database check failed", error);
+            System.getLogger(Main.class.getName()).log(System.Logger.Level.WARNING,
+                    "Database synchronization unavailable. Existing local files are preserved.", error);
+        }
+        if (check) {
             checkInstallation();
             return;
         }

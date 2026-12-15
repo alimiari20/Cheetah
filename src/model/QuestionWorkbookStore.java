@@ -1,5 +1,7 @@
 package model;
 
+import database.DatabaseManager;
+import database.QuestionStore;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -35,14 +37,66 @@ final class QuestionWorkbookStore {
     }
 
     QuestionRepository.GameplayQuestions load() throws IOException {
-        return locked(this::loadLocked);
+        return locked(() -> readCurrent(database(), true));
+    }
+
+    private DatabaseManager database() {
+        return primary.endsWith("questions.xlsx") ? DatabaseManager.forFile(primary) : null;
+    }
+
+    private QuestionRepository.GameplayQuestions readCurrent(DatabaseManager db, boolean allowCache) throws IOException {
+        if (db == null) return loadLocked();
+        if (allowCache && javax.swing.SwingUtilities.isEventDispatchThread() && !db.questions().isEmpty()
+                && !exists(pending) && exists(primary)) {
+            var cached = db.questions();
+            try {
+                if (cached.equals(parse(readFile(primary))))
+                    return new QuestionRepository.GameplayQuestions(cached, false);
+            } catch (IOException damaged) {
+                // Verify the SQL checkpoint before attempting to restore a damaged workbook.
+            }
+        }
+        var snapshot = QuestionStore.load(db);
+        if (snapshot == null) {
+            // Only the initial import uses the legacy journal as the source of truth.
+            var imported = loadLocked();
+            var rows = QuestionStore.commit(db, imported.questions(), readFile(primary));
+            return new QuestionRepository.GameplayQuestions(rows, imported.recovered());
+        }
+        // The signed image and normalized rows commit together. Never sign unverified SQL rows.
+        byte[] sealed = snapshot.sealed();
+        var verified = parse(sealed);
+        var rows = snapshot.questions();
+        boolean repaired = !verified.equals(rows);
+        if (repaired) rows = QuestionStore.commit(db, verified, sealed);
+        else db.cache(rows);
+        if (!matches(primary, sealed) || !matches(backup, sealed) || exists(pending)) {
+            discardPending();
+            if (exists(primary) && !matches(primary, sealed)) preserveInvalidPrimary();
+            publishSealed(sealed);
+            repaired = true;
+        }
+        return new QuestionRepository.GameplayQuestions(rows, repaired);
+    }
+
+    private static boolean matches(Path file, byte[] sealed) throws IOException {
+        if (!exists(file)) return false;
+        return Arrays.equals(readFile(file), sealed);
     }
 
     boolean save(List<Question> expected, List<Question> replacement) throws IOException {
         return locked(() -> {
-            var current = loadLocked().questions();
+            var db = database();
+            var current = readCurrent(db, false).questions();
             if (expected != null && !expected.equals(current)) return false;
-            publish(replacement);
+            byte[] sealed = seal(replacement);
+            if (db != null) QuestionStore.commit(db, replacement, sealed);
+            try {
+                publishSealed(sealed);
+            } catch (IOException failure) {
+                if (db == null) throw failure;
+                throw new IOException("Questions committed to SQLite. Reopen the bank to repair the workbook copies.", failure);
+            }
             return true;
         });
     }
@@ -141,11 +195,19 @@ final class QuestionWorkbookStore {
     }
 
     private void publish(List<Question> questions) throws IOException {
+        publishSealed(seal(questions));
+    }
+
+    private byte[] seal(List<Question> questions) throws IOException {
+        byte[] sealed = QuestionWorkbook.write(primary, questions);
+        if (!parse(sealed).equals(questions)) throw new IOException("Workbook verification did not preserve all questions.");
+        return sealed;
+    }
+
+    private void publishSealed(byte[] sealed) throws IOException {
         if (exists(primary)) QuestionFileProtection.protectExistingBank(primary);
         if (exists(backup)) QuestionFileProtection.protectExistingBank(backup);
         if (exists(pending)) throw new IOException("A question workbook transaction is already pending.");
-        byte[] sealed = QuestionWorkbook.write(primary, questions);
-        if (!parse(sealed).equals(questions)) throw new IOException("Workbook verification did not preserve all questions.");
         Path newPrimary = stage(sealed);
         try {
             Path newBackup = stage(sealed);

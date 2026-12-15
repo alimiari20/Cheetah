@@ -32,6 +32,7 @@
     <target name="prepare-question-ai">
         <mkdir dir="${semantic.dir}/lib"/>
         <mkdir dir="${semantic.dir}/model"/>
+        <semantic-library group="org/xerial" artifact="sqlite-jdbc" version="3.49.1.0"/>
         <semantic-library group="com/microsoft/onnxruntime" artifact="onnxruntime" version="1.22.0"/>
         <semantic-library group="ai/djl/huggingface" artifact="tokenizers" version="0.33.0"/>
         <semantic-library group="ai/djl" artifact="api" version="0.33.0"/>
@@ -211,9 +212,12 @@
         </java>
     </target>
 
-    <target name="jar" depends="test-difficulty,assemble-jar"/>
+    <target name="jar" depends="prepare-question-ai,test-difficulty,assemble-jar"/>
 
     <target name="assemble-jar" depends="compile">
+        <fail message="SQLite JDBC is missing. Run ant prepare-question-ai before assembly.">
+            <condition><not><available file="${semantic.dir}/lib/sqlite-jdbc-3.49.1.0.jar"/></not></condition>
+        </fail>
         <mkdir dir="${dist.dir}"/>
         <copy todir="${dist.dir}/lib"><fileset dir="${semantic.dir}/lib" includes="*.jar"/></copy>
         <copy todir="${dist.dir}/model"><fileset dir="${semantic.dir}/model"/></copy>

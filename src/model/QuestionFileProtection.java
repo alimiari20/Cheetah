@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Set;
 
 /** Access controls for local saves and keyed detection of changes to saved banks. */
-final class QuestionFileProtection {
+public final class QuestionFileProtection {
     private static final int KEY_LENGTH = 32;
     private static final int TAG_HEX_LENGTH = 64;
     private static final Set<PosixFilePermission> OWNER_RW =
@@ -36,7 +36,7 @@ final class QuestionFileProtection {
 
     private QuestionFileProtection() {}
 
-    static void restrictToOwner(Path file) throws IOException {
+    public static void restrictToOwner(Path file) throws IOException {
         var posix = Files.getFileAttributeView(file, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (posix != null) {
             posix.setPermissions(OWNER_RW);

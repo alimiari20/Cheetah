@@ -53,6 +53,9 @@ public final class HistoryRepository {
             if (previous != null) return previous;
             Entry result = appendCompleted(game);
             saved.put(historyFile, result);
+            var db = database.DatabaseManager.forFile(historyFile);
+            if (db != null && historyFile.endsWith("history.csv"))
+                database.ProfileSync.submit(() -> database.MatchStore.reconcile(db,List.of(result)));
             return result;
         });
     }
@@ -150,6 +153,17 @@ public final class HistoryRepository {
             }
         }
         return result;
+    }
+
+    public void reconcile() throws IOException {
+        var db = database.DatabaseManager.forFile(historyFile);
+        if (db == null || !historyFile.endsWith("history.csv")) return;
+        var entries = readEntries();
+        var missing = database.MatchStore.reconcile(db,entries);
+        var replays = new ReplayRepository(this);
+        for (var entry : entries) {
+            if (missing.contains(entry.gameId())) replays.importRecording(db,entry);
+        }
     }
 
     public void export(Path destination) throws IOException {

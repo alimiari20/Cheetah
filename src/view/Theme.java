@@ -62,6 +62,15 @@ public final class Theme {
 
     static boolean isDarkMode() { return darkMode; }
 
+    public static void initializeSettings() throws java.io.IOException, BackingStoreException {
+        var prefs = preferences();
+        var db = database.DatabaseManager.forFile(java.nio.file.Path.of(System.getProperty("user.home"), ".cheetah-ludo", "history.csv"));
+        if (db == null) return;
+        database.ProfileSync.settings(db,prefs);
+        prefs.addPreferenceChangeListener(event ->
+                database.ProfileSync.submit(() -> database.ProfileSync.settings(db,prefs)));
+    }
+
     static Preferences preferences() {
         return Preferences.userRoot().node("/com/cheetahludo/appearance");
     }
