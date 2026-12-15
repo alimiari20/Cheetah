@@ -108,7 +108,11 @@ class QuestionWorkbookRecoveryTest {
         Files.delete(repo.backupPath());
         assertEquals(baseline, repository().list());
         assertFalse(Files.exists(repo.backupPath()));
+        assertArrayEquals(primary, Files.readAllBytes(repo.workbookPath()));
+
         repo.saveAll(baseline);
+        // A new save can change ZIP timestamps even when the questions are unchanged.
+        primary = Files.readAllBytes(repo.workbookPath());
         byte[] corrupt = {4, 5, 6};
         Files.write(repo.backupPath(), corrupt);
         assertEquals(baseline, repository().list());
