@@ -382,6 +382,9 @@ public final class GameSession implements GameSubject {
     void observeReplay(java.util.function.Consumer<String> observer) { replayObserver = observer; }
     void phase(Phase value) {
         if (value == Phase.FINISHED && finished == null) {
+            // A terminal effect must never resume the turn that triggered it.
+            effectPlayerStack.clear();
+            suspendedTurns.clear();
             finished = Instant.now();
             resumeClock(finished);   // a pause still open ends with the match
         }
