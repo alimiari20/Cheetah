@@ -272,4 +272,21 @@ class HistoryCsvTest {
         assertEquals(csv, Files.readString(file));
         assertEquals("previous export", Files.readString(destination));
     }
+
+    @Test
+    void matchReceiptsAreScopedToTheNormalizedHistoryPath() throws IOException {
+        var other = new HistoryRepository(directory.resolve("other.csv"));
+        var prior = other.save(complete(List.of("First", "Second")));
+        var game = complete(List.of("Red", "Blue"));
+        var first = history.save(game);
+
+        var alias = new HistoryRepository(directory.resolve("subfolder/../history.csv"));
+        assertEquals(first, alias.save(game));
+        var separate = other.save(game);
+
+        assertEquals(1, first.gameId());
+        assertEquals(2, separate.gameId());
+        assertEquals(List.of(first), history.readEntries());
+        assertEquals(List.of(separate, prior), other.readEntries());
+    }
 }
