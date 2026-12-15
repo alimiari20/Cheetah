@@ -54,4 +54,48 @@ class QuestionEditValidationTest {
         assertArrayEquals(backup, Files.readAllBytes(repo.backupPath()));
         assertEquals(baseline, new QuestionRepository(repo.workbookPath()).list());
     }
+
+    @Test
+    void editingAtThirtyPersistsAllChangedFieldsAndKeepsOtherRows() throws IOException {
+        var repo = new QuestionRepository(directory.resolve("questions.xlsx"));
+        var baseline = minimumBank();
+        repo.saveAll(baseline);
+        var proposed = new ArrayList<>(baseline);
+        var old = baseline.get(0);
+        proposed.set(0, new Question(old.id(), Difficulty.MEDIUM, "Boundary analysis",
+                "Which value is just outside the valid range 1 to 10?", List.of("1", "5", "10", "11"),
+                3, "11 exceeds the upper bound by one."));
+
+        assertTrue(repo.saveIfUnchanged(baseline, proposed));
+
+        var reopened = new QuestionRepository(repo.workbookPath()).loadForPlay();
+        assertFalse(reopened.recovered());
+        assertEquals(proposed, reopened.questions());
+        assertArrayEquals(Files.readAllBytes(repo.workbookPath()), Files.readAllBytes(repo.backupPath()));
+    }
+
+    @Test
+    void movingTheOnlyHardQuestionToEasyCannotEmptyTheHardPool() throws IOException {
+        var repo = new QuestionRepository(directory.resolve("questions.xlsx"));
+        var baseline = minimumBank();
+        repo.saveAll(baseline);
+        var proposed = new ArrayList<>(baseline);
+        var hard = baseline.get(29);
+        proposed.set(29, new Question(hard.id(), Difficulty.EASY, hard.category(), hard.text(),
+                hard.choices(), hard.correctIndex(), hard.explanation()));
+
+        assertThrows(IllegalArgumentException.class, () -> repo.saveIfUnchanged(baseline, proposed));
+
+        assertEquals(baseline, new QuestionRepository(repo.workbookPath()).list());
+    }
+
+    private static List<Question> minimumBank() {
+        var bank = new ArrayList<Question>();
+        for (int i = 0; i < 30; i++) {
+            var level = i == 29 ? Difficulty.HARD : i < 15 ? Difficulty.EASY : Difficulty.MEDIUM;
+            bank.add(new Question("q" + i, level, "Testing", "Which test isolates method " + i + "?",
+                    OPTIONS, 0, "Unit tests isolate methods."));
+        }
+        return bank;
+    }
 }
