@@ -20,26 +20,30 @@ class CoreGameplayAuditTest {
     @EnumSource(Difficulty.class)
     void onlyThreeFinishersEndFourPlayerMatchInActualFinishOrder(Difficulty difficulty) {
         var game = engine.start(difficulty, List.of("Red", "Blue", "Green", "Yellow"), 0, COLORS);
-        var order = List.of(game.current().color());
+        var clockwise = List.of(PlayerColor.RED, PlayerColor.GREEN, PlayerColor.YELLOW, PlayerColor.BLUE);
+        var order = List.of(clockwise.get(0));
         var finishers = new ArrayList<>(order);
         for (int rank = 0; rank < 3; rank++) {
             var player = game.current();
+            assertEquals(clockwise.get(rank), player.color());
             int last = game.board().path(player.color()).size() - 1;
             player.pieces().subList(0, 3).forEach(piece -> piece.place(game.board(), last));
             var piece = player.pieces().get(3);
             piece.place(game.board(), last - 1);
             assertEquals(3, player.finishedCount());
+            assertFalse(player.hasFinished());
             engine.roll(game, dice(1));
             assertEquals(Set.of(piece.id()), game.legalPieceIds());
             assertTrue(engine.move(game, piece.id()).finished());
             assertEquals(4, player.finishedCount());
+            assertTrue(player.hasFinished());
             assertEquals(last, piece.pathIndex());
             if (rank < 2) {
                 assertEquals(finishers, game.ranking());
                 assertNotEquals(GameSession.Phase.FINISHED, game.phase());
                 engine.completeMove(game);
                 assertFalse(game.current().hasFinished());
-                finishers.add(game.current().color());
+                finishers.add(clockwise.get(rank + 1));
             }
         }
         var remaining = COLORS.stream().filter(color -> !finishers.contains(color)).findFirst().orElseThrow();

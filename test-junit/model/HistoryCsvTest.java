@@ -451,13 +451,14 @@ class HistoryCsvTest {
     }
 
     @Test
-    void courseHeaderDistinguishesLiteralAndProtectiveApostrophes() throws IOException {
-        Files.writeString(file, COURSE_HEADER + "\n2,thunder,01/12/2026;01:02:03,'Ali,'=Ben,,,00:00:30");
+    void annotatedMigrationDistinguishesLiteralAndProtectiveApostrophes() throws IOException {
+        Files.writeString(file, SHORT_HEADER + "\n2,thunder,01/12/2026;01:02:03,''Ali,'=Ben,,,00:00:30");
         Path destination = directory.resolve("legacy.csv");
 
         history.export(destination);
 
-        assertTrue(Files.readString(destination).contains(",'Ali,'=Ben,,,"));
+        assertEquals(COURSE_HEADER, Files.readAllLines(destination).get(0));
+        assertTrue(Files.readString(destination).contains(",''Ali,'=Ben,,,"));
         var migrated = new HistoryRepository(destination).readEntries().get(0);
         assertEquals("THUNDER", migrated.difficulty());
         assertEquals(List.of("'Ali", "=Ben"), migrated.placements());
