@@ -235,11 +235,42 @@ public final class QuestionEditorWorkflowTests {
         check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.workbookPath())), "Cancel preserves primary");
         check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.backupPath())), "Cancel preserves backup");
 
+        // A replacement login during the modal prompt cannot authorize the pending reload.
+        Messages.apply(true);
+        try {
+            clickAndObserve(frame, save, Messages.get("Question bank"), dialog -> {
+                check(find(dialog, JTextArea.class).stream().anyMatch(text -> text.getText().contains("טיוטה")),
+                        "Hebrew conflict notice explains the draft choice");
+                session.logout();
+                check(session.signIn(true, () -> true), "Replacement login succeeds");
+                button(dialog, Messages.get("Yes")).doClick(0);
+            });
+        } finally {
+            Messages.apply(false);
+        }
+        check("Unsaved draft".equals(explanation.getText()), "Revoked operation cannot replace the draft");
+        check(original.equals(list.getSelectedValue()), "Revoked operation cannot refresh the editor");
+
         clickAndObserve(frame, save, "Question bank", dialog -> button(dialog, "Yes").doClick(0));
         check(external.equals(list.getSelectedValue()), "Reload selects the current version of the same question");
         check(external.explanation().equals(explanation.getText()), "Reload replaces the draft for review");
         check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.workbookPath())), "Reload cannot save");
         check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.backupPath())), "Reload preserves backup");
+
+        // Another writer can still win between review and Save. Move the edited row as well.
+        var other = latest.get(1);
+        latest.set(1, new Question(other.id(), other.difficulty(), other.category(), other.text(),
+                other.choices(), other.correctIndex(), "Another administrator's edit", other.hebrew()));
+        java.util.Collections.swap(latest, 0, 1);
+        repository.saveAll(latest);
+        byte[] secondCommit = Files.readAllBytes(repository.workbookPath());
+        explanation.setText("Draft against the first reload");
+        clickAndObserve(frame, save, "Question bank", dialog -> button(dialog, "Yes").doClick(0));
+        check(java.util.Arrays.equals(secondCommit, Files.readAllBytes(repository.workbookPath())),
+                "A second conflict cannot overwrite the newer bank");
+        check(java.util.Arrays.equals(secondCommit, Files.readAllBytes(repository.backupPath())),
+                "A second conflict cannot overwrite the newer backup");
+        check(external.equals(list.getSelectedValue()), "Reload follows the question ID across reordered rows");
 
         explanation.setText("Reviewed edit");
         clickAndObserve(frame, save, "Question bank", JDialog::dispose);
