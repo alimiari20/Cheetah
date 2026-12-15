@@ -460,4 +460,35 @@ class HistoryCsvTest {
         assertEquals(List.of("'Ali", "=Ben"), migrated.placements());
         assertEquals(List.of(migrated), history.readEntries());
     }
+
+    private static final String LEGACY_HEADER = "date,difficulty,players,winner,ranking,duration_seconds\n";
+
+    private void writeLegacyRow(String players, String winner, String ranking) throws IOException {
+        Files.writeString(file, LEGACY_HEADER + "2026-01-01T00:00:00Z,EASY," + players + ","
+                + winner + "," + ranking + ",90\n");
+    }
+
+    @Test
+    void legacyWinnerContainingRankingSeparatorKeepsItsFullName() throws IOException {
+        writeLegacyRow("2", "One > Team", "One > Team > Ben");
+        byte[] original = Files.readAllBytes(file);
+
+        var entry = history.readEntries().get(0);
+
+        assertEquals(2, entry.players());
+        assertEquals("One > Team", entry.winner());
+        assertEquals(List.of("One > Team", "Ben"), entry.placements());
+        assertArrayEquals(original, Files.readAllBytes(directory.resolve("history.csv.bak")));
+    }
+
+    @Test
+    void contradictoryLegacyWinnerCannotReplaceHistory() throws IOException {
+        writeLegacyRow("2", "Anne", "Ben > Anne");
+        byte[] original = Files.readAllBytes(file);
+
+        assertThrows(IOException.class, history::readEntries);
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+        assertFalse(Files.exists(directory.resolve("history.csv.bak")));
+    }
 }
