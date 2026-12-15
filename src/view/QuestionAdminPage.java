@@ -173,6 +173,13 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         showQuestions(questions);
         beginNew();
     }
+    void reloadForReview(List<Question> questions, String id) {
+        openQuestions(questions);
+        // If another editor removed this question, leave no stale edit selected.
+        questions.stream().filter(q -> q.id().equals(id)).findFirst()
+                .ifPresent(q -> list.setSelectedValue(q, true));
+    }
+
     private void filter(){
         String needle=search.getText().trim().toLowerCase(Locale.ROOT);
         entries.clear();for(Question q:all){
