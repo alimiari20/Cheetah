@@ -1,6 +1,7 @@
 package model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,7 +12,9 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Raghad Tarabeh / Iteration 2 / US7 + US11; Iteration 3 unit-test class (12 tests).
@@ -21,7 +24,12 @@ import org.junit.jupiter.api.Test;
 class BoardFactoryTest {
 
     private static final int BOARDS = 100;
-    private final BoardRepository repository = new BoardRepository();
+    private BoardRepository repository;
+
+    @BeforeEach
+    void setUp() {
+        repository = new BoardRepository();
+    }
 
     @Test
     void factoryCreatesBoardOfRequestedDifficulty() {
@@ -63,6 +71,7 @@ class BoardFactoryTest {
 
     /** SRS 3.2.2.3.4: 12 protection, 9 questions (3 per level), 3 surprises. */
     @Test
+    @Timeout(10)
     void hardBoardsHaveRequiredSquares() {
         checkBoards(Difficulty.HARD, 12, 3, 3);
     }
@@ -160,7 +169,7 @@ class BoardFactoryTest {
                 if (isSpecial(cell.symbol())) {
                     assertEquals("track", cell.type(), name + ": special square off the track " + cell.id());
                     for (PlayerColor color : PlayerColor.values()) {
-                        assertTrue(!board.home(color).contains(cell.id()),
+                        assertFalse(board.home(color).contains(cell.id()),
                             name + ": special square on a home path " + cell.id());
                     }
                 }
