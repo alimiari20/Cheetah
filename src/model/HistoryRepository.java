@@ -239,6 +239,9 @@ public final class HistoryRepository {
                     else Collections.addAll(names, remaining.split(" > ", -1));
                     if (names.size() != players || names.stream().anyMatch(String::isBlank))
                         throw new IllegalArgumentException("Ambiguous or incomplete legacy ranking");
+                    // After the fixed winner, "Ben > > Carl" admits two different splits.
+                    if (names.stream().skip(2).anyMatch(name -> name.startsWith("> ")))
+                        throw new IllegalArgumentException("Overlapping legacy ranking separators");
                     while (names.size() < 4) names.add("");
                     converted.add(String.join(",", Integer.toString(converted.size()), fields.get(1).toLowerCase(Locale.ROOT),
                             date, csv(names.get(0)), csv(names.get(1)), csv(names.get(2)), csv(names.get(3)),

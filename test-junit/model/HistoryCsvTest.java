@@ -200,6 +200,7 @@ class HistoryCsvTest {
         assertEquals(List.of(HistoryRepository.HEADER), Files.readAllLines(destination));
         assertFalse(Files.exists(file));
     }
+
     @Test
     void exportingToTheHistoryFilePreservesItsOriginalBytes() throws IOException {
         String csv = HistoryRepository.HEADER + "\n1,easy,29/02/2024; 23:59:59,A,B,,,00:00:01";
@@ -529,6 +530,30 @@ class HistoryCsvTest {
     @ValueSource(strings = {"Ali >  > Carl", "Ali > Ben > ", "Ali > Ben >   "})
     void legacyRankingRejectsEmptyPlacementNames(String ranking) throws IOException {
         writeLegacyRow("3", "Ali", ranking);
+        byte[] original = Files.readAllBytes(file);
+
+        assertThrows(IOException.class, history::readEntries);
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {3, 4})
+    void ambiguousMultiplayerLegacyRankingPreservesOriginalHistory(int players) throws IOException {
+        String ranking = players == 3 ? "Ali > Ben > Team > Carl" : "Ali > Ben > Team > Carl > Dana";
+        writeLegacyRow(Integer.toString(players), "Ali", ranking);
+        byte[] original = Files.readAllBytes(file);
+
+        assertThrows(IOException.class, history::readEntries);
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+        assertFalse(Files.exists(directory.resolve("history.csv.bak")));
+    }
+
+    @Test
+    void overlappingLegacySeparatorsCannotChooseBetweenTwoValidRankings() throws IOException {
+        // Either "Ben >" or "> Carl" could be the name containing the extra symbol.
+        writeLegacyRow("3", "Ali", "Ali > Ben > > Carl");
         byte[] original = Files.readAllBytes(file);
 
         assertThrows(IOException.class, history::readEntries);
