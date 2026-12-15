@@ -12,10 +12,12 @@ import java.util.*;
 public final class HistoryRepository {
     private final Path historyFile;
 
-    public static final String HEADER = "gameID,difficulty,timestamp,"
+    /** First line of the course template, copied exactly; the fixed schema must not be changed. */
+    public static final String HEADER = "gameID,difficulty,timestamp(DD/MM/YYYY; HH:MM:SS),"
+            + "1st_place_name,2nd_place_name,3rd_place_name,4rd_place_name,game_duration(HH:MM:SS)";
+    /** Same columns without the formats, written by the game for a short time in December 2026. */
+    private static final String SHORT_HEADER = "gameID,difficulty,timestamp,"
             + "1st_place_name,2nd_place_name,3rd_place_name,4rd_place_name,game_duration";
-    private static final String ANNOTATED_HEADER = HEADER.replace("timestamp", "timestamp(DD/MM/YYYY; HH:MM:SS)")
-            .replace("game_duration", "game_duration(HH:MM:SS)");
     private static final String OLD_HEADER = "date,difficulty,players,winner,ranking,duration_seconds";
     private static final int COLUMNS = 8;
     private static final Object SAVE_LOCK = new Object();
@@ -51,6 +53,9 @@ public final class HistoryRepository {
             if (previous != null) return previous;
             Entry result = appendCompleted(game);
             saved.put(historyFile, result);
+            var db = database.DatabaseManager.forFile(historyFile);
+            if (db != null && historyFile.endsWith("history.csv"))
+                database.ProfileSync.submit(() -> database.MatchStore.reconcile(db,List.of(result)));
             return result;
         });
     }
@@ -150,6 +155,24 @@ public final class HistoryRepository {
         return result;
     }
 
+    public void reconcile() throws IOException {
+        var db = database.DatabaseManager.forFile(historyFile);
+        if (db == null || !historyFile.endsWith("history.csv")) return;
+        var entries = readEntries();
+        var missing = database.MatchStore.reconcile(db,entries);
+        var replays = new ReplayRepository(this);
+        IOException failures = null;
+        for (var entry : entries) {
+            if (!missing.contains(entry.gameId())) continue;
+            try { replays.importRecording(db,entry); }
+            catch (IOException failure) {
+                if (failures == null) failures = new IOException("Some replay imports need recovery");
+                failures.addSuppressed(failure);
+            }
+        }
+        if (failures != null) throw failures;
+    }
+
     public void export(Path destination) throws IOException {
         List<String> records = currentRecords();
         entries(records);
@@ -194,34 +217,27 @@ public final class HistoryRepository {
         }
     }
 
-    private static int nextGameId(List<String> lines) throws IOException {
+    private int nextGameId(List<String> lines) throws IOException {
         int max = entries(lines).stream().mapToInt(Entry::gameId).max().orElse(0);
+        var db = database.DatabaseManager.forFile(historyFile);
+        if (db != null && historyFile.endsWith("history.csv")) max = Math.max(max, db.highestGameId());
         if (max == Integer.MAX_VALUE) throw new IOException("No game IDs available.");
         return max + 1;
     }
 
     private List<String> migrate(List<String> records) throws IOException {
         if (records.isEmpty() || HEADER.equals(records.get(0))) return records;
-        boolean annotated = ANNOTATED_HEADER.equals(records.get(0));
-        if (!annotated && !OLD_HEADER.equals(records.get(0))) throw new IOException("Unknown history format.");
+        boolean shortHeader = SHORT_HEADER.equals(records.get(0));
+        if (!shortHeader && !OLD_HEADER.equals(records.get(0))) throw new IOException("Unknown history format.");
         List<String> converted = new ArrayList<>();
         converted.add(HEADER);
         for (String row : records.subList(1, records.size())) {
             if (row.isBlank()) continue;
             try {
-                List<String> fields = parseCsv(row);
-                if (annotated) {
-                    if (fields.size() != COLUMNS) throw new IllegalArgumentException();
-                    fields.set(2, normalizedDate(fields.get(2)));
-                    // Older writers escaped formulas but did not escape a literal apostrophe.
-                    for (int i = 3; i <= 6; i++) {
-                        String name = fields.get(i);
-                        if (name.startsWith("'") && (name.length() == 1 || "=+-@".indexOf(name.charAt(1)) < 0)) {
-                            fields.set(i, "'" + name);
-                        }
-                    }
-                    converted.add(String.join(",", fields.stream().map(HistoryRepository::quote).toList()));
+                if (shortHeader) {
+                    converted.add(row);   // same columns, only the header differs
                 } else {
+                    List<String> fields = parseCsv(row);
                     if (fields.size() != 6) throw new IllegalArgumentException();
                     String date = Instant.parse(fields.get(0)).atZone(ZoneId.systemDefault()).format(TIMESTAMP);
                     int players = Integer.parseInt(fields.get(2).trim());

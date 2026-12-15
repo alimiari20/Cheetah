@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Set;
 
 /** Access controls for local saves and keyed detection of changes to saved banks. */
-final class QuestionFileProtection {
+public final class QuestionFileProtection {
     private static final int KEY_LENGTH = 32;
     private static final int TAG_HEX_LENGTH = 64;
     private static final Set<PosixFilePermission> OWNER_RW =
@@ -36,7 +36,7 @@ final class QuestionFileProtection {
 
     private QuestionFileProtection() {}
 
-    static void restrictToOwner(Path file) throws IOException {
+    public static void restrictToOwner(Path file) throws IOException {
         var posix = Files.getFileAttributeView(file, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (posix != null) {
             posix.setPermissions(OWNER_RW);
@@ -46,6 +46,13 @@ final class QuestionFileProtection {
         if (acl == null) throw new IOException("Cannot protect the local question bank on this file system.");
         acl.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(acl.getOwner())
                 .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build()));
+    }
+
+    public static void protectDatabase(Path file) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !ownedByCurrentUser(file))
+            throw new IOException("Unsafe database owner or file type");
+        if (!ownerOnly(file)) restrictToOwner(file);
+        if (!ownerOnly(file)) throw new IOException("Owner-only access required for database files");
     }
 
     static void protectExistingBank(Path file) throws IOException {

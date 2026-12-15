@@ -616,7 +616,10 @@ view.setOpponentSelectionIds(Set.of());
                         if (pending.duplicate().isPresent()
                                 && !QuestionReviewDialog.confirmDuplicate(view,pending.comparisonDraft(),pending.duplicate().get())) return;
                         if (!canCompleteQuestionOperation(operation)) return;
-                        if (!questionRepository.saveIfUnchanged(pending.baseline(), pending.update())) {
+                        boolean saved = questionRepository.saveIfUnchanged(pending.baseline(), pending.update(),
+                                () -> verifyQuestionWrite(operation));
+                        if (!canCompleteQuestionOperation(operation)) return;
+                        if (!saved) {
                             if (pending.baseline().stream().anyMatch(q -> q.id().equals(question.id()))) {
                                 offerQuestionReload(operation, question.id());
                             } else {
@@ -677,6 +680,21 @@ view.setOpponentSelectionIds(Set.of());
                 && operation.authorized().getAsBoolean() && view.isQuestionAdminVisible();
     }
 
+    private void verifyQuestionWrite(QuestionOperation operation) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            if (!canCompleteQuestionOperation(operation)) throw new SecurityException("Question edit authorization expired");
+            return;
+        }
+        try {
+            SwingUtilities.invokeAndWait(() -> verifyQuestionWrite(operation));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new SecurityException("Question edit interrupted", ex);
+        } catch (java.lang.reflect.InvocationTargetException ex) {
+            throw new SecurityException("Question edit authorization expired", ex.getCause());
+        }
+    }
+
     private void finishQuestionOperation(QuestionOperation operation) {
         if (operation.editorVersion() == questionEditorVersion) setQuestionAnalysisBusy(false);
     }
@@ -699,8 +717,7 @@ view.setOpponentSelectionIds(Set.of());
             requireAdmin();
             if (!view.isQuestionAdminVisible() || editorQuestions == null) return;
 
-          
-
+            var operation = startQuestionOperation();
             try {
 
                 List<Question> baseline = editorQuestions;
@@ -718,7 +735,9 @@ view.setOpponentSelectionIds(Set.of());
 
                 }
 
-                if (!questionRepository.saveIfUnchanged(baseline, list)) {
+                boolean saved = questionRepository.saveIfUnchanged(baseline, list, () -> verifyQuestionWrite(operation));
+                if (!canCompleteQuestionOperation(operation)) return;
+                if (!saved) {
                     Dialogs.showMessageDialog(view, "The question bank changed during analysis. Please save again.");
                     return;
                 }
@@ -747,6 +766,8 @@ view.setOpponentSelectionIds(Set.of());
 
                 );
 
+            } finally {
+                finishQuestionOperation(operation);
             }
 
         });

@@ -977,6 +977,14 @@ class QuestionFlowObserverTest {
                             if (openedAt[0] == 0) {
                                 openedAt[0] = System.nanoTime();
                                 assertEquals(ownerAi ? 0 : 4, choices.stream().filter(Component::isEnabled).count());
+                                if (waitMillis > 0) {
+                                    // Keep desktop input out of the unattended wait. Swing timers,
+                                    // model changes and the scripted clicks must still run normally.
+                                    var shield = dialog.getGlassPane();
+                                    shield.addMouseListener(new java.awt.event.MouseAdapter() {});
+                                    shield.setVisible(true);
+                                    dialog.setFocusableWindowState(false);
+                                }
                                 var beforeTimeout = List.copyOf(fixture.game.events());
                                 fixture.controller.timeOut();
                                 assertEquals(beforeTimeout, fixture.game.events());

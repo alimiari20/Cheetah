@@ -134,7 +134,8 @@ final class TextScale {
         double k = buttonFactor();
         Dimension shown = new Dimension((int) Math.round(base.width * k), (int) Math.round(base.height * k));
         java.awt.Container parent = button.getParent();
-        if (parent != null && parent.getWidth() > 0) {                 // never wider than the place it stands in
+        // FlowLayout wraps using preferred sizes. Its width can still reflect the previous pack().
+        if (parent != null && !(parent.getLayout() instanceof java.awt.FlowLayout) && parent.getWidth() > 0) {
             java.awt.Insets in = parent.getInsets();
             shown.width = Math.max(base.width, Math.min(shown.width, parent.getWidth() - in.left - in.right));
         }
