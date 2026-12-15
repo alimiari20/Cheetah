@@ -341,4 +341,19 @@ class HistoryCsvTest {
         assertEquals(receipt, rows.get(0));
         assertEquals("Team\r\nA", rows.get(1).winner());
     }
+
+    @Test
+    void invalidLegacyRowCannotPublishAPartialMigration() throws IOException {
+        String legacy = "date,difficulty,players,winner,ranking,duration_seconds\n"
+                + "2026-01-01T00:00:00Z,EASY,2,A,A > B,90\n"
+                + "not-an-instant,HARD,2,C,C > D,60\n";
+        Files.writeString(file, legacy);
+        Path destination = directory.resolve("export.csv");
+
+        assertThrows(IOException.class, () -> history.export(destination));
+
+        assertEquals(legacy, Files.readString(file));
+        assertFalse(Files.exists(directory.resolve("history.csv.bak")));
+        assertFalse(Files.exists(destination));
+    }
 }
