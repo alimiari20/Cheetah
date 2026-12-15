@@ -226,6 +226,15 @@ public final class QuestionEditorWorkflowTests {
         repository.saveAll(latest);
         byte[] committed = Files.readAllBytes(repository.workbookPath());
 
+        // Neither declining nor closing the prompt may refresh the stale baseline.
+        clickAndObserve(frame, save, "Question bank", dialog -> button(dialog, "No").doClick(0));
+        check("Unsaved draft".equals(explanation.getText()), "No preserves the draft");
+        check(original.equals(list.getSelectedValue()), "No preserves the selected snapshot");
+        clickAndObserve(frame, save, "Question bank", JDialog::dispose);
+        check("Unsaved draft".equals(explanation.getText()), "Closing preserves the draft");
+        check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.workbookPath())), "Cancel preserves primary");
+        check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.backupPath())), "Cancel preserves backup");
+
         clickAndObserve(frame, save, "Question bank", dialog -> button(dialog, "Yes").doClick(0));
         check(external.equals(list.getSelectedValue()), "Reload selects the current version of the same question");
         check(external.explanation().equals(explanation.getText()), "Reload replaces the draft for review");
