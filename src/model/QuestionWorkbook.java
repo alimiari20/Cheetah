@@ -26,6 +26,7 @@ final class QuestionWorkbook {
     private static final int COMMENT_LENGTH = PROOF.length() + 64;
     private static final int ZIP_END_LENGTH = 22;
     private static final Pattern EXCEL_ESCAPE = Pattern.compile("_x([0-9a-fA-F]{4})_");
+    private static final Pattern EXCEL_ESCAPE_START = Pattern.compile("_(?=x[0-9a-fA-F]{4}_)");
 
     private QuestionWorkbook() {}
 
@@ -123,7 +124,8 @@ final class QuestionWorkbook {
     }
 
     private static String encode(String value) {
-        String escaped = EXCEL_ESCAPE.matcher(value).replaceAll("_x005F_x$1_");
+        // Consecutive literal escapes can share an underscore, as in _x0041_x0042_.
+        String escaped = EXCEL_ESCAPE_START.matcher(value).replaceAll("_x005F_");
         var xml = new StringBuilder(escaped.length());
         escaped.codePoints().forEach(cp -> {
             switch (cp) {
