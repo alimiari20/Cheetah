@@ -242,4 +242,17 @@ class HistoryCsvTest {
         assertEquals("No game IDs available.", failure.getMessage());
         assertArrayEquals(lastValid, Files.readAllBytes(file));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "abc", "2147483648"})
+    void invalidGameIdPreventsPartialResults(String id) throws IOException {
+        String csv = HistoryRepository.HEADER + "\n1,easy,01/01/2026; 00:00:00,A,B,,,00:01:00\n"
+                + id + ",hard,02/01/2026; 00:00:00,C,D,,,00:02:00";
+        Files.writeString(file, csv);
+
+        var failure = assertThrows(IOException.class, history::readEntries);
+
+        assertEquals("Invalid history record 3.", failure.getMessage());
+        assertEquals(csv, Files.readString(file));
+    }
 }
