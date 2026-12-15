@@ -131,4 +131,36 @@ class QuestionEditWorkflowTest {
             throw new AssertionError(failure);
         }
     }
+
+    @Test
+    void conflictingEditPreservesNewerDataAndCanBeReappliedAfterReload() throws Exception {
+        var newer = new ArrayList<>(bank);
+        newer.set(0, revised("Saved elsewhere"));
+        repo.saveAll(newer);
+        byte[] committed = Files.readAllBytes(repo.workbookPath());
+        var draft = revised("Reviewed edit");
+
+        SwingUtilities.invokeAndWait(() -> {
+            controller.saveQuestion(draft);
+            var notices = waitForSave();
+            assertTrue(notices.stream().anyMatch(text -> text.contains(Messages.get(
+                    "The question bank changed during analysis. Please save again."))), notices.toString());
+        });
+        assertArrayEquals(committed, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(committed, Files.readAllBytes(repo.backupPath()));
+
+        SwingUtilities.invokeAndWait(() -> {
+            controller.questionAdmin();
+            controller.saveQuestion(draft);
+            waitForSave();
+        });
+        newer.set(0, draft);
+        assertEquals(newer, new QuestionRepository().list());
+    }
+    }
+
+    private Question matchQuestion(String id) {
+        var active = (QuestionBank) field(controller, "questions");
+        return active.all().stream().filter(q -> q.id().equals(id)).findFirst().orElseThrow();
+    }
 }
