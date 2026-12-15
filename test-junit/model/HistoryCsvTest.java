@@ -311,4 +311,16 @@ class HistoryCsvTest {
             writers.shutdownNow();
         }
     }
+
+    @Test
+    void exportDistinguishesSignedNamesFromLiteralApostrophes() throws IOException {
+        var names = List.of("+One, Team", "-Two", "'Three", "'-Four");
+        history.save(complete(names));
+        Path destination = directory.resolve("players.csv");
+
+        history.export(destination);
+
+        assertTrue(Files.readString(destination).contains(",\"'+One, Team\",'-Two,''Three,''-Four,"));
+        assertEquals(names, new HistoryRepository(destination).readEntries().get(0).placements());
+    }
 }
