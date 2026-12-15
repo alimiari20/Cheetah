@@ -189,6 +189,43 @@ class QuestionEditWorkflowTest {
         expected.set(0, revised("Corrected explanation"));
         assertEquals(expected, new QuestionRepository().list());
     }
+
+    @Test
+    void incompleteTranslationIsRejectedUntilAllOptionalFieldsAreCleared() throws Exception {
+        var original = bank.get(0);
+        assertNotNull(original.hebrew());
+        byte[] saved = Files.readAllBytes(repo.workbookPath());
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JList<?>) field(page, "list")).setSelectedIndex(0);
+            ((JTextArea) field(page, "hebrewPrompt")).setText("");
+            var notices = new ArrayList<String>();
+            // This validation dialog is synchronous, before the save worker starts.
+            var dismiss = new Timer(20, event -> dismissNotices(notices));
+            try {
+                dismiss.start();
+                ((JButton) field(page, "save")).doClick(0);
+            } finally {
+                dismiss.stop();
+            }
+            assertFalse(busy());
+            assertTrue(notices.contains(Messages.get("Translated text must contain 1 to 8192 characters.")),
+                    notices.toString());
+        });
+        assertArrayEquals(saved, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(saved, Files.readAllBytes(repo.backupPath()));
+
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JTextArea) field(page, "hebrewExplanation")).setText("");
+            for (var answer : (JTextField[]) field(page, "hebrewOptions")) answer.setText("");
+            ((JButton) field(page, "save")).doClick(0);
+            waitForSave();
+        });
+        var expected = new ArrayList<>(bank);
+        expected.set(0, original.primaryOnly());
+        assertEquals(expected, new QuestionRepository().list());
+    }
     }
 
     private Question matchQuestion(String id) {
