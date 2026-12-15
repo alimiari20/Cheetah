@@ -356,4 +356,25 @@ class HistoryCsvTest {
         assertFalse(Files.exists(directory.resolve("history.csv.bak")));
         assertFalse(Files.exists(destination));
     }
+
+    @Test
+    void interruptedMigrationCanRetryWithoutReplacingTheFirstBackup() throws IOException {
+        String original = "date,difficulty,players,winner,ranking,duration_seconds\n"
+                + "2026-01-01T00:00:00Z,EASY,2,A,A > B,90\n";
+        Files.writeString(file, original);
+        Path backup = directory.resolve("history.csv.bak");
+        var interrupted = new HistoryRepository(file, (from, to) -> {
+            throw new IOException("Interrupted migration");
+        });
+
+        assertThrows(IOException.class, interrupted::readEntries);
+        assertEquals(original, Files.readString(file));
+        assertEquals(original, Files.readString(backup));
+
+        Files.writeString(file, original + "2026-01-02T00:00:00Z,HARD,2,C,C > D,60\n");
+        var migrated = history.readEntries();
+        assertEquals(List.of("C", "A"), migrated.stream().map(HistoryRepository.Entry::winner).toList());
+        assertEquals(migrated, new HistoryRepository(file).readEntries());
+        assertEquals(original, Files.readString(backup));
+    }
 }
