@@ -184,6 +184,11 @@ class HistoryCsvTest {
         assertThrows(IllegalArgumentException.class, () -> HistoryRepository.parseDuration(value));
     }
 
+    @Test
+    void durationRejectsTheFirstSecondBeyondLongRange() {
+        assertEquals(Long.MAX_VALUE, HistoryRepository.parseDuration("2562047788015215:30:07"));
+        assertThrows(ArithmeticException.class, () -> HistoryRepository.parseDuration("2562047788015215:30:08"));
+    }
 
     @Test
     void exportingBeforeTheFirstMatchWritesOnlyTheHeader() throws IOException {
