@@ -256,6 +256,9 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void markReplayUnavailable(int id){historyPage.markReplayUnavailable(id);}
     public void showReplay(Replay replay){replayPage.open(replay);show("REPLAY");}
     public void showQuestionAdmin(List<Question> questions){adminPage.openQuestions(questions);show("ADMIN");}
+    public void reloadQuestionForReview(List<Question> questions, String id) {
+        adminPage.reloadForReview(questions, id);
+    }
     public boolean isQuestionAdminVisible(){return "ADMIN".equals(currentScreen);}
     public void setQuestionAnalysisBusy(boolean busy){adminPage.analysisBusy(busy);}
     public void applySuggestedDifficulty(Difficulty difficulty){adminPage.applySuggestedDifficulty(difficulty);}

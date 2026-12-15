@@ -617,7 +617,11 @@ view.setOpponentSelectionIds(Set.of());
                                 && !QuestionReviewDialog.confirmDuplicate(view,pending.comparisonDraft(),pending.duplicate().get())) return;
                         if (!canCompleteQuestionOperation(operation)) return;
                         if (!questionRepository.saveIfUnchanged(pending.baseline(), pending.update())) {
-                            Dialogs.showMessageDialog(view,"The question bank changed during analysis. Please save again.");
+                            if (pending.baseline().stream().anyMatch(q -> q.id().equals(question.id()))) {
+                                offerQuestionReload(operation, question.id());
+                            } else {
+                                Dialogs.showMessageDialog(view,"The question bank changed during analysis. Please save again.");
+                            }
                             return;
                         }
                         refreshQuestionEditor();
@@ -638,6 +642,18 @@ view.setOpponentSelectionIds(Set.of());
                 }
             }.execute();
         });
+    }
+
+    private void offerQuestionReload(QuestionOperation operation, String id) throws IOException {
+        int choice = Dialogs.showConfirmDialog(view,
+                "The question bank changed during analysis. Please save again.\n\n"
+                        + "Discard your draft and reload the latest version for review? No keeps your draft.",
+                "Question bank", JOptionPane.YES_NO_OPTION);
+        if (choice != JOptionPane.YES_OPTION || !canCompleteQuestionOperation(operation)) return;
+
+        // Read before replacing the draft. Only a separate, reviewed save may write.
+        editorQuestions = questionRepository.list();
+        view.reloadQuestionForReview(editorQuestions, id);
     }
 
     private void setQuestionAnalysisBusy(boolean busy) {

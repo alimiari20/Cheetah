@@ -102,4 +102,19 @@ class QuestionFileSecurityTest {
                     "Only the bank owner should have an allow entry");
         }
     }
+
+    @Test
+    void binaryProofMatchesHmacSha256ForTheCommittedBankKey() throws Exception {
+        Path bank = directory.resolve("questions.xlsx");
+        byte[] payload = {0, 1, -1, 0, 127, -128};
+        String proof = QuestionFileProtection.authenticate(bank, payload);
+        QuestionFileProtection.commitAuthentication(bank);
+
+        byte[] key = Files.readAllBytes(directory.resolve("questions.xlsx.auth-key"));
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"));
+        byte[] expected = mac.doFinal(payload);
+
+        assertArrayEquals(expected, HexFormat.of().parseHex(proof));
+    }
 }

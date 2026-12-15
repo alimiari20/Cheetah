@@ -1,0 +1,260 @@
+package view;
+
+import controller.GameController;
+import model.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import security.AdminSession;
+
+import javax.swing.*;
+import java.awt.Container;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+class QuestionEditWorkflowTest {
+    @TempDir Path home;
+    private String previousHome;
+    private String previousModel;
+    private GameFrame frame;
+    private GameController controller;
+    private AdminSession session;
+    private QuestionRepository repo;
+    private List<Question> bank;
+
+    @BeforeEach
+    void openEditor() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        previousHome = System.setProperty("user.home", home.toString());
+        previousModel = System.setProperty("cheetah.questionModel", home.resolve("offline").toString());
+        repo = new QuestionRepository();
+        bank = repo.list();
+        SwingUtilities.invokeAndWait(() -> {
+            frame = new GameFrame();
+            controller = new GameController(frame, new GameEngine(new BoardRepository()),
+                    new HistoryRepository(), new Random(1));
+            session = (AdminSession) field(controller, "adminSession");
+            assertTrue(session.signIn(true, () -> true));
+            frame.addNotify();
+            frame.setAdminMode(true);
+            controller.questionAdmin();
+        });
+    }
+
+    @AfterEach
+    void closeEditor() throws Exception {
+        if (previousHome == null) return;
+        try {
+            if (frame != null) SwingUtilities.invokeAndWait(frame::dispose);
+        } finally {
+            System.setProperty("user.home", previousHome);
+            if (previousModel == null) System.clearProperty("cheetah.questionModel");
+            else System.setProperty("cheetah.questionModel", previousModel);
+        }
+    }
+
+    @Test
+    void replacementLoginCannotAuthorizeAnEditAlreadyInFlight() throws Exception {
+        byte[] primary = Files.readAllBytes(repo.workbookPath());
+        byte[] backup = Files.readAllBytes(repo.backupPath());
+        SwingUtilities.invokeAndWait(() -> {
+            // The worker cannot complete on the EDT until the session has changed.
+            controller.saveQuestion(revised("Pending edit"));
+            assertTrue(busy());
+            session.logout();
+            assertTrue(session.signIn(true, () -> true));
+            assertTrue(waitForSave().isEmpty(), "A revoked operation must not report success");
+        });
+        assertArrayEquals(primary, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(backup, Files.readAllBytes(repo.backupPath()));
+    }
+
+    private Question revised(String explanation) {
+        var q = bank.get(0);
+        return new Question(q.id(), q.difficulty(), q.category(), q.text(), q.choices(),
+                q.correctIndex(), explanation, q.hebrew());
+    }
+
+    private boolean busy() {
+        return (boolean) field(controller, "questionAnalysisBusy");
+    }
+
+    private List<String> waitForSave() {
+        var notices = new ArrayList<String>();
+        var loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        long deadline = System.nanoTime() + 15_000_000_000L;
+        var poll = new Timer(20, event -> {
+            dismissNotices(notices);
+            if (!busy() || System.nanoTime() > deadline) loop.exit();
+        });
+        try {
+            poll.start();
+            loop.enter();
+            assertFalse(busy(), "Edit did not finish before timeout");
+            return notices;
+        } finally {
+            poll.stop();
+        }
+    }
+
+    private void dismissNotices(List<String> notices) {
+        for (var window : frame.getOwnedWindows()) {
+            if (window instanceof JDialog dialog && dialog.isShowing()) {
+                collectMessages(dialog, notices);
+                dialog.dispose();
+            }
+        }
+    }
+
+    private static void collectMessages(Container root, List<String> notices) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JTextArea text) notices.add(text.getText());
+            else if (child instanceof Container nested) collectMessages(nested, notices);
+        }
+    }
+
+    private static Object field(Object target, String name) {
+        try {
+            var field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    @Test
+    void conflictingEditPreservesNewerDataAndCanBeReappliedAfterReload() throws Exception {
+        var newer = new ArrayList<>(bank);
+        newer.set(0, revised("Saved elsewhere"));
+        repo.saveAll(newer);
+        byte[] committed = Files.readAllBytes(repo.workbookPath());
+        var draft = revised("Reviewed edit");
+
+        SwingUtilities.invokeAndWait(() -> {
+            controller.saveQuestion(draft);
+            var notices = waitForSave();
+            assertTrue(notices.stream().anyMatch(text -> text.contains(Messages.get(
+                    "The question bank changed during analysis. Please save again."))), notices.toString());
+        });
+        assertArrayEquals(committed, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(committed, Files.readAllBytes(repo.backupPath()));
+
+        SwingUtilities.invokeAndWait(() -> {
+            controller.questionAdmin();
+            controller.saveQuestion(draft);
+            waitForSave();
+        });
+        newer.set(0, draft);
+        assertEquals(newer, new QuestionRepository().list());
+    }
+
+    @Test
+    void invalidEditKeepsTheFormUsableForCorrection() throws Exception {
+        byte[] primary = Files.readAllBytes(repo.workbookPath());
+        byte[] backup = Files.readAllBytes(repo.backupPath());
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JList<?>) field(page, "list")).setSelectedIndex(0);
+            var explanation = (JTextArea) field(page, "explanation");
+            var save = (JButton) field(page, "save");
+            explanation.setText("   ");
+            save.doClick(0);
+            var notices = waitForSave();
+            assertTrue(notices.stream().anyMatch(text -> text.contains(Messages.get(
+                    "Every question needs a category, prompt, explanation and four answers."))), notices.toString());
+            assertTrue(save.isEnabled());
+            assertTrue(explanation.isEnabled());
+            assertEquals(bank.get(0).id(), field(page, "editId"));
+        });
+        assertArrayEquals(primary, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(backup, Files.readAllBytes(repo.backupPath()));
+
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JTextArea) field(page, "explanation")).setText("Corrected explanation");
+            ((JButton) field(page, "save")).doClick(0);
+            waitForSave();
+        });
+        var expected = new ArrayList<>(bank);
+        expected.set(0, revised("Corrected explanation"));
+        assertEquals(expected, new QuestionRepository().list());
+    }
+
+    @Test
+    void incompleteTranslationIsRejectedUntilAllOptionalFieldsAreCleared() throws Exception {
+        var original = bank.get(0);
+        assertNotNull(original.hebrew());
+        byte[] saved = Files.readAllBytes(repo.workbookPath());
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JList<?>) field(page, "list")).setSelectedIndex(0);
+            ((JTextArea) field(page, "hebrewPrompt")).setText("");
+            var notices = new ArrayList<String>();
+            // This validation dialog is synchronous, before the save worker starts.
+            var dismiss = new Timer(20, event -> dismissNotices(notices));
+            try {
+                dismiss.start();
+                ((JButton) field(page, "save")).doClick(0);
+            } finally {
+                dismiss.stop();
+            }
+            assertFalse(busy());
+            assertTrue(notices.contains(Messages.get("Translated text must contain 1 to 8192 characters.")),
+                    notices.toString());
+        });
+        assertArrayEquals(saved, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(saved, Files.readAllBytes(repo.backupPath()));
+
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JTextArea) field(page, "hebrewExplanation")).setText("");
+            for (var answer : (JTextField[]) field(page, "hebrewOptions")) answer.setText("");
+            ((JButton) field(page, "save")).doClick(0);
+            waitForSave();
+        });
+        var expected = new ArrayList<>(bank);
+        expected.set(0, original.primaryOnly());
+        assertEquals(expected, new QuestionRepository().list());
+    }
+
+    @Test
+    void editsApplyToTheNextMatchWithoutChangingTheActiveBank() throws Exception {
+        var config = new SetupDialog.Config(Difficulty.EASY, List.of("Red", "Blue"),
+                List.of(PlayerColor.RED, PlayerColor.BLUE), List.of(AiLevel.HUMAN, AiLevel.HUMAN));
+        var start = GameController.class.getDeclaredMethod("startSession",
+                SetupDialog.Config.class, int.class, List.class);
+        start.setAccessible(true);
+        Runnable startMatch = () -> {
+            try {
+                start.invoke(controller, config, 0, List.of());
+            } catch (ReflectiveOperationException failure) {
+                throw new AssertionError(failure);
+            }
+        };
+        SwingUtilities.invokeAndWait(startMatch);
+        var edited = new ArrayList<>(bank);
+        edited.set(0, revised("Explanation for future matches"));
+        assertTrue(repo.saveIfUnchanged(bank, edited));
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(bank.get(0), matchQuestion(bank.get(0).id()));
+            startMatch.run();
+            assertEquals(edited.get(0), matchQuestion(bank.get(0).id()));
+        });
+    }
+
+    private Question matchQuestion(String id) {
+        var active = (QuestionBank) field(controller, "questions");
+        return active.all().stream().filter(q -> q.id().equals(id)).findFirst().orElseThrow();
+    }
+}

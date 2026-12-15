@@ -1,0 +1,136 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 6445 >>
+stream
+BT /F2 10 Tf 0.02 0.39 0.38 rg 32 560 Td (TEAM CHEETAH    /    ITERATION 3    /    SECTION 2.c) Tj ET
+BT /F2 24 Tf 0.07 0.16 0.25 rg 32 526 Td (QuestionBank unit test results) Tj ET
+BT /F2 15 Tf 0.02 0.39 0.38 rg 666 529 Td (12 / 12 PASSED) Tj ET
+BT /F1 10 Tf 0.26 0.35 0.44 rg 32 504 Td (model.QuestionBankTest    |    JUnit Jupiter 5.11.4    |    Java 17 compilation target    |    0 skipped, 0 aborted) Tj ET
+0.07 0.16 0.25 rg 32 453 778 30 re f
+BT /F2 9 Tf 1 1 1 rg 40 465 Td (Test ID) Tj ET
+BT /F2 9 Tf 1 1 1 rg 96 465 Td (Description) Tj ET
+BT /F2 9 Tf 1 1 1 rg 333 465 Td (Expected Value) Tj ET
+BT /F2 9 Tf 1 1 1 rg 495 465 Td (Actual Value) Tj ET
+BT /F2 9 Tf 1 1 1 rg 657 465 Td (Result) Tj ET
+BT /F2 9 Tf 1 1 1 rg 720 465 Td (Developer) Tj ET
+0.98 0.99 1 rg 32 426 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 436 Td (QB-01) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 436 Td (Construct with a null draw generator) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 436 Td (NullPointerException) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 436 Td (NullPointerException) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 436 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 436 Td (Lanaghawi) Tj ET
+0.94 0.96 0.97 rg 32 399 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 409 Td (QB-02) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 409 Td (Omit all Medium questions) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 409 Td (IllegalStateException) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 409 Td (IllegalStateException) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 409 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 409 Td (Lanaghawi) Tj ET
+0.98 0.99 1 rg 32 372 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 382 Td (QB-03) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 382 Td (Clear the input list after construction) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 382 Td (E1, E2, M1, M2, H1) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 382 Td (E1, E2, M1, M2, H1) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 382 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 382 Td (Lanaghawi) Tj ET
+0.94 0.96 0.97 rg 32 345 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 355 Td (QB-04) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 355 Td (Draw twice and inspect the caller's list) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 355 Td (E1, E2, M1, M2, H1) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 355 Td (E1, E2, M1, M2, H1) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 355 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 355 Td (Lanaghawi) Tj ET
+0.98 0.99 1 rg 32 318 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 328 Td (QB-05) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 328 Td (Remove an element from all\(\)) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 328 Td (UnsupportedOperationException) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 328 Td (UnsupportedOperationException) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 328 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 328 Td (Lanaghawi) Tj ET
+0.94 0.96 0.97 rg 32 291 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 301 Td (QB-06) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 301 Td (Read total\(\) after Easy and Hard draws) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 301 Td (5 stored questions) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 301 Td (5 stored questions) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 301 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 301 Td (Lanaghawi) Tj ET
+0.98 0.99 1 rg 32 264 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 274 Td (QB-07) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 274 Td (Draw Easy, then play Easy) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 274 Td (E2 as original) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 274 Td (E2 as original) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 274 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 274 Td (Lanaghawi) Tj ET
+0.94 0.96 0.97 rg 32 237 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 247 Td (QB-08) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 247 Td (Refill Easy after drawing M1) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 247 Td (Next Medium is M2) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 247 Td (Next Medium is M2) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 247 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 247 Td (Lanaghawi) Tj ET
+0.98 0.99 1 rg 32 210 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 220 Td (QB-09) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 220 Td (Draw twice from the single Hard entry) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 220 Td (H1, H1) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 220 Td (H1, H1) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 220 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 220 Td (Lanaghawi) Tj ET
+0.94 0.96 0.97 rg 32 183 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 193 Td (QB-10) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 193 Td (Draw Easy in a second bank after first uses E1) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 193 Td (E1 in second bank) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 193 Td (E1 in second bank) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 193 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 193 Td (Lanaghawi) Tj ET
+0.98 0.99 1 rg 32 156 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 166 Td (QB-11) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 166 Td (Play Hard without an answer generator) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 166 Td (H1 unchanged, order 0, 1, 2, 3) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 166 Td (H1 unchanged, order 0, 1, 2, 3) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 166 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 166 Td (Lanaghawi) Tj ET
+0.94 0.96 0.97 rg 32 129 778 27 re f
+BT /F2 9 Tf 0.07 0.16 0.25 rg 40 139 Td (QB-12) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 96 139 Td (Clear the shuffled answer order) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 333 139 Td (UnsupportedOperationException) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 495 139 Td (UnsupportedOperationException) Tj ET
+BT /F2 9 Tf 0.02 0.39 0.38 rg 657 139 Td (PASS) Tj ET
+BT /F1 9 Tf 0.07 0.16 0.25 rg 720 139 Td (Lanaghawi) Tj ET
+BT /F2 10 Tf 0.02 0.39 0.38 rg 32 101 Td (Fixture) Tj ET
+BT /F1 10 Tf 0.07 0.16 0.25 rg 82 101 Td (Easy E1 and E2, Medium M1 and M2, Hard H1. The draw generator always selects the first available question.) Tj ET
+BT /F2 10 Tf 0.02 0.39 0.38 rg 32 78 Td (Traceability) Tj ET
+BT /F1 10 Tf 0.07 0.16 0.25 rg 101 78 Td (IDs follow method declaration order in test-junit/model/QuestionBankTest.java. Each test uses a fresh bank.) Tj ET
+BT /F1 9 Tf 0.26 0.35 0.44 rg 32 41 Td (Production baseline 462c860     /     Phase 2, Stage 2) Tj ET
+BT /F1 9 Tf 0.26 0.35 0.44 rg 785 41 Td (1 / 1) Tj ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+6892
+%%EOF

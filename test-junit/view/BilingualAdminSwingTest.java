@@ -88,6 +88,37 @@ class BilingualAdminSwingTest {
         });
     }
 
+    @Test
+    void filteredEditUsesTheSelectedIdAndClearsPreviousTranslation() throws Exception {
+        var original = new QuestionRepository(directory.resolve("questions.xlsx")).readExcel();
+        var translated = original.get(0);
+        assertNotNull(translated.hebrew());
+        var plain = original.get(1).primaryOnly();
+        var captured = new ArrayList<Question>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            var page = new QuestionAdminPage(() -> {}, captured::add, id -> {}, (id,prompt,choices,index) -> {});
+            page.openQuestions(java.util.List.of(translated, plain));
+            var list = (JList<?>) field(page, "list");
+            list.setSelectedIndex(0);
+            var search = (JTextField) field(page, "search");
+            search.setText(plain.text());
+            assertEquals(1, list.getModel().getSize());
+            list.setSelectedIndex(0);
+            assertEquals(plain, list.getSelectedValue());
+
+            ((JTextArea) field(page, "explanation")).setText("Updated rationale");
+            ((JButton) field(page, "save")).doClick(0);
+        });
+
+        assertEquals(1, captured.size());
+        var edited = captured.get(0);
+        assertEquals(plain.id(), edited.id());
+        assertEquals(plain.text(), edited.text());
+        assertEquals("Updated rationale", edited.explanation());
+        assertNull(edited.hebrew());
+    }
+
     private static Object field(Object object, String name) {
         try {
             Field field = object.getClass().getDeclaredField(name);
