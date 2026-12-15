@@ -210,4 +210,23 @@ class HistoryCsvTest {
 
         assertArrayEquals(original, Files.readAllBytes(file));
     }
+
+    @Test
+    void appendingUsesTheMaximumIdAndExportsInStorageOrder() throws IOException {
+        String first = "8,hard,01/01/2026; 00:00:01,A,B,,,00:00:01";
+        String second = "3,easy,01/01/2026; 00:00:02,C,D,,,00:00:02";
+        Files.writeString(file, HistoryRepository.HEADER + "\r\n" + first + "\r\n" + second);
+
+        var saved = history.save(complete(List.of("E", "F")));
+        assertEquals(9, saved.gameId());
+        Path destination = directory.resolve("matches.csv");
+        new HistoryRepository(file).export(destination);
+
+        var rows = Files.readAllLines(destination);
+        assertEquals(List.of(HistoryRepository.HEADER, first, second), rows.subList(0, 3));
+        assertTrue(rows.get(3).startsWith("9,easy,"));
+        var reopened = new HistoryRepository(destination).readEntries();
+        assertEquals(List.of(9, 3, 8), reopened.stream().map(HistoryRepository.Entry::gameId).toList());
+        assertEquals(saved, reopened.get(0));
+    }
 }
