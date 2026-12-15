@@ -227,28 +227,32 @@ class QuestionEditWorkflowTest {
         assertEquals(expected, new QuestionRepository().list());
     }
 
-    @Test
-    void editsApplyToTheNextMatchWithoutChangingTheActiveBank() throws Exception {
+    private void startMatch() {
         var config = new SetupDialog.Config(Difficulty.EASY, List.of("Red", "Blue"),
                 List.of(PlayerColor.RED, PlayerColor.BLUE), List.of(AiLevel.HUMAN, AiLevel.HUMAN));
-        var start = GameController.class.getDeclaredMethod("startSession",
-                SetupDialog.Config.class, int.class, List.class);
-        start.setAccessible(true);
-        Runnable startMatch = () -> {
-            try {
-                start.invoke(controller, config, 0, List.of());
-            } catch (ReflectiveOperationException failure) {
-                throw new AssertionError(failure);
-            }
-        };
-        SwingUtilities.invokeAndWait(startMatch);
+        try {
+            var start = GameController.class.getDeclaredMethod("startSession",
+                    SetupDialog.Config.class, int.class, List.class);
+            start.setAccessible(true);
+            start.invoke(controller, config, 0, List.of());
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            if (failure.getCause() instanceof RuntimeException cause) throw cause;
+            throw new AssertionError(failure.getCause());
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    @Test
+    void editsApplyToTheNextMatchWithoutChangingTheActiveBank() throws Exception {
+        SwingUtilities.invokeAndWait(this::startMatch);
         var edited = new ArrayList<>(bank);
         edited.set(0, revised("Explanation for future matches"));
         assertTrue(repo.saveIfUnchanged(bank, edited));
 
         SwingUtilities.invokeAndWait(() -> {
             assertEquals(bank.get(0), matchQuestion(bank.get(0).id()));
-            startMatch.run();
+            startMatch();
             assertEquals(edited.get(0), matchQuestion(bank.get(0).id()));
         });
     }
@@ -256,5 +260,49 @@ class QuestionEditWorkflowTest {
     private Question matchQuestion(String id) {
         var active = (QuestionBank) field(controller, "questions");
         return active.all().stream().filter(q -> q.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void matchStartupRecoversTheEditedBankAndWarnsThePlayer() throws Exception {
+        var edited = new ArrayList<>(bank);
+        edited.set(0, revised("Verified at match startup"));
+        assertTrue(repo.saveIfUnchanged(bank, edited));
+        byte[] committed = Files.readAllBytes(repo.backupPath());
+        Files.delete(repo.workbookPath());
+
+        SwingUtilities.invokeAndWait(() -> {
+            var notices = new ArrayList<String>();
+            var poll = new Timer(20, event -> dismissNotices(notices));
+            try {
+                poll.start();
+                startMatch();
+            } finally {
+                poll.stop();
+            }
+            assertTrue(notices.contains(Messages.get(
+                    "The question workbook was recovered from its authenticated backup.")), notices.toString());
+            assertNotNull(field(controller, "session"));
+            assertEquals(edited.get(0), matchQuestion(edited.get(0).id()));
+        });
+
+        assertArrayEquals(committed, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(committed, Files.readAllBytes(repo.backupPath()));
+    }
+
+    @Test
+    void matchStartupRejectsAnUntrustedBackupWithoutCreatingASession() throws Exception {
+        Files.delete(repo.workbookPath());
+        byte[] damaged = {4, 5, 6};
+        Files.write(repo.backupPath(), damaged);
+
+        SwingUtilities.invokeAndWait(() -> {
+            var failure = assertThrows(IllegalStateException.class, this::startMatch);
+            assertInstanceOf(java.io.IOException.class, failure.getCause());
+            assertNull(field(controller, "questions"));
+            assertNull(field(controller, "session"));
+        });
+
+        assertFalse(Files.exists(repo.workbookPath()));
+        assertArrayEquals(damaged, Files.readAllBytes(repo.backupPath()));
     }
 }

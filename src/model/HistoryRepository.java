@@ -240,8 +240,24 @@ public final class HistoryRepository {
                     List<String> fields = parseCsv(row);
                     if (fields.size() != 6) throw new IllegalArgumentException();
                     String date = Instant.parse(fields.get(0)).atZone(ZoneId.systemDefault()).format(TIMESTAMP);
-                    List<String> names = new ArrayList<>(Arrays.asList(fields.get(4).split(" > ")));
-                    if (names.size() < 2 || names.size() > 4) throw new IllegalArgumentException();
+                    int players = Integer.parseInt(fields.get(2).trim());
+                    String winner = fields.get(3);
+                    String ranking = fields.get(4);
+                    String prefix = winner + " > ";
+                    if (players < 2 || players > 4 || winner.isBlank() || !ranking.startsWith(prefix))
+                        throw new IllegalArgumentException("Inconsistent legacy winner or player count");
+
+                    // The winner is known. With two players the entire remainder is one name.
+                    String remaining = ranking.substring(prefix.length());
+                    List<String> names = new ArrayList<>();
+                    names.add(winner);
+                    if (players == 2) names.add(remaining);
+                    else Collections.addAll(names, remaining.split(" > ", -1));
+                    if (names.size() != players || names.stream().anyMatch(String::isBlank))
+                        throw new IllegalArgumentException("Ambiguous or incomplete legacy ranking");
+                    // After the fixed winner, "Ben > > Carl" admits two different splits.
+                    if (names.stream().skip(2).anyMatch(name -> name.startsWith("> ")))
+                        throw new IllegalArgumentException("Overlapping legacy ranking separators");
                     while (names.size() < 4) names.add("");
                     converted.add(String.join(",", Integer.toString(converted.size()), fields.get(1).toLowerCase(Locale.ROOT),
                             date, csv(names.get(0)), csv(names.get(1)), csv(names.get(2)), csv(names.get(3)),
