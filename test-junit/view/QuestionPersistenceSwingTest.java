@@ -120,4 +120,41 @@ class QuestionPersistenceSwingTest {
             throw new AssertionError(failure);
         }
     }
+
+    @Test
+    void reloadWithoutTheEditedIdClearsBothLanguagesAndDoesNotSelectAnotherRow(@TempDir Path home)
+            throws Exception {
+        var rows = new QuestionRepository(home.resolve("questions.xlsx")).readExcel();
+        var stale = rows.get(0);
+        var remaining = rows.subList(1, rows.size());
+        var submissions = new ArrayList<Question>();
+        SwingUtilities.invokeAndWait(() -> {
+            var page = new QuestionAdminPage(() -> {}, submissions::add, id -> fail("Unexpected deletion"),
+                    (id, prompt, choices, index) -> {});
+            page.openQuestions(rows);
+            var list = (JList<?>) field(page, "list");
+            var search = (JTextField) field(page, "search");
+            search.setText(stale.text());
+            list.setSelectedValue(stale, true);
+            assertEquals(stale.id(), field(page, "editId"));
+            ((JTextArea) field(page, "prompt")).setText("Unsaved draft");
+            assertFalse(((JTextArea) field(page, "hebrewPrompt")).getText().isBlank());
+
+            page.reloadForReview(remaining, stale.id());
+
+            assertNull(field(page, "editId"));
+            assertTrue(list.isSelectionEmpty());
+            assertEquals("", search.getText());
+            assertEquals(remaining.size(), list.getModel().getSize());
+            for (String name : List.of("prompt", "explanation", "hebrewPrompt", "hebrewExplanation")) {
+                assertEquals("", ((JTextArea) field(page, name)).getText(), name);
+            }
+            for (String name : List.of("options", "hebrewOptions")) {
+                for (var answer : (JTextField[]) field(page, name)) assertEquals("", answer.getText(), name);
+            }
+            assertTrue(submissions.isEmpty());
+            list.setSelectedIndex(0);
+            assertEquals(remaining.get(0).id(), field(page, "editId"));
+        });
+    }
 }
