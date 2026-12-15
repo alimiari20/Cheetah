@@ -15,6 +15,12 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HistoryCsvTest {
+    /** First line of the course template "History-DataBase Tempalte - Game.csv" (Moodle). */
+    private static final String COURSE_HEADER = "gameID,difficulty,timestamp(DD/MM/YYYY; HH:MM:SS),1st_place_name,"
+            + "2nd_place_name,3rd_place_name,4rd_place_name,game_duration(HH:MM:SS)";
+    private static final String SHORT_HEADER = "gameID,difficulty,timestamp,1st_place_name,"
+            + "2nd_place_name,3rd_place_name,4rd_place_name,game_duration";
+
     @TempDir Path directory;
     private Path file;
     private HistoryRepository history;
@@ -132,8 +138,7 @@ class HistoryCsvTest {
         Path export = directory.resolve("export.csv");
         new HistoryRepository(file).export(export);
         var lines = Files.readAllLines(export);
-        assertEquals("gameID,difficulty,timestamp,1st_place_name,2nd_place_name,3rd_place_name,4rd_place_name,game_duration",
-                lines.get(0));
+        assertEquals(COURSE_HEADER, lines.get(0));
         var fields = List.of(lines.get(1).split(",", -1));
         assertEquals(8, fields.size());
         assertEquals(List.of("1", "easy"), fields.subList(0, 2));
@@ -156,15 +161,26 @@ class HistoryCsvTest {
     }
 
     @Test
-    void annotatedHeaderMigrationPreservesIdsAndOriginalBytes() throws IOException {
-        String original = "gameID,difficulty,timestamp(DD/MM/YYYY; HH:MM:SS),1st_place_name,"
-                + "2nd_place_name,3rd_place_name,4rd_place_name,game_duration(HH:MM:SS)\n"
-                + "8,easy,01/12/2026;01:02:03,A,B,,,00:01:30\n";
-        Files.writeString(file, original);
+    void shortHeaderBecomesTheCourseHeaderAndKeepsEveryGame() throws IOException {
+        String rows = "8,easy,01/12/2026; 01:02:03,'=A,\"B, C\",,,00:01:30\n";
+        Files.writeString(file, SHORT_HEADER + "\n" + rows);
         var entry = history.readEntries().get(0);
         assertEquals(8, entry.gameId());
-        assertEquals("01/12/2026; 01:02:03", entry.date());
-        assertEquals(original, Files.readString(directory.resolve("history.csv.bak")));
+        assertEquals(List.of("=A", "B, C"), entry.placements());
+        assertEquals(List.of(COURSE_HEADER, rows.stripTrailing()), Files.readAllLines(file));
+        assertEquals(SHORT_HEADER + "\n" + rows, Files.readString(directory.resolve("history.csv.bak")));
         assertEquals(9, history.save(complete(List.of("A", "B"))).gameId());
+    }
+
+    @Test
+    void courseTemplateFileIsReadWithoutChangingItsHeader() throws IOException {
+        String template = COURSE_HEADER + "\r\n1,hard,19/10/2026;12:01:00 ,Mor,Noy,Safa,Muhammed,01:05:04";
+        Files.writeString(file, template);
+        var entry = history.readEntries().get(0);
+        assertEquals("19/10/2026; 12:01:00", entry.date());
+        assertEquals(List.of("Mor", "Noy", "Safa", "Muhammed"), entry.placements());
+        assertEquals(template, Files.readString(file));
+        assertEquals(2, history.save(complete(List.of("A", "B"))).gameId());
+        assertEquals(COURSE_HEADER, Files.readAllLines(file).get(0));
     }
 }
