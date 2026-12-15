@@ -377,4 +377,39 @@ class HistoryCsvTest {
         assertEquals(migrated, new HistoryRepository(file).readEntries());
         assertEquals(original, Files.readString(backup));
     }
+
+    @Test
+    void completedHistorySurvivesAFreshJvmAndAnotherMatch() throws Exception {
+        var local = new HistoryRepository(directory.resolve(".cheetah-ludo/history.csv"));
+        var first = local.save(complete(List.of("North", "South")));
+        Path log = directory.resolve("restart.log");
+        String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+        var child = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Duser.home=" + directory, "-cp", classpath, HistoryCsvTest.class.getName(), directory.toString())
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(child.waitFor(45, java.util.concurrent.TimeUnit.SECONDS), "History restart timed out");
+            assertEquals(0, child.exitValue(), new String(Files.readAllBytes(log), java.nio.charset.StandardCharsets.UTF_8));
+        } finally {
+            if (child.isAlive()) child.destroyForcibly().waitFor();
+        }
+
+        var rows = local.readEntries();
+        assertEquals(2, rows.size());
+        assertEquals(first, rows.get(1));
+        assertEquals(2, rows.get(0).gameId());
+        assertEquals(List.of("East", "West"), rows.get(0).placements());
+    }
+
+    public static void main(String[] args) throws IOException {
+        assertEquals(Path.of(args[0]), Path.of(System.getProperty("user.home")));
+        var repository = new HistoryRepository();
+        var rows = repository.readEntries();
+        assertEquals(1, rows.size());
+        assertEquals(List.of("North", "South"), rows.get(0).placements());
+        var fixture = new HistoryCsvTest();
+        fixture.engine = new GameEngine(new BoardRepository());
+        repository.save(fixture.complete(List.of("East", "West")));
+    }
+
 }
