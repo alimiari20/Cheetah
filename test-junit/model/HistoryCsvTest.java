@@ -229,4 +229,17 @@ class HistoryCsvTest {
         assertEquals(List.of(9, 3, 8), reopened.stream().map(HistoryRepository.Entry::gameId).toList());
         assertEquals(saved, reopened.get(0));
     }
+
+    @Test
+    void exhaustingGameIdsCannotWrapOrOverwriteHistory() throws IOException {
+        Files.writeString(file, HistoryRepository.HEADER + "\n2147483646,easy,01/01/2026; 00:00:00,A,B,,,00:01:00");
+        assertEquals(Integer.MAX_VALUE, history.save(complete(List.of("C", "D"))).gameId());
+        byte[] lastValid = Files.readAllBytes(file);
+        var next = complete(List.of("E", "F"));
+
+        var failure = assertThrows(IOException.class, () -> history.save(next));
+
+        assertEquals("No game IDs available.", failure.getMessage());
+        assertArrayEquals(lastValid, Files.readAllBytes(file));
+    }
 }
