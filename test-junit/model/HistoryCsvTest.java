@@ -177,4 +177,10 @@ class HistoryCsvTest {
             assertEquals(seconds[i], HistoryRepository.parseDuration(formatted[i]));
         }
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1:02:03", "00:00:60", "-01:00:00", "00:00", "00:00:01.5"})
+    void durationRejectsMalformedTimeComponents(String value) {
+        assertThrows(IllegalArgumentException.class, () -> HistoryRepository.parseDuration(value));
+    }
 }
