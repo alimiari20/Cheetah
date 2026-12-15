@@ -1,0 +1,134 @@
+package view;
+
+import controller.GameController;
+import model.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import security.AdminSession;
+
+import javax.swing.*;
+import java.awt.Container;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+class QuestionEditWorkflowTest {
+    @TempDir Path home;
+    private String previousHome;
+    private String previousModel;
+    private GameFrame frame;
+    private GameController controller;
+    private AdminSession session;
+    private QuestionRepository repo;
+    private List<Question> bank;
+
+    @BeforeEach
+    void openEditor() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        previousHome = System.setProperty("user.home", home.toString());
+        previousModel = System.setProperty("cheetah.questionModel", home.resolve("offline").toString());
+        repo = new QuestionRepository();
+        bank = repo.list();
+        SwingUtilities.invokeAndWait(() -> {
+            frame = new GameFrame();
+            controller = new GameController(frame, new GameEngine(new BoardRepository()),
+                    new HistoryRepository(), new Random(1));
+            session = (AdminSession) field(controller, "adminSession");
+            assertTrue(session.signIn(true, () -> true));
+            frame.addNotify();
+            frame.setAdminMode(true);
+            controller.questionAdmin();
+        });
+    }
+
+    @AfterEach
+    void closeEditor() throws Exception {
+        if (previousHome == null) return;
+        try {
+            if (frame != null) SwingUtilities.invokeAndWait(frame::dispose);
+        } finally {
+            System.setProperty("user.home", previousHome);
+            if (previousModel == null) System.clearProperty("cheetah.questionModel");
+            else System.setProperty("cheetah.questionModel", previousModel);
+        }
+    }
+
+    @Test
+    void replacementLoginCannotAuthorizeAnEditAlreadyInFlight() throws Exception {
+        byte[] primary = Files.readAllBytes(repo.workbookPath());
+        byte[] backup = Files.readAllBytes(repo.backupPath());
+        SwingUtilities.invokeAndWait(() -> {
+            // The worker cannot complete on the EDT until the session has changed.
+            controller.saveQuestion(revised("Pending edit"));
+            assertTrue(busy());
+            session.logout();
+            assertTrue(session.signIn(true, () -> true));
+            assertTrue(waitForSave().isEmpty(), "A revoked operation must not report success");
+        });
+        assertArrayEquals(primary, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(backup, Files.readAllBytes(repo.backupPath()));
+    }
+
+    private Question revised(String explanation) {
+        var q = bank.get(0);
+        return new Question(q.id(), q.difficulty(), q.category(), q.text(), q.choices(),
+                q.correctIndex(), explanation, q.hebrew());
+    }
+
+    private boolean busy() {
+        return (boolean) field(controller, "questionAnalysisBusy");
+    }
+
+    private List<String> waitForSave() {
+        var notices = new ArrayList<String>();
+        var loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        long deadline = System.nanoTime() + 15_000_000_000L;
+        var poll = new Timer(20, event -> {
+            dismissNotices(notices);
+            if (!busy() || System.nanoTime() > deadline) loop.exit();
+        });
+        try {
+            poll.start();
+            loop.enter();
+            assertFalse(busy(), "Edit did not finish before timeout");
+            return notices;
+        } finally {
+            poll.stop();
+        }
+    }
+
+    private void dismissNotices(List<String> notices) {
+        for (var window : frame.getOwnedWindows()) {
+            if (window instanceof JDialog dialog && dialog.isShowing()) {
+                collectMessages(dialog, notices);
+                dialog.dispose();
+            }
+        }
+    }
+
+    private static void collectMessages(Container root, List<String> notices) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JTextArea text) notices.add(text.getText());
+            else if (child instanceof Container nested) collectMessages(nested, notices);
+        }
+    }
+
+    private static Object field(Object target, String name) {
+        try {
+            var field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+}
