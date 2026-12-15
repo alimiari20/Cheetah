@@ -255,4 +255,21 @@ class HistoryCsvTest {
         assertEquals("Invalid history record 3.", failure.getMessage());
         assertEquals(csv, Files.readString(file));
     }
+
+    @Test
+    void duplicateNumericIdsPreserveHistoryAndPreviousExport() throws IOException {
+        String csv = HistoryRepository.HEADER + "\n7,easy,01/01/2026; 00:00:00,A,B,,,00:01:00\n"
+                + "007,hard,02/01/2026; 00:00:00,C,D,,,00:02:00";
+        Files.writeString(file, csv);
+        Path destination = Files.writeString(directory.resolve("export.csv"), "previous export");
+        var game = complete(List.of("E", "F"));
+
+        var failure = assertThrows(IOException.class, history::readEntries);
+        assertEquals("Duplicate game ID", failure.getCause().getMessage());
+        assertThrows(IOException.class, () -> history.save(game));
+        assertThrows(IOException.class, () -> history.export(destination));
+
+        assertEquals(csv, Files.readString(file));
+        assertEquals("previous export", Files.readString(destination));
+    }
 }
