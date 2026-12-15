@@ -502,4 +502,16 @@ class HistoryCsvTest {
         assertEquals(List.of("Ali", "Ben > Team"), entry.placements());
         assertTrue(Files.readAllLines(file).get(1).endsWith(",Ali,Ben > Team,,,00:01:30"));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "1", "5", "-1", "two"})
+    void invalidDeclaredLegacyPlayerCountPreventsMigration(String players) throws IOException {
+        writeLegacyRow(players, "Ali", "Ali > Ben");
+        byte[] original = Files.readAllBytes(file);
+
+        assertThrows(IOException.class, history::readEntries);
+
+        assertArrayEquals(original, Files.readAllBytes(file));
+        assertFalse(Files.exists(directory.resolve("history.csv.bak")));
+    }
 }
