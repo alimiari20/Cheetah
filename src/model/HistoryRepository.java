@@ -161,9 +161,16 @@ public final class HistoryRepository {
         var entries = readEntries();
         var missing = database.MatchStore.reconcile(db,entries);
         var replays = new ReplayRepository(this);
+        IOException failures = null;
         for (var entry : entries) {
-            if (missing.contains(entry.gameId())) replays.importRecording(db,entry);
+            if (!missing.contains(entry.gameId())) continue;
+            try { replays.importRecording(db,entry); }
+            catch (IOException failure) {
+                if (failures == null) failures = new IOException("Some replay imports need recovery");
+                failures.addSuppressed(failure);
+            }
         }
+        if (failures != null) throw failures;
     }
 
     public void export(Path destination) throws IOException {
@@ -210,8 +217,10 @@ public final class HistoryRepository {
         }
     }
 
-    private static int nextGameId(List<String> lines) throws IOException {
+    private int nextGameId(List<String> lines) throws IOException {
         int max = entries(lines).stream().mapToInt(Entry::gameId).max().orElse(0);
+        var db = database.DatabaseManager.forFile(historyFile);
+        if (db != null && historyFile.endsWith("history.csv")) max = Math.max(max, db.highestGameId());
         if (max == Integer.MAX_VALUE) throw new IOException("No game IDs available.");
         return max + 1;
     }

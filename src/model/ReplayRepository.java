@@ -24,8 +24,11 @@ public final class ReplayRepository {
 
     public Set<Integer> available(List<HistoryRepository.Entry> entries) {
         Set<Integer> found = new HashSet<>();
+        var db = database.DatabaseManager.forFile(directory);
         for (var entry : entries) {
-            if (entry.gameId() > 0 && Files.isRegularFile(path(entry.gameId()))) found.add(entry.gameId());
+            int id = entry.gameId();
+            if (id > 0 && (Files.isRegularFile(path(id), LinkOption.NOFOLLOW_LINKS)
+                    || (db != null && directory.endsWith("history.csv.replays") && db.hasReplay(id)))) found.add(id);
         }
         return Set.copyOf(found);
     }
@@ -54,7 +57,17 @@ public final class ReplayRepository {
                 out.writeInt(replay.frames().size());
                 for (var frame : replay.frames()) writeFrame(out, frame);
             }
-            publish(temporary, path(entry.gameId()));
+            Path target = path(entry.gameId());
+            var active = database.DatabaseManager.forFile(directory);
+            if (active != null && directory.endsWith("history.csv.replays")) {
+                if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                    if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || Files.mismatch(temporary,target) != -1)
+                        throw new IOException("Conflicting local replay preserved");
+                } else {
+                    if (active.hasReplay(entry.gameId())) throw new IOException("Stored replay already exists");
+                    Files.move(temporary, target);
+                }
+            } else publish(temporary, target);
         } finally {
             Files.deleteIfExists(temporary);
         }
@@ -74,23 +87,43 @@ public final class ReplayRepository {
         var bytes = Files.readAllBytes(source);
         var replay = decode(entry, new ByteArrayInputStream(bytes));
         if (replay.isPresent()) database.MatchStore.record(db,entry,replay.get(),bytes);
+        else LOG.log(System.Logger.Level.WARNING, "Invalid replay preserved for game " + entry.gameId());
     }
 
     public Optional<Replay> load(HistoryRepository.Entry entry) {
         if (entry.gameId() <= 0) return Optional.empty();
+        Path source = path(entry.gameId());
         try {
-            return decode(entry, Files.newInputStream(path(entry.gameId())));
+            var local = decode(entry, Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS));
+            if (local.isPresent()) return local;
         } catch (IOException | SecurityException unavailable) {
-            var db = database.DatabaseManager.forFile(directory);
-            if (db == null || !directory.endsWith("history.csv.replays")
-                    || javax.swing.SwingUtilities.isEventDispatchThread()) return Optional.empty();
-            try {
-                var bytes = database.MatchStore.recording(db, entry.gameId());
-                return bytes == null ? Optional.empty() : decode(entry, new ByteArrayInputStream(bytes));
-            } catch (IOException error) {
-                LOG.log(System.Logger.Level.WARNING, "Unable to read stored replay", error);
-                return Optional.empty();
+            // A missing or unreadable sidecar can be recovered from a validated recording.
+        }
+        var db = database.DatabaseManager.forFile(directory);
+        if (db == null || !directory.endsWith("history.csv.replays")
+                || javax.swing.SwingUtilities.isEventDispatchThread()) return Optional.empty();
+        try {
+            var bytes = database.MatchStore.recording(db, entry.gameId());
+            if (bytes == null) return Optional.empty();
+            var recovered = decode(entry, new ByteArrayInputStream(bytes));
+            if (recovered.isPresent() && Files.notExists(source, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    Files.createDirectories(directory);
+                    if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Unsafe replay directory");
+                    Path staged = Files.createTempFile(directory, "replay-", ".tmp");
+                    try {
+                        QuestionFileProtection.restrictToOwner(staged);
+                        Files.write(staged, bytes);
+                        Files.move(staged, source); // no replacement if another writer won
+                    } finally { Files.deleteIfExists(staged); }
+                } catch (IOException | SecurityException failure) {
+                    LOG.log(System.Logger.Level.WARNING, "Playing SQLite replay without a local copy", failure);
+                }
             }
+            return recovered;
+        } catch (IOException error) {
+            LOG.log(System.Logger.Level.WARNING, "Unable to read stored replay", error);
+            return Optional.empty();
         }
     }
 

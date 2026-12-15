@@ -48,6 +48,13 @@ public final class QuestionFileProtection {
                 .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build()));
     }
 
+    public static void protectDatabase(Path file) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !ownedByCurrentUser(file))
+            throw new IOException("Unsafe database owner or file type");
+        if (!ownerOnly(file)) restrictToOwner(file);
+        if (!ownerOnly(file)) throw new IOException("Owner-only access required for database files");
+    }
+
     static void protectExistingBank(Path file) throws IOException {
         var attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         if (!attributes.isRegularFile()) throw new IOException("The local question bank must be a regular file.");

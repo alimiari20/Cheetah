@@ -14,9 +14,14 @@ public final class ProfileSync {
 
     public static void submit(Work work) {
         worker.execute(() -> {
-            try { work.run(); }
-            catch (Exception error) {
-                System.getLogger("database").log(System.Logger.Level.WARNING, "Profile sync pending until restart", error);
+            for (int attempt = 0; ; attempt++) {
+                try { work.run(); return; }
+                catch (Exception error) {
+                    if (attempt == 0 && error.getCause() instanceof java.sql.SQLException sql
+                            && (sql.getErrorCode() == 5 || sql.getErrorCode() == 6)) continue;
+                    System.getLogger("database").log(System.Logger.Level.WARNING, "Profile sync pending until restart", error);
+                    return;
+                }
             }
         });
     }
@@ -30,7 +35,7 @@ public final class ProfileSync {
                 while (r.next()) if (!values.containsKey(r.getString(1))) missing.put(r.getString(1),r.getString(2));
             }
             for (var item : values.entrySet())
-                DatabaseManager.update(c,"INSERT OR REPLACE INTO application_settings VALUES(?,?)",item.getKey(),item.getValue());
+                DatabaseManager.update(c,"INSERT INTO application_settings VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value WHERE value<>excluded.value",item.getKey(),item.getValue());
             return missing;
         });
         restored.forEach(prefs::put);

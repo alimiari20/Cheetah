@@ -37,29 +37,34 @@ final class QuestionWorkbookStore {
     }
 
     QuestionRepository.GameplayQuestions load() throws IOException {
-        return locked(() -> readCurrent(database(), true));
-    }
-
-    private DatabaseManager database() {
-        return primary.endsWith("questions.xlsx") ? DatabaseManager.forFile(primary) : null;
-    }
-
-    private QuestionRepository.GameplayQuestions readCurrent(DatabaseManager db, boolean allowCache) throws IOException {
-        if (db == null) return loadLocked();
-        if (allowCache && javax.swing.SwingUtilities.isEventDispatchThread() && !db.questions().isEmpty()
+        var db = database();
+        if (db != null && javax.swing.SwingUtilities.isEventDispatchThread() && !db.questions().isEmpty()
                 && !exists(pending) && exists(primary)) {
             var cached = db.questions();
             try {
                 if (cached.equals(parse(readFile(primary))))
                     return new QuestionRepository.GameplayQuestions(cached, false);
             } catch (IOException damaged) {
-                // Verify the SQL checkpoint before attempting to restore a damaged workbook.
+                // The worker will check the authenticated checkpoint under the workbook lock.
             }
         }
+        return locked(() -> readCurrent(db));
+    }
+
+    private DatabaseManager database() {
+        return primary.endsWith("questions.xlsx") ? DatabaseManager.forFile(primary) : null;
+    }
+
+    private QuestionRepository.GameplayQuestions readCurrent(DatabaseManager db) throws IOException {
+        if (db == null) return loadLocked();
         var snapshot = QuestionStore.load(db);
-        if (snapshot == null) {
-            // Only the initial import uses the legacy journal as the source of truth.
+        if (snapshot == null || snapshot.sealed() == null) {
+            // Legacy databases without a checkpoint must agree with the authenticated file.
+            if (snapshot != null && !exists(primary) && !exists(backup))
+                throw new IOException("Missing question checkpoint and recovery workbooks");
             var imported = loadLocked();
+            if (snapshot != null && !snapshot.questions().equals(imported.questions()))
+                throw new IOException("Conflicting questions preserved. Restore the authenticated checkpoint.");
             var rows = QuestionStore.commit(db, imported.questions(), readFile(primary));
             return new QuestionRepository.GameplayQuestions(rows, imported.recovered());
         }
@@ -71,12 +76,27 @@ final class QuestionWorkbookStore {
         if (repaired) rows = QuestionStore.commit(db, verified, sealed);
         else db.cache(rows);
         if (!matches(primary, sealed) || !matches(backup, sealed) || exists(pending)) {
-            discardPending();
-            if (exists(primary) && !matches(primary, sealed)) preserveInvalidPrimary();
+            // A staged copy matching SQLite proves publication was interrupted after commit.
+            // Otherwise a different authenticated workbook could be newer than a restored DB.
+            if (!matches(pending, sealed)) {
+                rejectConflictingCopy(primary, verified);
+                rejectConflictingCopy(backup, verified);
+            }
+            if (exists(pending) && !matches(pending, sealed)) preserveCopy(pending);
+            if (exists(primary) && !matches(primary, sealed)) preserveCopy(primary);
             publishSealed(sealed);
             repaired = true;
         }
         return new QuestionRepository.GameplayQuestions(rows, repaired);
+    }
+
+    private void rejectConflictingCopy(Path file, List<Question> verified) throws IOException {
+        if (!exists(file)) return;
+        byte[] bytes = readFile(file);
+        List<Question> local;
+        try { local = parse(bytes); }
+        catch (IOException damaged) { return; }
+        if (!verified.equals(local)) throw new IOException("Conflicting authenticated question workbook preserved: " + file);
     }
 
     private static boolean matches(Path file, byte[] sealed) throws IOException {
@@ -84,19 +104,13 @@ final class QuestionWorkbookStore {
         return Arrays.equals(readFile(file), sealed);
     }
 
-    boolean save(List<Question> expected, List<Question> replacement) throws IOException {
+    boolean save(List<Question> expected, List<Question> replacement, Runnable authorize) throws IOException {
         return locked(() -> {
             var db = database();
-            var current = readCurrent(db, false).questions();
+            var current = readCurrent(db).questions();
             if (expected != null && !expected.equals(current)) return false;
             byte[] sealed = seal(replacement);
-            if (db != null) QuestionStore.commit(db, replacement, sealed);
-            try {
-                publishSealed(sealed);
-            } catch (IOException failure) {
-                if (db == null) throw failure;
-                throw new IOException("Questions committed to SQLite. Reopen the bank to repair the workbook copies.", failure);
-            }
+            publishSealed(sealed, db, replacement, authorize);
             return true;
         });
     }
@@ -157,7 +171,7 @@ final class QuestionWorkbookStore {
         // Preserve an invalid primary for diagnosis. A symlink or other non-regular object is refused.
         Path copy = stage(saved);
         try {
-            preserveInvalidPrimary();
+            preserveCopy(primary);
             replace(copy, primary);
             discardPending();
             QuestionFileProtection.commitAuthentication(primary);
@@ -175,19 +189,19 @@ final class QuestionWorkbookStore {
             } catch (IOException invalid) {
                 corrupt = true;
             }
-            if (corrupt) preserveInvalidPrimary();
+            if (corrupt) preserveCopy(primary);
         }
         replace(pending, primary);
         QuestionFileProtection.commitAuthentication(primary);
     }
 
-    private void preserveInvalidPrimary() throws IOException {
-        if (!exists(primary)) return;
-        QuestionFileProtection.protectExistingBank(primary);
-        Path quarantined = Files.createTempFile(primary.getParent(), "questions-corrupt-", ".xlsx");
+    private void preserveCopy(Path file) throws IOException {
+        if (!exists(file)) return;
+        QuestionFileProtection.protectExistingBank(file);
+        Path quarantined = Files.createTempFile(file.getParent(), "questions-corrupt-", ".xlsx");
         try {
             QuestionFileProtection.restrictToOwner(quarantined);
-            replace(primary, quarantined);
+            replace(file, quarantined);
         } catch (IOException failure) {
             Files.deleteIfExists(quarantined);
             throw failure;
@@ -205,19 +219,34 @@ final class QuestionWorkbookStore {
     }
 
     private void publishSealed(byte[] sealed) throws IOException {
+        publishSealed(sealed, null, null, () -> {});
+    }
+
+    private void publishSealed(byte[] sealed, DatabaseManager db, List<Question> replacement,
+                               Runnable authorize) throws IOException {
         if (exists(primary)) QuestionFileProtection.protectExistingBank(primary);
         if (exists(backup)) QuestionFileProtection.protectExistingBank(backup);
-        if (exists(pending)) throw new IOException("A question workbook transaction is already pending.");
+        if (exists(pending) && !matches(pending,sealed))
+            throw new IOException("A question workbook transaction is already pending.");
         Path newPrimary = stage(sealed);
         try {
             Path newBackup = stage(sealed);
             try {
+                if (db == null) authorize.run();
                 replace(newPrimary, pending);
+                if (db != null) {
+                    try { QuestionStore.commit(db, replacement, sealed, authorize); }
+                    catch (SecurityException denied) {
+                        Files.deleteIfExists(pending);
+                        throw denied;
+                    }
+                }
                 try {
                     replace(newBackup, backup);
-                } catch (IOException uncommitted) {
-                    Files.deleteIfExists(pending);
-                    throw uncommitted;
+                } catch (IOException failure) {
+                    if (db == null && database() == null) Files.deleteIfExists(pending);
+                    if (db != null) throw new IOException("SQLite saved the edit. Reopen the bank to finish workbook recovery.", failure);
+                    throw failure;
                 }
                 try {
                     replace(pending, primary);
@@ -277,6 +306,25 @@ final class QuestionWorkbookStore {
     }
 
     private <T> T locked(Operation<T> operation) throws IOException {
+        // Preserve synchronous repository semantics without running JDBC or waiting for locks on Swing.
+        if (database() != null && javax.swing.SwingUtilities.isEventDispatchThread()) {
+            var loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+            var task = new java.util.concurrent.FutureTask<T>(() -> locked(operation));
+            database.ProfileSync.submit(() -> {
+                try { task.run(); }
+                finally { javax.swing.SwingUtilities.invokeLater(loop::exit); }
+            });
+            loop.enter();
+            try { return task.get(); }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException(interrupted);
+            } catch (java.util.concurrent.ExecutionException failure) {
+                if (failure.getCause() instanceof IOException io) throw io;
+                if (failure.getCause() instanceof RuntimeException runtime) throw runtime;
+                throw new IOException(failure.getCause());
+            }
+        }
         synchronized (JVM_LOCK) {
             Path directory = primary.getParent();
             Files.createDirectories(directory);

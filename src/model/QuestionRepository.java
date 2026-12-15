@@ -36,6 +36,21 @@ public final class QuestionRepository {
         store = new QuestionWorkbookStore(primary, this::initialQuestions);
     }
 
+    public static void verifyBackup(Path directory, byte[] sealed, List<Question> rows, boolean restoring)
+            throws IOException {
+        Path bank = directory.resolve("questions.xlsx");
+        QuestionWorkbook.verify(bank, sealed);
+        if (!readWorkbook(new ByteArrayInputStream(sealed), false).equals(rows))
+            throw new IOException("Backup questions differ from the authenticated workbook");
+        if (restoring) {
+            for (String name : List.of("questions.xlsx", "questions.backup.xlsx", "questions.pending.xlsx")) {
+                Path file = directory.resolve(name);
+                if (QuestionWorkbookStore.exists(file) && !Arrays.equals(sealed, QuestionWorkbookStore.readFile(file)))
+                    throw new IOException("Conflicting workbook preserved: " + name);
+            }
+        }
+    }
+
     public Path workbookPath() { return store.primary; }
     public Path backupPath() { return store.backup; }
 
@@ -355,12 +370,17 @@ public final class QuestionRepository {
 
     public void saveAll(List<Question> questions) throws IOException {
         validate(questions);
-        store.save(null, List.copyOf(questions));
+        store.save(null, List.copyOf(questions), () -> {});
     }
 
     public boolean saveIfUnchanged(List<Question> expected, List<Question> questions) throws IOException {
+        return saveIfUnchanged(expected, questions, () -> {});
+    }
+
+    public boolean saveIfUnchanged(List<Question> expected, List<Question> questions, Runnable authorize)
+            throws IOException {
         validate(questions);
-        return store.save(List.copyOf(expected), List.copyOf(questions));
+        return store.save(List.copyOf(expected), List.copyOf(questions), authorize);
     }
     public static void validate(List<Question> questions){
         if(questions.size()<MINIMUM_QUESTIONS)throw new IllegalArgumentException("Question bank must contain at least 30 questions.");

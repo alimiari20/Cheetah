@@ -110,4 +110,179 @@ class DatabaseIntegrationTest {
         Files.writeString(csv,original.replace(",A,B,",",B,A,"));
         assertThrows(DatabaseException.class,history::reconcile);
     }
+
+    @Test void sqliteReplaySurvivesRestartAndDamagedSidecar() throws Exception {
+        Path csv = dir.resolve("history.csv");
+        Files.writeString(csv, HistoryRepository.HEADER + "\n1,easy,10/12/2026; 10:11:12,A,B,,,00:01:02\n");
+        DatabaseManager.start(dir);
+        var history = new HistoryRepository(csv);
+        var entry = history.readEntries().get(0);
+        var repo = new ReplayRepository(history);
+        var players = List.of(new Replay.Participant("A",PlayerColor.RED,AiLevel.HUMAN),
+                new Replay.Participant("B",PlayerColor.BLUE,AiLevel.HARD));
+        var positions = Collections.nCopies(8,-1);
+        var start = new Replay.Frame(Replay.Kind.START,0,1,0,GameSession.Phase.ROLL,null,0,false,0,
+                positions,List.of(),List.of(),List.of(),List.of(),null,null,0);
+        var finish = new Replay.Frame(Replay.Kind.FINISH,62000,2,0,GameSession.Phase.FINISHED,null,0,false,0,
+                positions,List.of(PlayerColor.RED,PlayerColor.BLUE),List.of(),List.of(),List.of(),null,null,0);
+        var replay = new Replay(new BoardRepository().load(Difficulty.EASY),players,List.of(start,finish));
+        repo.save(entry,replay);
+        var drained = new java.util.concurrent.CountDownLatch(1);
+        ProfileSync.submit(drained::countDown);
+        assertTrue(drained.await(10,java.util.concurrent.TimeUnit.SECONDS));
+        Path sidecar = dir.resolve("history.csv.replays/1.replay.gz");
+        var original = Files.readAllBytes(sidecar);
+        Files.delete(sidecar);
+        DatabaseManager.start(dir);
+        var db = DatabaseManager.forFile(csv);
+        history.reconcile();
+        assertEquals(Set.of(1),repo.available(history.readEntries()));
+        assertEquals(replay.frames(),repo.load(entry).orElseThrow().frames());
+        assertArrayEquals(original,Files.readAllBytes(sidecar));
+        MatchStore.record(db,entry,replay,original);
+        assertEquals(2,count(db,"game_events"));
+        assertThrows(DatabaseException.class, () -> MatchStore.record(db,entry,replay,new byte[]{1}));
+        Files.writeString(sidecar,"corrupt");
+        assertTrue(repo.load(entry).isPresent());
+        assertEquals("corrupt",Files.readString(sidecar));
+        db.transaction(c -> { DatabaseManager.update(c,"UPDATE replays SET recording=x'00'"); return null; });
+        Files.delete(sidecar);
+        assertTrue(repo.load(entry).isEmpty());
+        assertFalse(Files.exists(sidecar));
+    }
+
+    @Test void verifiedRestoreRequiresOriginalKeyAndNoNewerWorkbook() throws Exception {
+        DatabaseManager.start(dir);
+        var bank = new QuestionRepository(dir.resolve("questions.xlsx"));
+        var questions = bank.list();
+        var db = DatabaseManager.forFile(bank.workbookPath());
+        var backup = DatabaseBackup.create(db);
+        Path live = dir.resolve("cheetah.db");
+        if (Files.getFileStore(dir).supportsFileAttributeView("posix")) {
+            for (Path path : List.of(live,backup))
+                assertEquals("rw-------",java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(path)));
+        }
+        assertThrows(java.io.IOException.class, () -> DatabaseBackup.restore(backup,dir));
+        var different = Files.createDirectory(dir.resolve("different profile"));
+        new QuestionRepository(different.resolve("questions.xlsx")).list();
+        assertThrows(java.io.IOException.class, () -> DatabaseBackup.restore(backup,different));
+        assertFalse(Files.exists(different.resolve("cheetah.db")));
+        var updated = new ArrayList<>(questions);
+        Collections.swap(updated,0,1);
+        bank.saveAll(updated);
+        var latest = DatabaseBackup.create(db);
+        Files.move(live,dir.resolve("original.db"));
+        assertThrows(java.io.IOException.class, () -> DatabaseBackup.restore(backup,dir));
+        assertFalse(Files.exists(live));
+        Path bad = Files.writeString(dir.resolve("invalid.backup"),"broken");
+        assertThrows(java.io.IOException.class, () -> DatabaseBackup.restore(bad,dir));
+        DatabaseBackup.restore(latest,dir);
+        DatabaseManager.start(dir);
+        assertEquals(updated,bank.list());
+    }
+
+    @Test void invalidRowsRecoverOnlyFromAuthenticatedCheckpoint() throws Exception {
+        DatabaseManager.start(dir);
+        var bank = new QuestionRepository(dir.resolve("questions.xlsx"));
+        var expected = bank.list();
+        var db = DatabaseManager.forFile(bank.workbookPath());
+        db.transaction(c -> { DatabaseManager.update(c,"DELETE FROM question_answers WHERE slot=2"); return null; });
+        assertEquals(expected,bank.list());
+        assertEquals(160,count(db,"question_answers"));
+        var before = Files.readAllBytes(bank.workbookPath());
+        db.transaction(c -> { DatabaseManager.update(c,"UPDATE question_checkpoint SET sealed=x'00'"); return null; });
+        assertThrows(java.io.IOException.class,bank::list);
+        assertThrows(java.io.IOException.class,() -> DatabaseBackup.create(db));
+        assertArrayEquals(before,Files.readAllBytes(bank.workbookPath()));
+    }
+
+    @Test void interruptedPublicationAndConflictingWorkbook() throws Exception {
+        DatabaseManager.start(dir);
+        var bank = new QuestionRepository(dir.resolve("questions.xlsx"));
+        var list = new ArrayList<>(bank.list());
+        var old = Files.readAllBytes(bank.workbookPath());
+        Collections.swap(list,0,1);
+        bank.saveAll(list);
+        var current = Files.readAllBytes(bank.workbookPath());
+        Files.write(bank.workbookPath(),old);
+        assertThrows(java.io.IOException.class, bank::list);
+        assertArrayEquals(old, Files.readAllBytes(bank.workbookPath()));
+        Files.write(dir.resolve("questions.pending.xlsx"),current);
+        DatabaseManager.start(dir);
+        assertEquals(list,bank.list());
+        assertArrayEquals(current, Files.readAllBytes(bank.workbookPath()));
+    }
+
+    @Test void multiRowReconciliationRejectsConflictWithoutPartialImport() throws Exception {
+        DatabaseManager.start(dir);
+        var csv = dir.resolve("history.csv");
+        var db = DatabaseManager.forFile(csv);
+        var history = new HistoryRepository(csv);
+        String row = ",easy,10/12/2026; 10:11:12,A,B,,,00:01:02\n";
+        String valid = HistoryRepository.HEADER + "\n1" + row + "2" + row;
+        Files.writeString(csv,valid);
+        history.reconcile();
+        history.reconcile();
+        Files.writeString(csv,valid.replace(",A,B,",",B,A,") + "3" + row);
+        assertThrows(DatabaseException.class,history::reconcile);
+        assertEquals(2,count(db,"games"));
+        Files.writeString(csv,valid + "3" + row);
+        history.reconcile();
+        assertEquals(6,count(db,"game_players"));
+    }
+
+    @Test void waitingWriterRechecksAuthorizationAndLeavesEdtResponsive() throws Exception {
+        DatabaseManager.start(dir);
+        var bank = new QuestionRepository(dir.resolve("questions.xlsx"));
+        var original = bank.list();
+        var updated = new ArrayList<>(original);
+        Collections.swap(updated,0,1);
+        var db = DatabaseManager.forFile(bank.workbookPath());
+        var authorized = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var done = new java.util.concurrent.CompletableFuture<Throwable>();
+        var dispatched = new java.util.concurrent.CountDownLatch(1);
+        try (var blocker = db.open()) {
+            blocker.setAutoCommit(false);
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    authorized.set(false);
+                    dispatched.countDown();
+                });
+                try {
+                    bank.saveIfUnchanged(original,updated,() -> {
+                        if (!authorized.get()) throw new SecurityException("Signed out");
+                    });
+                    done.complete(null);
+                } catch (Throwable denied) { done.complete(denied); }
+            });
+            assertTrue(dispatched.await(4,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(original,QuestionStore.load(db).questions());
+            blocker.rollback();
+        }
+        assertInstanceOf(SecurityException.class,done.get(10,java.util.concurrent.TimeUnit.SECONDS));
+        assertEquals(original,bank.list());
+        assertTrue(bank.saveIfUnchanged(original,updated));
+    }
+
+    @Test void legacyBankMigrationAndMissingCheckpointConflict() throws Exception {
+        DatabaseManager.start(dir);
+        var bank = new QuestionRepository(dir.resolve("questions.xlsx"));
+        var expected = bank.list();
+        var db = DatabaseManager.forFile(bank.workbookPath());
+        db.transaction(c -> {
+            DatabaseManager.update(c,"DROP TABLE question_checkpoint");
+            DatabaseManager.update(c,"DELETE FROM schema_versions WHERE version=2");
+            return null;
+        });
+        DatabaseManager.start(dir);
+        assertEquals(expected,bank.list());
+        assertEquals(1,count(db,"question_checkpoint"));
+        db.transaction(c -> {
+            DatabaseManager.update(c,"DELETE FROM question_checkpoint");
+            DatabaseManager.update(c,"UPDATE questions SET prompt='different' WHERE ordinal=0");
+            return null;
+        });
+        assertThrows(java.io.IOException.class,bank::list);
+        assertEquals(0,count(db,"question_checkpoint"));
+    }
 }

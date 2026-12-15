@@ -8,6 +8,11 @@ import model.QuestionFileProtection;
 public final class DatabaseManager {
     private final Path file;
     private static volatile DatabaseManager active;
+    final java.util.Set<Integer> recordings = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    final java.util.concurrent.atomic.AtomicInteger highestGame = new java.util.concurrent.atomic.AtomicInteger();
+
+    public boolean hasReplay(int id) { return recordings.contains(id); }
+    public int highestGameId() { return highestGame.get(); }
     private volatile java.util.List<model.Question> questions = java.util.List.of();
 
     public java.util.List<model.Question> questions() { return questions; }
@@ -23,8 +28,17 @@ public final class DatabaseManager {
         try { Files.createFile(file); } catch (FileAlreadyExistsException existing) {
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Unsafe database path");
         }
-        QuestionFileProtection.restrictToOwner(file);
+        QuestionFileProtection.protectDatabase(file);
         transaction(DatabaseInitializer::initialize);
+        read(c -> {
+            try (var s = c.createStatement(); var r = s.executeQuery("SELECT max(id) FROM games")) {
+                if (r.next()) highestGame.set(r.getInt(1));
+            }
+            try (var s = c.createStatement(); var r = s.executeQuery("SELECT game FROM replays")) {
+                while (r.next()) recordings.add(r.getInt(1));
+            }
+            return null;
+        });
     }
 
     public static void start(Path directory) throws IOException {
@@ -37,16 +51,35 @@ public final class DatabaseManager {
     }
 
     Path directory() { return file.getParent(); }
-    Connection open() throws SQLException {
+    Connection open() throws SQLException { return open(false); }
+
+    private Connection open(boolean reading) throws SQLException {
         var config = new java.util.Properties();
         config.setProperty("foreign_keys", "true");
         config.setProperty("busy_timeout", "5000");
-        config.setProperty("transaction_mode", "IMMEDIATE");
-        return DriverManager.getConnection("jdbc:sqlite:" + file, config);
+        config.setProperty("transaction_mode", reading ? "DEFERRED" : "IMMEDIATE");
+        config.setProperty("open_mode", "2"); // READWRITE, never recreate a vanished database
+        var c = DriverManager.getConnection("jdbc:sqlite:" + file, config);
+        try (var s = c.createStatement()) {
+            s.execute("PRAGMA trusted_schema=OFF");
+            return c;
+        } catch (SQLException failure) {
+            c.close();
+            throw failure;
+        }
     }
 
     public <T> T transaction(DatabaseTransaction<T> work) throws DatabaseException {
-        try (var c = open()) {
+        return run(work, false);
+    }
+
+    <T> T read(DatabaseTransaction<T> work) throws DatabaseException {
+        return run(work, true);
+    }
+
+    private <T> T run(DatabaseTransaction<T> work, boolean reading) throws DatabaseException {
+        try (var c = open(reading)) {
+            if (reading) try (var s = c.createStatement()) { s.execute("PRAGMA query_only=ON"); }
             c.setAutoCommit(false);
             try {
                 T value = work.execute(c);
@@ -61,8 +94,12 @@ public final class DatabaseManager {
 
     static void update(Connection c, String sql, Object... values) throws SQLException {
         try (var s = c.prepareStatement(sql)) {
-            for (int i = 0; i < values.length; i++) s.setObject(i + 1, values[i]);
-            s.executeUpdate();
+            update(s, values);
         }
+    }
+
+    static void update(PreparedStatement s, Object... values) throws SQLException {
+        for (int i = 0; i < values.length; i++) s.setObject(i + 1, values[i]);
+        s.executeUpdate();
     }
 }
