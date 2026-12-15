@@ -61,6 +61,7 @@ public final class GameController
     private GameSession session;
 
     private boolean matchSaved;
+    private GameSession handledCompletion;
 
     private boolean resolvingDialog;
     private boolean isSelectingOpponentPiece() {
@@ -135,6 +136,7 @@ public final class GameController
         session = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
 
         matchSaved = false;
+        handledCompletion = null;
         playerControls.clear();
         delegatedEffects.clear();
         for (int i = 0; i < config.colors().size(); i++) {
@@ -1109,7 +1111,9 @@ private void resolveSpecial(
 
     private void postMatchCheck() {
 
-        if (session.phase() != GameSession.Phase.FINISHED || matchSaved) return;
+        if (session.phase() != GameSession.Phase.FINISHED || matchSaved || handledCompletion == session) return;
+        // Claim this completion before a modal retry dialog can dispatch another callback.
+        handledCompletion = session;
 
         String info;
         while (true) {
