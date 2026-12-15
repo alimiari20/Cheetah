@@ -288,4 +288,21 @@ class QuestionEditWorkflowTest {
         assertArrayEquals(committed, Files.readAllBytes(repo.workbookPath()));
         assertArrayEquals(committed, Files.readAllBytes(repo.backupPath()));
     }
+
+    @Test
+    void matchStartupRejectsAnUntrustedBackupWithoutCreatingASession() throws Exception {
+        Files.delete(repo.workbookPath());
+        byte[] damaged = {4, 5, 6};
+        Files.write(repo.backupPath(), damaged);
+
+        SwingUtilities.invokeAndWait(() -> {
+            var failure = assertThrows(IllegalStateException.class, this::startMatch);
+            assertInstanceOf(java.io.IOException.class, failure.getCause());
+            assertNull(field(controller, "questions"));
+            assertNull(field(controller, "session"));
+        });
+
+        assertFalse(Files.exists(repo.workbookPath()));
+        assertArrayEquals(damaged, Files.readAllBytes(repo.backupPath()));
+    }
 }
