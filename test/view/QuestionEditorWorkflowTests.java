@@ -99,6 +99,7 @@ public final class QuestionEditorWorkflowTests {
             check(new QuestionRepository().list().equals(initialQuestions), "Delete restores the original question list");
             check(java.util.Arrays.equals(Files.readAllBytes(local), Files.readAllBytes(repository.backupPath())),
                     "Primary workbook and backup agree after deletion");
+            verifyEditConflict(frame, page, repository, (AdminSession) get(controller, "adminSession"));
             return;
         }
         prompt.setText(QuestionAnalysisTests.PARAPHRASE);
@@ -207,6 +208,37 @@ public final class QuestionEditorWorkflowTests {
         check(matchBank.all().stream().noneMatch(q -> q.id().equals(deleted)), "Mixed human and AI match reads the workbook deletion");
         check(matchBank.all().stream().anyMatch(q -> q.id().equals(edited.id()) && q.hebrew()!=null),
                 "Mixed human and AI match shares the recovered bilingual workbook entries");
+    }
+
+    private static void verifyEditConflict(GameFrame frame, QuestionAdminPage page,
+                                           QuestionRepository repository, AdminSession session) throws Exception {
+        var latest = new ArrayList<>(repository.list());
+        var original = latest.get(0);
+        var list = (JList<?>) get(page, "list");
+        var explanation = (JTextArea) get(page, "explanation");
+        var save = (JButton) get(page, "save");
+        list.setSelectedValue(original, true);
+        explanation.setText("Unsaved draft");
+
+        var external = new Question(original.id(), original.difficulty(), original.category(),
+                original.text(), original.choices(), original.correctIndex(), "Saved elsewhere", original.hebrew());
+        latest.set(0, external);
+        repository.saveAll(latest);
+        byte[] committed = Files.readAllBytes(repository.workbookPath());
+
+        clickAndObserve(frame, save, "Question bank", dialog -> button(dialog, "Yes").doClick(0));
+        check(external.equals(list.getSelectedValue()), "Reload selects the current version of the same question");
+        check(external.explanation().equals(explanation.getText()), "Reload replaces the draft for review");
+        check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.workbookPath())), "Reload cannot save");
+        check(java.util.Arrays.equals(committed, Files.readAllBytes(repository.backupPath())), "Reload preserves backup");
+
+        explanation.setText("Reviewed edit");
+        clickAndObserve(frame, save, "Question bank", JDialog::dispose);
+        latest.set(latest.indexOf(external), new Question(external.id(), external.difficulty(), external.category(),
+                external.text(), external.choices(), external.correctIndex(), "Reviewed edit", external.hebrew()));
+        check(new QuestionRepository().list().equals(latest), "Reviewed edit saves without reopening the editor");
+        check(java.util.Arrays.equals(Files.readAllBytes(repository.workbookPath()),
+                Files.readAllBytes(repository.backupPath())), "Reviewed edit updates both copies");
     }
 
     private static void rejectDuplicateChoices(GameFrame frame,JButton save,JTextField[] choices) {
