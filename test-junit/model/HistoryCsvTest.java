@@ -426,4 +426,22 @@ class HistoryCsvTest {
         assertEquals(csv, Files.readString(file));
         assertFalse(Files.exists(directory.resolve("history.csv.bak")));
     }
+
+    @Test
+    void malformedUtf8InANameCannotReplaceAGoodExport() throws IOException {
+        Path destination = directory.resolve("export.csv");
+        var saved = history.save(complete(List.of("Alice", "Bob")));
+        history.export(destination);
+        byte[] valid = Files.readAllBytes(destination);
+        String prefix = HistoryRepository.HEADER + "\n1,easy,01/01/2026; 00:00:00,";
+        byte[] broken = (prefix + "Alice,Bob,,,00:01:00").getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        broken[prefix.length()] = (byte) 0xFF;
+        Files.write(file, broken);
+
+        assertThrows(java.nio.charset.MalformedInputException.class, () -> history.export(destination));
+
+        assertArrayEquals(broken, Files.readAllBytes(file));
+        assertArrayEquals(valid, Files.readAllBytes(destination));
+        assertEquals(List.of(saved), new HistoryRepository(destination).readEntries());
+    }
 }
