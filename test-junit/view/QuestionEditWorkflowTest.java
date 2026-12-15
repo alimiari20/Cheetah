@@ -157,6 +157,38 @@ class QuestionEditWorkflowTest {
         newer.set(0, draft);
         assertEquals(newer, new QuestionRepository().list());
     }
+
+    @Test
+    void invalidEditKeepsTheFormUsableForCorrection() throws Exception {
+        byte[] primary = Files.readAllBytes(repo.workbookPath());
+        byte[] backup = Files.readAllBytes(repo.backupPath());
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JList<?>) field(page, "list")).setSelectedIndex(0);
+            var explanation = (JTextArea) field(page, "explanation");
+            var save = (JButton) field(page, "save");
+            explanation.setText("   ");
+            save.doClick(0);
+            var notices = waitForSave();
+            assertTrue(notices.stream().anyMatch(text -> text.contains(Messages.get(
+                    "Every question needs a category, prompt, explanation and four answers."))), notices.toString());
+            assertTrue(save.isEnabled());
+            assertTrue(explanation.isEnabled());
+            assertEquals(bank.get(0).id(), field(page, "editId"));
+        });
+        assertArrayEquals(primary, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(backup, Files.readAllBytes(repo.backupPath()));
+
+        SwingUtilities.invokeAndWait(() -> {
+            var page = field(frame, "adminPage");
+            ((JTextArea) field(page, "explanation")).setText("Corrected explanation");
+            ((JButton) field(page, "save")).doClick(0);
+            waitForSave();
+        });
+        var expected = new ArrayList<>(bank);
+        expected.set(0, revised("Corrected explanation"));
+        assertEquals(expected, new QuestionRepository().list());
+    }
     }
 
     private Question matchQuestion(String id) {
