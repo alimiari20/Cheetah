@@ -184,6 +184,17 @@ class HistoryCsvTest {
         assertThrows(IllegalArgumentException.class, () -> HistoryRepository.parseDuration(value));
     }
 
+
+    @Test
+    void exportingBeforeTheFirstMatchWritesOnlyTheHeader() throws IOException {
+        Path destination = directory.resolve("empty.csv");
+        assertTrue(history.readEntries().isEmpty());
+
+        history.export(destination);
+
+        assertEquals(List.of(HistoryRepository.HEADER), Files.readAllLines(destination));
+        assertFalse(Files.exists(file));
+    }
     @Test
     void exportingToTheHistoryFilePreservesItsOriginalBytes() throws IOException {
         String csv = HistoryRepository.HEADER + "\n1,easy,29/02/2024; 23:59:59,A,B,,,00:00:01";
