@@ -560,4 +560,20 @@ class HistoryCsvTest {
 
         assertArrayEquals(original, Files.readAllBytes(file));
     }
+
+    @Test
+    void invalidLegacyRankingCannotPartiallyMigrateEarlierValidGames() throws IOException {
+        String legacy = LEGACY_HEADER
+                + "2026-01-01T00:00:00Z,EASY,2,Ali,Ali > Ben,90\n"
+                + "2026-01-02T00:00:00Z,HARD,3,Dana,Carl > Dana > Eve,60\n";
+        Files.writeString(file, legacy);
+        Path backup = Files.writeString(directory.resolve("history.csv.bak"), "earlier backup");
+        Path destination = Files.writeString(directory.resolve("export.csv"), "earlier export");
+
+        assertThrows(IOException.class, () -> history.export(destination));
+
+        assertEquals(legacy, Files.readString(file));
+        assertEquals("earlier backup", Files.readString(backup));
+        assertEquals("earlier export", Files.readString(destination));
+    }
 }
