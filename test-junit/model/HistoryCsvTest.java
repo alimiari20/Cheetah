@@ -289,4 +289,26 @@ class HistoryCsvTest {
         assertEquals(List.of(first), history.readEntries());
         assertEquals(List.of(separate, prior), other.readEntries());
     }
+
+    @Test
+    void concurrentSavesOfOneMatchProduceOneRecord() throws Exception {
+        var game = complete(List.of("Anna", "Ben"));
+        var gate = new java.util.concurrent.CyclicBarrier(2);
+        var writers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<HistoryRepository.Entry> save = () -> {
+                var repository = new HistoryRepository(file);
+                gate.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                return repository.save(game);
+            };
+            var first = writers.submit(save);
+            var second = writers.submit(save);
+            var entry = first.get(15, java.util.concurrent.TimeUnit.SECONDS);
+
+            assertEquals(entry, second.get(15, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(List.of(entry), history.readEntries());
+        } finally {
+            writers.shutdownNow();
+        }
+    }
 }
