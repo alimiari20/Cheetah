@@ -167,4 +167,14 @@ class HistoryCsvTest {
         assertEquals(original, Files.readString(directory.resolve("history.csv.bak")));
         assertEquals(9, history.save(complete(List.of("A", "B"))).gameId());
     }
+
+    @Test
+    void durationRoundTripsWithoutWrappingAtClockBoundaries() {
+        long[] seconds = {0, 59, 60, 3599, 3600, 360000};
+        String[] formatted = {"00:00:00", "00:00:59", "00:01:00", "00:59:59", "01:00:00", "100:00:00"};
+        for (int i = 0; i < seconds.length; i++) {
+            assertEquals(formatted[i], HistoryRepository.duration(seconds[i]));
+            assertEquals(seconds[i], HistoryRepository.parseDuration(formatted[i]));
+        }
+    }
 }
