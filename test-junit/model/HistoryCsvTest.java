@@ -444,4 +444,20 @@ class HistoryCsvTest {
         assertArrayEquals(valid, Files.readAllBytes(destination));
         assertEquals(List.of(saved), new HistoryRepository(destination).readEntries());
     }
+
+    @Test
+    void annotatedMigrationDistinguishesLiteralAndProtectiveApostrophes() throws IOException {
+        String header = HistoryRepository.HEADER.replace("timestamp", "timestamp(DD/MM/YYYY; HH:MM:SS)")
+                .replace("game_duration", "game_duration(HH:MM:SS)");
+        Files.writeString(file, header + "\n2,thunder,01/12/2026;01:02:03,'Ali,'=Ben,,,00:00:30");
+        Path destination = directory.resolve("legacy.csv");
+
+        history.export(destination);
+
+        assertTrue(Files.readString(destination).contains(",''Ali,'=Ben,,,"));
+        var migrated = new HistoryRepository(destination).readEntries().get(0);
+        assertEquals("THUNDER", migrated.difficulty());
+        assertEquals(List.of("'Ali", "=Ben"), migrated.placements());
+        assertEquals(List.of(migrated), history.readEntries());
+    }
 }
