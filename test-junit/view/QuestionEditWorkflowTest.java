@@ -226,6 +226,31 @@ class QuestionEditWorkflowTest {
         expected.set(0, original.primaryOnly());
         assertEquals(expected, new QuestionRepository().list());
     }
+
+    @Test
+    void editsApplyToTheNextMatchWithoutChangingTheActiveBank() throws Exception {
+        var config = new SetupDialog.Config(Difficulty.EASY, List.of("Red", "Blue"),
+                List.of(PlayerColor.RED, PlayerColor.BLUE), List.of(AiLevel.HUMAN, AiLevel.HUMAN));
+        var start = GameController.class.getDeclaredMethod("startSession",
+                SetupDialog.Config.class, int.class, List.class);
+        start.setAccessible(true);
+        Runnable startMatch = () -> {
+            try {
+                start.invoke(controller, config, 0, List.of());
+            } catch (ReflectiveOperationException failure) {
+                throw new AssertionError(failure);
+            }
+        };
+        SwingUtilities.invokeAndWait(startMatch);
+        var edited = new ArrayList<>(bank);
+        edited.set(0, revised("Explanation for future matches"));
+        assertTrue(repo.saveIfUnchanged(bank, edited));
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(bank.get(0), matchQuestion(bank.get(0).id()));
+            startMatch.run();
+            assertEquals(edited.get(0), matchQuestion(bank.get(0).id()));
+        });
     }
 
     private Question matchQuestion(String id) {
