@@ -491,4 +491,15 @@ class HistoryCsvTest {
         assertArrayEquals(original, Files.readAllBytes(file));
         assertFalse(Files.exists(directory.resolve("history.csv.bak")));
     }
+
+    @Test
+    void twoPlayerLegacyRankingPreservesSeparatorsInSecondPlace() throws IOException {
+        writeLegacyRow("2", "Ali", "Ali > Ben > Team");
+
+        var entry = history.readEntries().get(0);
+
+        assertEquals(2, entry.players());
+        assertEquals(List.of("Ali", "Ben > Team"), entry.placements());
+        assertTrue(Files.readAllLines(file).get(1).endsWith(",Ali,Ben > Team,,,00:01:30"));
+    }
 }
