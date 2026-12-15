@@ -451,15 +451,13 @@ class HistoryCsvTest {
     }
 
     @Test
-    void annotatedMigrationDistinguishesLiteralAndProtectiveApostrophes() throws IOException {
-        String header = HistoryRepository.HEADER.replace("timestamp", "timestamp(DD/MM/YYYY; HH:MM:SS)")
-                .replace("game_duration", "game_duration(HH:MM:SS)");
-        Files.writeString(file, header + "\n2,thunder,01/12/2026;01:02:03,'Ali,'=Ben,,,00:00:30");
+    void courseHeaderDistinguishesLiteralAndProtectiveApostrophes() throws IOException {
+        Files.writeString(file, COURSE_HEADER + "\n2,thunder,01/12/2026;01:02:03,'Ali,'=Ben,,,00:00:30");
         Path destination = directory.resolve("legacy.csv");
 
         history.export(destination);
 
-        assertTrue(Files.readString(destination).contains(",''Ali,'=Ben,,,"));
+        assertTrue(Files.readString(destination).contains(",'Ali,'=Ben,,,"));
         var migrated = new HistoryRepository(destination).readEntries().get(0);
         assertEquals("THUNDER", migrated.difficulty());
         assertEquals(List.of("'Ali", "=Ben"), migrated.placements());
@@ -600,7 +598,9 @@ class HistoryCsvTest {
         assertEquals(List.of(next, migrated), new HistoryRepository(file).readEntries());
         assertEquals(List.of(migrated), new HistoryRepository(destination).readEntries());
         assertArrayEquals(original, Files.readAllBytes(directory.resolve("history.csv.bak")));
+    }
 
+    @Test
     void courseTemplateFileIsReadWithoutChangingItsHeader() throws IOException {
         String template = COURSE_HEADER + "\r\n1,hard,19/10/2026;12:01:00 ,Mor,Noy,Safa,Muhammed,01:05:04";
         Files.writeString(file, template);
@@ -610,6 +610,5 @@ class HistoryCsvTest {
         assertEquals(template, Files.readString(file));
         assertEquals(2, history.save(complete(List.of("A", "B"))).gameId());
         assertEquals(COURSE_HEADER, Files.readAllLines(file).get(0));
- main
     }
 }
