@@ -323,4 +323,22 @@ class HistoryCsvTest {
         assertTrue(Files.readString(destination).contains(",\"'+One, Team\",'-Two,''Three,''-Four,"));
         assertEquals(names, new HistoryRepository(destination).readEntries().get(0).placements());
     }
+
+    @Test
+    void truncatedQuotedRecordBlocksAppendUntilRepaired() throws IOException {
+        String partial = HistoryRepository.HEADER + "\n5,easy,01/01/2026; 00:00:00,\"Team\r\nA";
+        Files.writeString(file, partial);
+        var game = complete(List.of("C", "D"));
+
+        assertThrows(IOException.class, () -> history.save(game));
+        assertEquals(partial, Files.readString(file));
+
+        Files.writeString(file, partial + "\",B,,,00:01:00");
+        var receipt = history.save(game);
+        var rows = new HistoryRepository(file).readEntries();
+        assertEquals(6, receipt.gameId());
+        assertEquals(2, rows.size());
+        assertEquals(receipt, rows.get(0));
+        assertEquals("Team\r\nA", rows.get(1).winner());
+    }
 }
