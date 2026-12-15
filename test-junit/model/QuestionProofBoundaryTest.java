@@ -45,4 +45,16 @@ class QuestionProofBoundaryTest {
         assertThrows(IOException.class, () -> repo.saveAll(repo.readExcel()));
         assertEquals("preserve this", Files.readString(marker));
     }
+
+    @Test
+    void rejectsNonHexProofBeforeCreatingOrReadingAKey() {
+        Path bank = home.resolve("questions.xlsx");
+        String malformed = "0".repeat(63) + "g";
+
+        var failure = assertThrows(IOException.class,
+                () -> QuestionFileProtection.verify(bank, "fixture", malformed));
+
+        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+        assertFalse(QuestionFileProtection.hasKeyArtifacts(bank));
+    }
 }
