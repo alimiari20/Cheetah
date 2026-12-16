@@ -159,6 +159,33 @@ class QuestionEditWorkflowTest {
     }
 
     @Test
+    void invisibleChoicesKeepAddAndEditDraftsWithoutWriting() throws Exception {
+        var primary = Files.readAllBytes(repo.workbookPath());
+        var backup = Files.readAllBytes(repo.backupPath());
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            var options = (JTextField[]) control("options");
+            options[DRAFT.correctIndex()].setText("\u00a0");
+            assertFalse(click("save", null).isEmpty());
+            assertEquals("\u00a0", options[DRAFT.correctIndex()].getText());
+            assertEquals(DRAFT.text(), ((JTextArea) control("prompt")).getText());
+            assertNull(control("editId"));
+
+            ((JList<?>) control("list")).setSelectedIndex(0);
+            var translated = (JTextField[]) control("hebrewOptions");
+            int wrong = (bank.get(0).correctIndex() + 1) % 4;
+            translated[wrong].setText("\u200b");
+            assertFalse(click("save", null).isEmpty());
+            assertEquals("\u200b", translated[wrong].getText());
+            assertEquals(bank.get(0).id(), control("editId"));
+            assertTrue(((JButton) control("save")).isEnabled());
+        });
+        assertArrayEquals(primary, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(backup, Files.readAllBytes(repo.backupPath()));
+        assertEquals(bank, repo.list());
+    }
+
+    @Test
     void invalidEditKeepsTheFormUsableForCorrection() throws Exception {
         byte[] primary = Files.readAllBytes(repo.workbookPath());
         byte[] backup = Files.readAllBytes(repo.backupPath());
@@ -446,6 +473,77 @@ class QuestionEditWorkflowTest {
     }
 
     @Test
+    void bothDraftPromptsCheckBothLanguagesOffline() throws Exception {
+        var existing = bank.get(0);
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            var primary = (JTextArea) control("prompt");
+            var translated = (JTextArea) control("hebrewPrompt");
+            for (String match : List.of(existing.text(), existing.prompt(true))) {
+                primary.setText(match.toUpperCase(java.util.Locale.ROOT) + "!!");
+                translated.setText(DRAFT.prompt(true));
+                assertDuplicateReview(match);
+                primary.setText(DRAFT.text());
+                translated.setText(match);
+                assertDuplicateReview(match);
+            }
+            primary.setText(existing.text());
+            translated.setText(existing.prompt(true));
+            assertDuplicateReview(existing.text());
+            translated.setText("");
+            ((JTextArea) control("hebrewExplanation")).setText("");
+            for (var option : (JTextField[]) control("hebrewOptions")) option.setText("");
+            assertDuplicateReview(existing.text());
+            primary.setText(existing.prompt(true));
+            assertDuplicateReview(existing.prompt(true));
+        });
+        assertStored(bank);
+    }
+
+    private void assertDuplicateReview(String existingPrompt) {
+        var notices = click("save", null);
+        assertEquals(1, java.util.Collections.frequency(notices, "Duplicate question review"), notices.toString());
+        assertTrue(notices.contains(existingPrompt), notices.toString());
+        assertTrue(((JButton) control("save")).isEnabled());
+    }
+
+    @Test
+    void editExcludesBothOwnPromptsButChecksOtherTranslations() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ((JList<?>) control("list")).setSelectedIndex(0);
+            var prompt = (JTextArea) control("prompt");
+            prompt.setText(bank.get(1).prompt(true));
+            assertDuplicateReview(bank.get(1).prompt(true));
+            assertEquals(bank.get(0).id(), control("editId"));
+            prompt.setText(bank.get(0).text());
+            ((JTextArea) control("explanation")).setText("Edited only the explanation");
+            assertFalse(click("save", null).contains("Duplicate question review"));
+        });
+        var expected = new ArrayList<>(bank);
+        expected.set(0, revised("Edited only the explanation"));
+        assertStored(expected);
+    }
+
+    @Test
+    void translationChecksAnUntranslatedQuestionAfterConflictReloadAndRetry() throws Exception {
+        var latest = new ArrayList<>(bank);
+        latest.add(DRAFT.primaryOnly());
+        repo.saveAll(latest);
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            ((JTextArea) control("prompt")).setText("Which test isolates a component?");
+            var translation = (JTextArea) control("hebrewPrompt");
+            translation.setText(DRAFT.text());
+            click("save", null, JOptionPane.YES_OPTION);
+            assertEquals(latest, control("all"));
+            assertDuplicateReview(DRAFT.text());
+            assertDuplicateReview(DRAFT.text());
+            assertEquals(DRAFT.text(), translation.getText());
+        });
+        assertStored(latest);
+    }
+
+    @Test
     void addRetryChecksDuplicatesAgainstReloadedBank() throws Exception {
         var newer = new ArrayList<>(bank);
         newer.add(DRAFT);
@@ -465,6 +563,105 @@ class QuestionEditWorkflowTest {
         frame.setVisible(true);
         ((JList<?>) control("list")).setSelectedValue(bank.get(0), true);
         assertEquals(bank.get(0).id(), control("editId"));
+    }
+
+    @Test
+    void localDeleteThenSaveCannotRecreateQuestion() throws Exception {
+        var active = database.DatabaseManager.class.getDeclaredField("active");
+        active.setAccessible(true);
+        var previous = active.get(null);
+        var directory = repo.workbookPath().getParent();
+        var remaining = bank.subList(1, bank.size());
+        try {
+            database.DatabaseManager.start(directory);
+            assertStored(bank);
+            SwingUtilities.invokeAndWait(() -> {
+                var search = (JTextField) control("search");
+                search.setText(bank.get(0).text());
+                selectTarget();
+                var explanation = (JTextArea) control("explanation");
+                explanation.setText("Unsaved explanation");
+                click("delete", null, JOptionPane.NO_OPTION);
+                assertEquals(bank.get(0).id(), control("editId"));
+                assertEquals("Unsaved explanation", explanation.getText());
+                assertEquals(bank.get(0).text(), search.getText());
+                click("delete", null, JOptionPane.YES_OPTION);
+                assertEquals(remaining, control("all"));
+                assertClearedQuestionForm();
+                assertEquals("", search.getText());
+                assertEquals(remaining.size(), ((JList<?>) control("list")).getModel().getSize());
+            });
+            var db = database.DatabaseManager.forFile(repo.workbookPath());
+            var deleted = database.QuestionStore.load(db);
+            assertEquals(remaining, deleted.questions());
+            SwingUtilities.invokeAndWait(() -> {
+                for (int i = 0; i < 2; i++) {
+                    assertTrue(click("save", null).contains(Messages.get(
+                            "Every question needs a category, prompt, explanation and four answers.")));
+                    assertClearedQuestionForm();
+                }
+            });
+            assertArrayEquals(deleted.sealed(), Files.readAllBytes(repo.workbookPath()));
+            assertArrayEquals(deleted.sealed(), Files.readAllBytes(repo.backupPath()));
+            assertArrayEquals(deleted.sealed(), database.QuestionStore.load(db).sealed());
+            assertEquals(remaining, database.QuestionStore.load(db).questions());
+            database.DatabaseManager.start(directory);
+            assertStored(remaining);
+
+            SwingUtilities.invokeAndWait(() -> {
+                click("add", null);
+                enterDraft();
+                click("save", null);
+                ((JList<?>) control("list")).setSelectedValue(remaining.get(0), true);
+                ((JTextArea) control("explanation")).setText("Intentional revision");
+                click("save", null);
+            });
+            var saved = repo.list();
+            assertEquals(bank.size(), saved.size());
+            assertEquals(remaining.get(0).id(), saved.get(0).id());
+            assertEquals("Intentional revision", saved.get(0).explanation());
+            assertEquals(DRAFT.text(), saved.get(saved.size() - 1).text());
+            assertTrue(saved.stream().noneMatch(q -> q.id().equals(bank.get(0).id())));
+        } finally {
+            active.set(null, previous);
+        }
+    }
+
+    private void assertClearedQuestionForm() {
+        assertNull(control("editId"));
+        assertNull(((JList<?>) control("list")).getSelectedValue());
+        for (String name : List.of("prompt", "explanation", "hebrewPrompt", "hebrewExplanation")) {
+            assertEquals("", ((JTextArea) control(name)).getText(), name);
+        }
+        for (String name : List.of("options", "hebrewOptions")) {
+            for (var field : (JTextField[]) control(name)) assertEquals("", field.getText(), name);
+        }
+    }
+
+    @Test
+    void externallyDeletedEditCannotBeSavedAfterReloadDecisions() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            ((JTextArea) control("explanation")).setText("Unsaved draft");
+        });
+        var remaining = bank.subList(1, bank.size());
+        new QuestionRepository().saveAll(remaining);
+        for (int answer : new int[]{JOptionPane.NO_OPTION, JOptionPane.CLOSED_OPTION}) {
+            SwingUtilities.invokeAndWait(() -> {
+                click("save", null, answer);
+                assertEquals(bank.get(0).id(), control("editId"));
+                assertEquals("Unsaved draft", ((JTextArea) control("explanation")).getText());
+            });
+            assertStored(remaining);
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            click("save", null, JOptionPane.YES_OPTION);
+            assertEquals(remaining, control("all"));
+            assertClearedQuestionForm();
+            click("save", null);
+            assertClearedQuestionForm();
+        });
+        assertStored(remaining);
     }
 
     @Test

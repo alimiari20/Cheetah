@@ -139,4 +139,54 @@ class QuestionBankTest {
 
         assertThrows(UnsupportedOperationException.class, () -> play.order().clear());
     }
+
+    @Test
+    void bilingualShuffleMapsEverySlotAndKeepsStoredQuestion() {
+        var english = List.of("One", "Two", "Three", "Five");
+        var hebrew = List.of("\u05d0", "\u05d1", "\u05d2", "\u05d3");
+        var original = new Question("E", EASY, "Numbers", "Which is even?", english, 1, "Two.",
+                new QuestionTranslation("\u05de\u05d4?", hebrew, "\u05d1."));
+        var bank = new QuestionBank(firstAvailable(),
+                List.of(original, question("M", MEDIUM), question("H", HARD)), firstAvailable());
+
+        var play = bank.nextForPlay(EASY);
+        var displayed = play.displayed();
+        assertEquals(List.of(1, 2, 3, 0), play.order());
+        assertEquals(0, displayed.correctIndex());
+        assertEquals("Two", displayed.answers(false).get(displayed.correctIndex()));
+        assertEquals("\u05d1", displayed.answers(true).get(displayed.correctIndex()));
+        for (int slot = 0; slot < 4; slot++) {
+            int stored = play.order().get(slot);
+            assertEquals(slot, play.displayIndex(stored));
+            assertEquals(english.get(stored), displayed.answers(false).get(slot));
+            assertEquals(hebrew.get(stored), displayed.answers(true).get(slot));
+        }
+        assertEquals(original, play.original());
+        assertEquals(1, original.correctIndex());
+        assertEquals(english, original.answers(false));
+        assertEquals(hebrew, original.answers(true));
+        assertEquals(original, bank.next(EASY));
+    }
+
+    @Test
+    void interleavedDrawsRefillOnlyTheExhaustedLevel() {
+        var questions = new ArrayList<>(QUESTIONS);
+        questions.add(question("H2", HARD));
+        questions.add(question("H3", HARD));
+        var bounds = new ArrayList<Integer>();
+        var draw = new Random() {
+            @Override public int nextInt(int bound) {
+                bounds.add(bound);
+                return bound - 1;
+            }
+        };
+        var bank = new QuestionBank(draw, questions, firstAvailable());
+        var actual = new ArrayList<String>();
+        for (var level : List.of(HARD, EASY, MEDIUM, EASY, EASY, HARD, MEDIUM, MEDIUM, HARD, HARD)) {
+            actual.add(bank.nextForPlay(level).original().id());
+        }
+        assertEquals(List.of("H3", "E2", "M2", "E1", "E2", "H2", "M1", "M2", "H1", "H3"), actual);
+        assertEquals(List.of(3, 2, 2, 1, 2, 2, 1, 2, 1, 3), bounds);
+        assertEquals(7, bank.total());
+    }
 }
