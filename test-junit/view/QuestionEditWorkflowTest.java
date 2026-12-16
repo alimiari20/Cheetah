@@ -579,4 +579,36 @@ class QuestionEditWorkflowTest {
         });
         assertStored(bank);
     }
+
+    @Test
+    void repeatedAddConflictsRequireSeparateReviewBeforeOneInsert() throws Exception {
+        SwingUtilities.invokeAndWait(this::enterDraft);
+        for (int i = 1; i <= 2; i++) {
+            var newer = externalEdit("Revision " + i);
+            SwingUtilities.invokeAndWait(() -> {
+                click("save", null, JOptionPane.YES_OPTION);
+                assertEquals(newer, control("all"));
+                assertDraft();
+            });
+            assertStored(newer);
+        }
+        SwingUtilities.invokeAndWait(() -> click("save", null));
+        var stored = repo.list();
+        assertEquals(bank.size() + 1, stored.size());
+        assertEquals(revised("Revision 2"), stored.get(0));
+        assertEquals(1, stored.stream().filter(q -> q.text().equals(DRAFT.text())).count());
+    }
+
+    @Test
+    void repeatedDeleteConflictsNeverRemoveANewerVersion() throws Exception {
+        SwingUtilities.invokeAndWait(this::selectTarget);
+        for (int i = 1; i <= 2; i++) {
+            var newer = externalEdit("Revision " + i);
+            SwingUtilities.invokeAndWait(() -> {
+                click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+                assertEquals(newer.get(0), ((JList<?>) control("list")).getSelectedValue());
+            });
+            assertStored(newer);
+        }
+    }
 }
