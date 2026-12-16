@@ -432,4 +432,16 @@ class QuestionEditWorkflowTest {
                 DRAFT.choices(), DRAFT.correctIndex(), DRAFT.explanation(), DRAFT.hebrew()), added);
         assertStored(saved);
     }
+
+    @Test
+    void addConflictDeclinedKeepsBilingualDraftAndNewerBank() throws Exception {
+        var newer = externalEdit("Remote draft");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.NO_OPTION);
+            assertDraft();
+            assertEquals(bank, control("all"));
+        });
+        assertStored(newer);
+    }
 }
