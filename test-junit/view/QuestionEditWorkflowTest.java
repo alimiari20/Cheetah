@@ -444,4 +444,19 @@ class QuestionEditWorkflowTest {
         });
         assertStored(newer);
     }
+
+    @Test
+    void addRetryChecksDuplicatesAgainstReloadedBank() throws Exception {
+        var newer = new ArrayList<>(bank);
+        newer.add(DRAFT);
+        repo.saveAll(newer);
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.YES_OPTION);
+            var notices = click("save", null);
+            assertTrue(notices.contains("Duplicate question review"), notices.toString());
+            assertDraft();
+        });
+        assertStored(newer);
+    }
 }
