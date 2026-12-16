@@ -494,4 +494,21 @@ class QuestionEditWorkflowTest {
         });
         assertStored(newer);
     }
+
+    @Test
+    void deleteConflictWithMissingTargetClearsStaleSelection() throws Exception {
+        var newer = bank.subList(1, bank.size());
+        repo.saveAll(newer);
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            var notices = click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertTrue(notices.contains(Messages.get(
+                    "This question has already been removed. The latest question bank has been loaded.")));
+            assertNull(control("editId"));
+            assertNull(((JList<?>) control("list")).getSelectedValue());
+            assertEquals("", ((JTextArea) control("prompt")).getText());
+            assertEquals("", ((JTextArea) control("hebrewPrompt")).getText());
+        });
+        assertStored(newer);
+    }
 }
