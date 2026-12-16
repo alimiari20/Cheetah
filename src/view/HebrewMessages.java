@@ -637,6 +637,9 @@ public final class HebrewMessages extends ListResourceBundle {
         USE RECOMMENDATION=>החלת ההמלצה
         Enter a question, four answers, and select the correct answer.=>יש להזין שאלה וארבע תשובות ולבחור את התשובה הנכונה.
         Offline question analysis is unavailable.=>ניתוח השאלות המקומי אינו זמין.
+        The question bank changed. Reload the latest questions and review your draft before saving again? Your draft will be kept.=>מאגר השאלות השתנה. לטעון את השאלות העדכניות ולעבור על הטיוטה לפני שמירה חוזרת? הטיוטה תישמר בטופס.
+        The question bank changed. Reload the latest questions and review the selection before deleting? This will discard unsaved edits.=>מאגר השאלות השתנה. לטעון את השאלות העדכניות ולבדוק את הבחירה לפני מחיקה? שינויים שלא נשמרו יאבדו.
+        This question has already been removed. The latest question bank has been loaded.=>השאלה כבר הוסרה. מאגר השאלות העדכני נטען.
         The question bank changed during analysis. Please save again.\\n\\nDiscard your draft and reload the latest version for review? No keeps your draft.=>מאגר השאלות השתנה במהלך הבדיקה. נסו לשמור שוב.\\n\\nלמחוק את הטיוטה ולטעון את הגרסה העדכנית לבדיקה? בחירה ב״לא״ תשאיר את הטיוטה בטופס.
         The question bank changed during analysis. Please save again.=>מאגר השאלות השתנה במהלך הבדיקה. נסו לשמור שוב.
         HEBREW TRANSLATION (OPTIONAL)=>תרגום לעברית (אופציונלי)

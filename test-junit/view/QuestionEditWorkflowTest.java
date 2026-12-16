@@ -305,4 +305,358 @@ class QuestionEditWorkflowTest {
         assertFalse(Files.exists(repo.workbookPath()));
         assertArrayEquals(damaged, Files.readAllBytes(repo.backupPath()));
     }
+
+    private static final Question DRAFT = new Question("external", Difficulty.HARD, "Testing",
+            "Which double records calls?", List.of("Driver", "Spy", "Stub", "Runner"), 1,
+            "A spy records calls.", new QuestionTranslation("איזה כפיל מתעד קריאות?",
+            List.of("מנהל", "מרגל", "תחליף", "מריץ"), "מרגל מתעד קריאות."));
+
+    private Object control(String name) {
+        return field(field(frame, "adminPage"), name);
+    }
+
+    private void enterDraft() {
+        ((JComboBox<?>) control("difficulty")).setSelectedItem(DRAFT.difficulty());
+        ((JComboBox<?>) control("correct")).setSelectedIndex(DRAFT.correctIndex());
+        ((JTextField) control("category")).setText(DRAFT.category());
+        ((JTextArea) control("prompt")).setText(DRAFT.text());
+        ((JTextArea) control("explanation")).setText(DRAFT.explanation());
+        ((JTextArea) control("hebrewPrompt")).setText(DRAFT.hebrew().prompt());
+        ((JTextArea) control("hebrewExplanation")).setText(DRAFT.hebrew().explanation());
+        for (int i = 0; i < 4; i++) {
+            ((JTextField[]) control("options"))[i].setText(DRAFT.choices().get(i));
+            ((JTextField[]) control("hebrewOptions"))[i].setText(DRAFT.hebrew().choices().get(i));
+        }
+    }
+
+    private void assertDraft() {
+        assertNull(control("editId"));
+        assertEquals(DRAFT.difficulty(), ((JComboBox<?>) control("difficulty")).getSelectedItem());
+        assertEquals(DRAFT.correctIndex(), ((JComboBox<?>) control("correct")).getSelectedIndex());
+        assertEquals(DRAFT.category(), ((JTextField) control("category")).getText());
+        assertEquals(DRAFT.text(), ((JTextArea) control("prompt")).getText());
+        assertEquals(DRAFT.explanation(), ((JTextArea) control("explanation")).getText());
+        assertEquals(DRAFT.hebrew().prompt(), ((JTextArea) control("hebrewPrompt")).getText());
+        assertEquals(DRAFT.hebrew().explanation(), ((JTextArea) control("hebrewExplanation")).getText());
+        for (int i = 0; i < 4; i++) {
+            assertEquals(DRAFT.choices().get(i), ((JTextField[]) control("options"))[i].getText());
+            assertEquals(DRAFT.hebrew().choices().get(i), ((JTextField[]) control("hebrewOptions"))[i].getText());
+        }
+    }
+
+    private List<Question> externalEdit(String explanation) throws Exception {
+        var updated = new ArrayList<>(bank);
+        updated.set(0, revised(explanation));
+        new QuestionRepository().saveAll(updated);
+        return updated;
+    }
+
+    private void assertStored(List<Question> expected) throws Exception {
+        assertEquals(expected, new QuestionRepository().list());
+        assertArrayEquals(Files.readAllBytes(repo.workbookPath()), Files.readAllBytes(repo.backupPath()));
+    }
+
+    private static JOptionPane pane(Container root) {
+        if (root instanceof JOptionPane option) return option;
+        for (var child : root.getComponents()) {
+            if (child instanceof Container nested) {
+                var found = pane(nested);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    // Answer modal prompts in order. Closing a notice never accepts an unexpected confirmation.
+    private List<String> click(String button, Runnable onReload, int... answers) {
+        var notices = new ArrayList<String>();
+        var choices = new java.util.ArrayDeque<Integer>();
+        for (int answer : answers) choices.add(answer);
+        var loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        long deadline = System.nanoTime() + 15_000_000_000L;
+        // The initial Delete confirmation opens before the controller becomes busy.
+        boolean[] waiting = {false};
+        var failures = new ArrayList<Throwable>();
+        var poll = new Timer(25, event -> {
+            for (var window : frame.getOwnedWindows()) {
+                if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
+                notices.add(dialog.getTitle());
+                collectMessages(dialog, notices);
+                var option = pane(dialog);
+                try {
+                    if (option != null && option.getOptionType() == JOptionPane.YES_NO_OPTION) {
+                        if (choices.size() == 1 && onReload != null) onReload.run();
+                        int answer = choices.remove();
+                        if (answer != JOptionPane.CLOSED_OPTION) {
+                            ((JButton) option.getOptions()[answer]).doClick(0);
+                            continue;
+                        }
+                    }
+                } catch (Throwable failure) {
+                    failures.add(failure);
+                }
+                dialog.dispose();
+            }
+            if (waiting[0] && (!busy() || System.nanoTime() > deadline)) loop.exit();
+        });
+        poll.start();
+        try {
+            ((JButton) control(button)).doClick(0);
+            waiting[0] = true;
+            if (busy()) loop.enter();
+            assertFalse(busy());
+            if (!failures.isEmpty()) throw new AssertionError(failures.get(0));
+            assertTrue(choices.isEmpty(), notices.toString());
+            return notices;
+        } finally {
+            poll.stop();
+        }
+    }
+
+    @Test
+    void addConflictReloadRequiresReviewAndExplicitSave() throws Exception {
+        var newer = externalEdit("External version");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.YES_OPTION);
+            assertDraft();
+            assertEquals(newer, control("all"));
+        });
+        assertStored(newer);
+        SwingUtilities.invokeAndWait(() -> click("save", null));
+        var saved = repo.list();
+        assertEquals(newer.size() + 1, saved.size());
+        assertEquals(newer, saved.subList(0, newer.size()));
+        var added = saved.get(newer.size());
+        assertEquals(new Question(added.id(), DRAFT.difficulty(), DRAFT.category(), DRAFT.text(),
+                DRAFT.choices(), DRAFT.correctIndex(), DRAFT.explanation(), DRAFT.hebrew()), added);
+        assertStored(saved);
+    }
+
+    @Test
+    void addConflictDeclinedKeepsBilingualDraftAndNewerBank() throws Exception {
+        var newer = externalEdit("Remote draft");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.NO_OPTION);
+            assertDraft();
+            assertEquals(bank, control("all"));
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void addRetryChecksDuplicatesAgainstReloadedBank() throws Exception {
+        var newer = new ArrayList<>(bank);
+        newer.add(DRAFT);
+        repo.saveAll(newer);
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.YES_OPTION);
+            var notices = click("save", null);
+            assertTrue(notices.contains("Duplicate question review"), notices.toString());
+            assertDraft();
+        });
+        assertStored(newer);
+    }
+
+    private void selectTarget() {
+        // Delete requires a showing page after the confirmation dialog closes.
+        frame.setVisible(true);
+        ((JList<?>) control("list")).setSelectedValue(bank.get(0), true);
+        assertEquals(bank.get(0).id(), control("editId"));
+    }
+
+    @Test
+    void deleteConflictReloadRequiresReviewAndFreshConfirmation() throws Exception {
+        var newer = externalEdit("Review before removing");
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertEquals(newer.get(0), ((JList<?>) control("list")).getSelectedValue());
+            assertEquals("Review before removing", ((JTextArea) control("explanation")).getText());
+            click("delete", null, JOptionPane.NO_OPTION);
+        });
+        assertStored(newer);
+        SwingUtilities.invokeAndWait(() -> click("delete", null, JOptionPane.YES_OPTION));
+        assertStored(newer.subList(1, newer.size()));
+    }
+
+    @Test
+    void deleteConflictDeclinedPreservesSelectionAndNewerBank() throws Exception {
+        var newer = externalEdit("External change");
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            ((JTextArea) control("prompt")).setText("Unsaved changes");
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.NO_OPTION);
+            assertEquals(bank.get(0), ((JList<?>) control("list")).getSelectedValue());
+            assertEquals("Unsaved changes", ((JTextArea) control("prompt")).getText());
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void deleteConflictWithMissingTargetClearsStaleSelection() throws Exception {
+        var newer = bank.subList(1, bank.size());
+        repo.saveAll(newer);
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            var notices = click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertTrue(notices.contains(Messages.get(
+                    "This question has already been removed. The latest question bank has been loaded.")));
+            assertNull(control("editId"));
+            assertNull(((JList<?>) control("list")).getSelectedValue());
+            assertEquals("", ((JTextArea) control("prompt")).getText());
+            assertEquals("", ((JTextArea) control("hebrewPrompt")).getText());
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void deleteConflictReloadAtMinimumPreventsFurtherDeletion() throws Exception {
+        var minimum = bank.subList(0, 30);
+        repo.saveAll(minimum);
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertEquals(minimum, control("all"));
+            assertTrue(click("delete", null).contains(Messages.get(
+                    "Cannot delete: the bank must contain at least 30 questions.")));
+        });
+        assertStored(minimum);
+    }
+
+    @Test
+    void closingConflictPromptsKeepsTheDraftAndSelection() throws Exception {
+        var newer = externalEdit("External version");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.CLOSED_OPTION);
+            assertDraft();
+            selectTarget();
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.CLOSED_OPTION);
+            assertEquals(bank.get(0), ((JList<?>) control("list")).getSelectedValue());
+            assertEquals(bank, control("all"));
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void logoutDuringAddReloadPreventsRefresh() throws Exception {
+        var newer = externalEdit("Remote");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", session::logout, JOptionPane.YES_OPTION);
+            assertFalse(session.isAuthenticated());
+            assertEquals(bank, control("all"));
+            assertDraft();
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void replacementSessionCannotAcceptPendingDeleteReload() throws Exception {
+        var newer = externalEdit("Another login");
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            click("delete", () -> assertTrue(session.signIn(true, () -> true)),
+                    JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertEquals(bank, control("all"));
+            assertEquals(bank.get(0), ((JList<?>) control("list")).getSelectedValue());
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void leavingEditorWhileAddIsPendingPreventsWrite() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            ((JButton) control("save")).doClick(0);
+            assertTrue(busy());
+            controller.showMenu();
+            assertTrue(waitForSave().isEmpty());
+            assertFalse(frame.isQuestionAdminVisible());
+        });
+        assertStored(bank);
+    }
+
+    @Test
+    void repeatedAddConflictsRequireSeparateReviewBeforeOneInsert() throws Exception {
+        SwingUtilities.invokeAndWait(this::enterDraft);
+        for (int i = 1; i <= 2; i++) {
+            var newer = externalEdit("Revision " + i);
+            SwingUtilities.invokeAndWait(() -> {
+                click("save", null, JOptionPane.YES_OPTION);
+                assertEquals(newer, control("all"));
+                assertDraft();
+            });
+            assertStored(newer);
+        }
+        SwingUtilities.invokeAndWait(() -> click("save", null));
+        var stored = repo.list();
+        assertEquals(bank.size() + 1, stored.size());
+        assertEquals(revised("Revision 2"), stored.get(0));
+        assertEquals(1, stored.stream().filter(q -> q.text().equals(DRAFT.text())).count());
+    }
+
+    @Test
+    void repeatedDeleteConflictsNeverRemoveANewerVersion() throws Exception {
+        SwingUtilities.invokeAndWait(this::selectTarget);
+        for (int i = 1; i <= 2; i++) {
+            var newer = externalEdit("Revision " + i);
+            SwingUtilities.invokeAndWait(() -> {
+                click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+                assertEquals(newer.get(0), ((JList<?>) control("list")).getSelectedValue());
+            });
+            assertStored(newer);
+        }
+    }
+
+    @Test
+    void unavailableDatabaseDuringReloadKeepsDraftUntilExplicitRetry() throws Exception {
+        var active = database.DatabaseManager.class.getDeclaredField("active");
+        active.setAccessible(true);
+        var previous = active.get(null);
+        var directory = repo.workbookPath().getParent();
+        var file = directory.resolve("cheetah.db");
+        var offline = directory.resolve("offline.db");
+        try {
+            database.DatabaseManager.start(directory);
+            var newer = externalEdit("Committed before outage");
+            var db = database.DatabaseManager.forFile(repo.workbookPath());
+            var checkpoint = database.QuestionStore.load(db).sealed();
+            SwingUtilities.invokeAndWait(() -> {
+                enterDraft();
+                var notices = click("save", () -> {
+                    try {
+                        Files.move(file, offline);
+                    } catch (java.io.IOException ex) {
+                        throw new java.io.UncheckedIOException(ex);
+                    }
+                }, JOptionPane.YES_OPTION);
+                assertTrue(notices.stream().anyMatch(text -> text.contains("ERROR")), notices.toString());
+                assertEquals(bank, control("all"));
+                assertDraft();
+            });
+            assertFalse(Files.exists(file));
+            Files.move(offline, file);
+            assertStored(newer);
+            assertArrayEquals(checkpoint, database.QuestionStore.load(db).sealed());
+            SwingUtilities.invokeAndWait(() -> {
+                click("save", null, JOptionPane.YES_OPTION);
+                assertDraft();
+                assertEquals(newer, control("all"));
+            });
+            assertStored(newer);
+            SwingUtilities.invokeAndWait(() -> click("save", null));
+            var snapshot = database.QuestionStore.load(db);
+            assertEquals(newer.size() + 1, snapshot.questions().size());
+            assertEquals(newer, snapshot.questions().subList(0, newer.size()));
+            assertEquals(DRAFT.hebrew(), snapshot.questions().get(newer.size()).hebrew());
+            assertArrayEquals(snapshot.sealed(), Files.readAllBytes(repo.workbookPath()));
+            assertStored(snapshot.questions());
+        } finally {
+            active.set(null, previous);
+        }
+    }
 }

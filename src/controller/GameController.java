@@ -625,7 +625,9 @@ view.setOpponentSelectionIds(Set.of());
                             if (pending.baseline().stream().anyMatch(q -> q.id().equals(question.id()))) {
                                 offerQuestionReload(operation, question.id());
                             } else {
-                                Dialogs.showMessageDialog(view,"The question bank changed during analysis. Please save again.");
+                                offerBankReload(operation,
+                                        "The question bank changed. Reload the latest questions and review your draft before saving again? Your draft will be kept.",
+                                        view::updateQuestionAdmin);
                             }
                             return;
                         }
@@ -659,6 +661,38 @@ view.setOpponentSelectionIds(Set.of());
         // Read before replacing the draft. Only a separate, reviewed save may write.
         editorQuestions = questionRepository.list();
         view.reloadQuestionForReview(editorQuestions, id);
+    }
+
+    private void offerBankReload(QuestionOperation operation, String message,
+                                 java.util.function.Consumer<List<Question>> review) {
+        int choice = Dialogs.showConfirmDialog(view, message, "Question bank", JOptionPane.YES_NO_OPTION);
+        if (choice != JOptionPane.YES_OPTION || !canCompleteQuestionOperation(operation)) return;
+
+        // Transfer the busy state to the reload while retaining the original login.
+        var reload = new QuestionOperation(++questionEditorVersion, operation.authorized());
+        new SwingWorker<List<Question>, Void>() {
+            @Override protected List<Question> doInBackground() throws IOException {
+                // The EDT fast path can return cached rows without checking SQLite.
+                return questionRepository.list();
+            }
+
+            @Override protected void done() {
+                try {
+                    var latest = get();
+                    if (!canCompleteQuestionOperation(reload)) return;
+                    editorQuestions = latest;
+                    review.accept(latest);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.util.concurrent.ExecutionException ex) {
+                    if (canCompleteQuestionOperation(reload)) {
+                        view.showError(new IllegalStateException(ex.getCause().getMessage(), ex.getCause()));
+                    }
+                } finally {
+                    finishQuestionOperation(reload);
+                }
+            }
+        }.execute();
     }
 
     private void setQuestionAnalysisBusy(boolean busy) {
@@ -740,7 +774,15 @@ view.setOpponentSelectionIds(Set.of());
                 boolean saved = questionRepository.saveIfUnchanged(baseline, list, () -> verifyQuestionWrite(operation));
                 if (!canCompleteQuestionOperation(operation)) return;
                 if (!saved) {
-                    Dialogs.showMessageDialog(view, "The question bank changed during analysis. Please save again.");
+                    offerBankReload(operation,
+                            "The question bank changed. Reload the latest questions and review the selection before deleting? This will discard unsaved edits.",
+                            latest -> {
+                                view.reloadQuestionForReview(latest, questionId);
+                                if (latest.stream().noneMatch(q -> q.id().equals(questionId))) {
+                                    Dialogs.showMessageDialog(view,
+                                            "This question has already been removed. The latest question bank has been loaded.");
+                                }
+                            });
                     return;
                 }
 
