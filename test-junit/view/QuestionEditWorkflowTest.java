@@ -305,4 +305,131 @@ class QuestionEditWorkflowTest {
         assertFalse(Files.exists(repo.workbookPath()));
         assertArrayEquals(damaged, Files.readAllBytes(repo.backupPath()));
     }
+
+    private static final Question DRAFT = new Question("external", Difficulty.HARD, "Testing",
+            "Which double records calls?", List.of("Driver", "Spy", "Stub", "Runner"), 1,
+            "A spy records calls.", new QuestionTranslation("איזה כפיל מתעד קריאות?",
+            List.of("מנהל", "מרגל", "תחליף", "מריץ"), "מרגל מתעד קריאות."));
+
+    private Object control(String name) {
+        return field(field(frame, "adminPage"), name);
+    }
+
+    private void enterDraft() {
+        ((JComboBox<?>) control("difficulty")).setSelectedItem(DRAFT.difficulty());
+        ((JComboBox<?>) control("correct")).setSelectedIndex(DRAFT.correctIndex());
+        ((JTextField) control("category")).setText(DRAFT.category());
+        ((JTextArea) control("prompt")).setText(DRAFT.text());
+        ((JTextArea) control("explanation")).setText(DRAFT.explanation());
+        ((JTextArea) control("hebrewPrompt")).setText(DRAFT.hebrew().prompt());
+        ((JTextArea) control("hebrewExplanation")).setText(DRAFT.hebrew().explanation());
+        for (int i = 0; i < 4; i++) {
+            ((JTextField[]) control("options"))[i].setText(DRAFT.choices().get(i));
+            ((JTextField[]) control("hebrewOptions"))[i].setText(DRAFT.hebrew().choices().get(i));
+        }
+    }
+
+    private void assertDraft() {
+        assertNull(control("editId"));
+        assertEquals(DRAFT.difficulty(), ((JComboBox<?>) control("difficulty")).getSelectedItem());
+        assertEquals(DRAFT.correctIndex(), ((JComboBox<?>) control("correct")).getSelectedIndex());
+        assertEquals(DRAFT.category(), ((JTextField) control("category")).getText());
+        assertEquals(DRAFT.text(), ((JTextArea) control("prompt")).getText());
+        assertEquals(DRAFT.explanation(), ((JTextArea) control("explanation")).getText());
+        assertEquals(DRAFT.hebrew().prompt(), ((JTextArea) control("hebrewPrompt")).getText());
+        assertEquals(DRAFT.hebrew().explanation(), ((JTextArea) control("hebrewExplanation")).getText());
+        for (int i = 0; i < 4; i++) {
+            assertEquals(DRAFT.choices().get(i), ((JTextField[]) control("options"))[i].getText());
+            assertEquals(DRAFT.hebrew().choices().get(i), ((JTextField[]) control("hebrewOptions"))[i].getText());
+        }
+    }
+
+    private List<Question> externalEdit(String explanation) throws Exception {
+        var updated = new ArrayList<>(bank);
+        updated.set(0, revised(explanation));
+        new QuestionRepository().saveAll(updated);
+        return updated;
+    }
+
+    private void assertStored(List<Question> expected) throws Exception {
+        assertEquals(expected, new QuestionRepository().list());
+        assertArrayEquals(Files.readAllBytes(repo.workbookPath()), Files.readAllBytes(repo.backupPath()));
+    }
+
+    private static JOptionPane pane(Container root) {
+        if (root instanceof JOptionPane option) return option;
+        for (var child : root.getComponents()) {
+            if (child instanceof Container nested) {
+                var found = pane(nested);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    // Answer modal prompts in order. Closing a notice never accepts an unexpected confirmation.
+    private List<String> click(String button, Runnable onReload, int... answers) {
+        var notices = new ArrayList<String>();
+        var choices = new java.util.ArrayDeque<Integer>();
+        for (int answer : answers) choices.add(answer);
+        var loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        long deadline = System.nanoTime() + 15_000_000_000L;
+        // The initial Delete confirmation opens before the controller becomes busy.
+        boolean[] waiting = {false};
+        var failures = new ArrayList<Throwable>();
+        var poll = new Timer(25, event -> {
+            for (var window : frame.getOwnedWindows()) {
+                if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
+                notices.add(dialog.getTitle());
+                collectMessages(dialog, notices);
+                var option = pane(dialog);
+                try {
+                    if (option != null && option.getOptionType() == JOptionPane.YES_NO_OPTION) {
+                        if (choices.size() == 1 && onReload != null) onReload.run();
+                        int answer = choices.remove();
+                        if (answer != JOptionPane.CLOSED_OPTION) {
+                            ((JButton) option.getOptions()[answer]).doClick(0);
+                            continue;
+                        }
+                    }
+                } catch (Throwable failure) {
+                    failures.add(failure);
+                }
+                dialog.dispose();
+            }
+            if (waiting[0] && (!busy() || System.nanoTime() > deadline)) loop.exit();
+        });
+        poll.start();
+        try {
+            ((JButton) control(button)).doClick(0);
+            waiting[0] = true;
+            if (busy()) loop.enter();
+            assertFalse(busy());
+            if (!failures.isEmpty()) throw new AssertionError(failures.get(0));
+            assertTrue(choices.isEmpty(), notices.toString());
+            return notices;
+        } finally {
+            poll.stop();
+        }
+    }
+
+    @Test
+    void addConflictReloadRequiresReviewAndExplicitSave() throws Exception {
+        var newer = externalEdit("External version");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.YES_OPTION);
+            assertDraft();
+            assertEquals(newer, control("all"));
+        });
+        assertStored(newer);
+        SwingUtilities.invokeAndWait(() -> click("save", null));
+        var saved = repo.list();
+        assertEquals(newer.size() + 1, saved.size());
+        assertEquals(newer, saved.subList(0, newer.size()));
+        var added = saved.get(newer.size());
+        assertEquals(new Question(added.id(), DRAFT.difficulty(), DRAFT.category(), DRAFT.text(),
+                DRAFT.choices(), DRAFT.correctIndex(), DRAFT.explanation(), DRAFT.hebrew()), added);
+        assertStored(saved);
+    }
 }
