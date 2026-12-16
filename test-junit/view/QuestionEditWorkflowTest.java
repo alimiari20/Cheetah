@@ -566,4 +566,17 @@ class QuestionEditWorkflowTest {
         });
         assertStored(newer);
     }
+
+    @Test
+    void leavingEditorWhileAddIsPendingPreventsWrite() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            ((JButton) control("save")).doClick(0);
+            assertTrue(busy());
+            controller.showMenu();
+            assertTrue(waitForSave().isEmpty());
+            assertFalse(frame.isQuestionAdminVisible());
+        });
+        assertStored(bank);
+    }
 }
