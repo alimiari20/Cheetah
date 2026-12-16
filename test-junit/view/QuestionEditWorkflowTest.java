@@ -481,4 +481,17 @@ class QuestionEditWorkflowTest {
         SwingUtilities.invokeAndWait(() -> click("delete", null, JOptionPane.YES_OPTION));
         assertStored(newer.subList(1, newer.size()));
     }
+
+    @Test
+    void deleteConflictDeclinedPreservesSelectionAndNewerBank() throws Exception {
+        var newer = externalEdit("External change");
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            ((JTextArea) control("prompt")).setText("Unsaved changes");
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.NO_OPTION);
+            assertEquals(bank.get(0), ((JList<?>) control("list")).getSelectedValue());
+            assertEquals("Unsaved changes", ((JTextArea) control("prompt")).getText());
+        });
+        assertStored(newer);
+    }
 }
