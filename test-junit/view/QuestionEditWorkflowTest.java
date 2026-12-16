@@ -511,4 +511,18 @@ class QuestionEditWorkflowTest {
         });
         assertStored(newer);
     }
+
+    @Test
+    void deleteConflictReloadAtMinimumPreventsFurtherDeletion() throws Exception {
+        var minimum = bank.subList(0, 30);
+        repo.saveAll(minimum);
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertEquals(minimum, control("all"));
+            assertTrue(click("delete", null).contains(Messages.get(
+                    "Cannot delete: the bank must contain at least 30 questions.")));
+        });
+        assertStored(minimum);
+    }
 }
