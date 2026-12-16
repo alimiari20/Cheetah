@@ -459,4 +459,26 @@ class QuestionEditWorkflowTest {
         });
         assertStored(newer);
     }
+
+    private void selectTarget() {
+        // Delete requires a showing page after the confirmation dialog closes.
+        frame.setVisible(true);
+        ((JList<?>) control("list")).setSelectedValue(bank.get(0), true);
+        assertEquals(bank.get(0).id(), control("editId"));
+    }
+
+    @Test
+    void deleteConflictReloadRequiresReviewAndFreshConfirmation() throws Exception {
+        var newer = externalEdit("Review before removing");
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertEquals(newer.get(0), ((JList<?>) control("list")).getSelectedValue());
+            assertEquals("Review before removing", ((JTextArea) control("explanation")).getText());
+            click("delete", null, JOptionPane.NO_OPTION);
+        });
+        assertStored(newer);
+        SwingUtilities.invokeAndWait(() -> click("delete", null, JOptionPane.YES_OPTION));
+        assertStored(newer.subList(1, newer.size()));
+    }
 }

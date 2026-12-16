@@ -772,6 +772,15 @@ view.setOpponentSelectionIds(Set.of());
                 if (!canCompleteQuestionOperation(operation)) return;
                 if (!saved) {
                     Dialogs.showMessageDialog(view, "The question bank changed during analysis. Please save again.");
+                    offerBankReload(operation,
+                            "The question bank changed. Reload the latest questions and review the selection before deleting? This will discard unsaved edits.",
+                            latest -> {
+                                view.reloadQuestionForReview(latest, questionId);
+                                if (latest.stream().noneMatch(q -> q.id().equals(questionId))) {
+                                    Dialogs.showMessageDialog(view,
+                                            "This question has already been removed. The latest question bank has been loaded.");
+                                }
+                            });
                     return;
                 }
 
