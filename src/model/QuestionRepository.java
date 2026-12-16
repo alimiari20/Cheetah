@@ -160,7 +160,7 @@ public final class QuestionRepository {
 
     private static List<Question> validatedOnRead(List<Question> questions) throws IOException {
         try {
-            validate(questions);
+            validateStoredQuestions(questions);
             return List.copyOf(questions);
         } catch (IllegalArgumentException invalid) {
             throw new IOException(invalid.getMessage(), invalid);
@@ -390,7 +390,29 @@ public final class QuestionRepository {
         validate(questions);
         return store.save(List.copyOf(expected), List.copyOf(questions), authorize);
     }
-    public static void validate(List<Question> questions){
+    public static void validate(List<Question> questions) {
+        validateStoredQuestions(questions);
+        for (Question q : questions) {
+            if (q.choices().stream().anyMatch(QuestionRepository::invisibleAnswer)
+                    || (q.hebrew() != null && q.hebrew().choices().stream().anyMatch(QuestionRepository::invisibleAnswer))) {
+                throw new IllegalArgumentException("Every question needs a category, prompt, explanation and four answers.");
+            }
+        }
+    }
+
+    // Check for a visible base character without changing the stored text or its directionality.
+    private static boolean invisibleAnswer(String answer) {
+        return answer.codePoints().allMatch(cp -> switch (Character.getType(cp)) {
+            case Character.CONTROL, Character.FORMAT, Character.SPACE_SEPARATOR,
+                 Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.NON_SPACING_MARK,
+                 Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> true;
+            // Hangul fillers and the blank braille pattern are classified as letters or symbols.
+            default -> cp == 0x115F || cp == 0x1160 || cp == 0x2800 || cp == 0x3164 || cp == 0xFFA0;
+        });
+    }
+
+    // Previously signed banks must remain readable so an administrator can correct old answers.
+    private static void validateStoredQuestions(List<Question> questions) {
         if(questions.size()<MINIMUM_QUESTIONS)throw new IllegalArgumentException("Question bank must contain at least 30 questions.");
         EnumMap<Difficulty,Integer> counts=new EnumMap<>(Difficulty.class);
         Set<String> ids=new HashSet<>();
