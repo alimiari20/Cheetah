@@ -540,4 +540,30 @@ class QuestionEditWorkflowTest {
         });
         assertStored(newer);
     }
+
+    @Test
+    void logoutDuringAddReloadPreventsRefresh() throws Exception {
+        var newer = externalEdit("Remote");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", session::logout, JOptionPane.YES_OPTION);
+            assertFalse(session.isAuthenticated());
+            assertEquals(bank, control("all"));
+            assertDraft();
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void replacementSessionCannotAcceptPendingDeleteReload() throws Exception {
+        var newer = externalEdit("Another login");
+        SwingUtilities.invokeAndWait(() -> {
+            selectTarget();
+            click("delete", () -> assertTrue(session.signIn(true, () -> true)),
+                    JOptionPane.YES_OPTION, JOptionPane.YES_OPTION);
+            assertEquals(bank, control("all"));
+            assertEquals(bank.get(0), ((JList<?>) control("list")).getSelectedValue());
+        });
+        assertStored(newer);
+    }
 }
