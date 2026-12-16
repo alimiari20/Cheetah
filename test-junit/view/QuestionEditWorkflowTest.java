@@ -611,4 +611,52 @@ class QuestionEditWorkflowTest {
             assertStored(newer);
         }
     }
+
+    @Test
+    void unavailableDatabaseDuringReloadKeepsDraftUntilExplicitRetry() throws Exception {
+        var active = database.DatabaseManager.class.getDeclaredField("active");
+        active.setAccessible(true);
+        var previous = active.get(null);
+        var directory = repo.workbookPath().getParent();
+        var file = directory.resolve("cheetah.db");
+        var offline = directory.resolve("offline.db");
+        try {
+            database.DatabaseManager.start(directory);
+            var newer = externalEdit("Committed before outage");
+            var db = database.DatabaseManager.forFile(repo.workbookPath());
+            var checkpoint = database.QuestionStore.load(db).sealed();
+            SwingUtilities.invokeAndWait(() -> {
+                enterDraft();
+                var notices = click("save", () -> {
+                    try {
+                        Files.move(file, offline);
+                    } catch (java.io.IOException ex) {
+                        throw new java.io.UncheckedIOException(ex);
+                    }
+                }, JOptionPane.YES_OPTION);
+                assertTrue(notices.stream().anyMatch(text -> text.contains("ERROR")), notices.toString());
+                assertEquals(bank, control("all"));
+                assertDraft();
+            });
+            assertFalse(Files.exists(file));
+            Files.move(offline, file);
+            assertStored(newer);
+            assertArrayEquals(checkpoint, database.QuestionStore.load(db).sealed());
+            SwingUtilities.invokeAndWait(() -> {
+                click("save", null, JOptionPane.YES_OPTION);
+                assertDraft();
+                assertEquals(newer, control("all"));
+            });
+            assertStored(newer);
+            SwingUtilities.invokeAndWait(() -> click("save", null));
+            var snapshot = database.QuestionStore.load(db);
+            assertEquals(newer.size() + 1, snapshot.questions().size());
+            assertEquals(newer, snapshot.questions().subList(0, newer.size()));
+            assertEquals(DRAFT.hebrew(), snapshot.questions().get(newer.size()).hebrew());
+            assertArrayEquals(snapshot.sealed(), Files.readAllBytes(repo.workbookPath()));
+            assertStored(snapshot.questions());
+        } finally {
+            active.set(null, previous);
+        }
+    }
 }
