@@ -55,7 +55,10 @@ public final class HistoryRepository {
             saved.put(historyFile, result);
             var db = database.DatabaseManager.forFile(historyFile);
             if (db != null && historyFile.endsWith("history.csv"))
-                database.ProfileSync.submit(() -> database.MatchStore.reconcile(db,List.of(result)));
+                database.ProfileSync.submit(() -> {
+                    database.MatchStore.reconcile(db,List.of(result));
+                    database.ProfileSync.snapshot(db);
+                });
             return result;
         });
     }
@@ -158,7 +161,7 @@ public final class HistoryRepository {
     public void reconcile() throws IOException {
         var db = database.DatabaseManager.forFile(historyFile);
         if (db == null || !historyFile.endsWith("history.csv")) return;
-        var entries = readEntries();
+        var entries = locked(() -> recoverHistory(db));
         var missing = database.MatchStore.reconcile(db,entries);
         var replays = new ReplayRepository(this);
         IOException failures = null;
@@ -173,6 +176,64 @@ public final class HistoryRepository {
         if (failures != null) throw failures;
     }
 
+    private List<Entry> recoverHistory(database.DatabaseManager db) throws IOException {
+        if (!Files.notExists(historyFile, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(historyFile, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Unsafe history path");
+        var stored = database.MatchStore.history(db);
+        List<String> records;
+        boolean damaged = false;
+        try { records = readRecords(true); }
+        catch (java.nio.charset.MalformedInputException invalid) {
+            // Keep intact UTF-8 records. A replacement character cannot be trusted in a repaired row.
+            records = splitRecords(new String(Files.readAllBytes(historyFile), StandardCharsets.UTF_8),true);
+            records.removeIf(line -> line.indexOf('\ufffd') >= 0);
+            damaged = true;
+        }
+        var merged = new TreeMap<Integer,Entry>();
+        for (var row : stored) merged.put(row.gameId(),row);
+        if (!records.isEmpty() && (SHORT_HEADER.equals(records.get(0)) || OLD_HEADER.equals(records.get(0))))
+            records = migrate(records);
+        if (!records.isEmpty() && !HEADER.equals(records.get(0))) {
+            if (records.size()>1) throw new IOException("Unknown history format preserved");
+            damaged = true;
+        }
+        var ids = new HashSet<Integer>();
+        for (int i=1; i<records.size(); i++) {
+            String line = records.get(i);
+            if (line.isBlank()) continue;
+            Entry row;
+            try { row = entries(List.of(HEADER,line)).get(0); }
+            catch (IOException invalid) { damaged = true; continue; }
+            var previous = merged.putIfAbsent(row.gameId(),row);
+            if (!ids.add(row.gameId()) || previous != null && !previous.equals(row))
+                throw new database.DatabaseException(new java.sql.SQLException("Conflicting history " + row.gameId()));
+        }
+        if (damaged && merged.isEmpty()) throw new IOException("No verified history rows available");
+        if (!damaged && ids.size()==merged.size()) return new ArrayList<>(merged.values());
+        var output = new ArrayList<String>();
+        output.add(HEADER);
+        for (var row : merged.values()) {
+            var fields = new ArrayList<>(List.of(Integer.toString(row.gameId()),
+                    row.difficulty().toLowerCase(Locale.ROOT),row.date()));
+            for (String name : row.placements()) fields.add(csv(name));
+            while (fields.size()<7) fields.add("");
+            fields.add(duration(row.seconds()));
+            output.add(String.join(",",fields));
+        }
+        var checked = entries(output);
+        if (!checked.equals(List.copyOf(merged.values()))) throw new IOException("Invalid stored history");
+        if (damaged) {
+            Path saved = Files.createTempFile(historyFile.getParent(),"history-damaged-",".backup");
+            QuestionFileProtection.restrictToOwner(saved);
+            try (var out = Files.newOutputStream(saved)) { Files.copy(historyFile,out); }
+            System.getLogger("database").log(System.Logger.Level.WARNING,
+                    "Partial history recovery. Unreadable records preserved in " + saved);
+        }
+        writeRecords(output);
+        return checked;
+    }
+
     public void export(Path destination) throws IOException {
         List<String> records = currentRecords();
         entries(records);
@@ -182,9 +243,16 @@ public final class HistoryRepository {
 
     /** Split on record terminators outside quoted fields, preserving embedded CR/LF. */
     private List<String> readRecords() throws IOException {
+        return readRecords(false);
+    }
+
+    private List<String> readRecords(boolean recovering) throws IOException {
+        if (Files.notExists(historyFile)) return new ArrayList<>();
+        return splitRecords(Files.readString(historyFile),recovering);
+    }
+
+    private static List<String> splitRecords(String content, boolean recovering) throws IOException {
         List<String> records = new ArrayList<>();
-        if (Files.notExists(historyFile)) return records;
-        String content = Files.readString(historyFile);
         int start = 0;
         boolean quoted = false;
         for (int i = 0; i < content.length(); i++) {
@@ -196,7 +264,7 @@ public final class HistoryRepository {
                 start = i + 1;
             }
         }
-        if (quoted) throw new IOException("Unterminated field in game history.");
+        if (quoted && !recovering) throw new IOException("Unterminated field in game history.");
         if (start < content.length()) records.add(content.substring(start));
         return records;
     }
@@ -211,6 +279,7 @@ public final class HistoryRepository {
         Path temp = Files.createTempFile(historyFile.getParent(), "history-", ".tmp");
         try {
             Files.write(temp, records, StandardCharsets.UTF_8);
+            try (var channel = FileChannel.open(temp,StandardOpenOption.WRITE)) { channel.force(true); }
             atomicReplace.move(temp, historyFile);
         } finally {
             Files.deleteIfExists(temp);

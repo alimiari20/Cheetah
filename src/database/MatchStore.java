@@ -9,6 +9,34 @@ import static database.DatabaseManager.update;
 public final class MatchStore {
     private MatchStore() {}
 
+    /** Read the complete ranking in one snapshot, including games missing from CSV. */
+    public static List<Entry> history(DatabaseManager db) throws DatabaseException {
+        return db.read(c -> {
+            var result = new ArrayList<Entry>();
+            try (var s = c.prepareStatement("""
+                    SELECT g.id,g.played,g.difficulty,g.seconds,p.place,p.name
+                    FROM games g LEFT JOIN game_players p ON g.id=p.game ORDER BY g.id,p.place
+                    """); var r = s.executeQuery()) {
+                boolean more = r.next();
+                while (more) {
+                    int id = r.getInt(1);
+                    String date = r.getString(2), difficulty = r.getString(3);
+                    long seconds = r.getLong(4);
+                    var names = new ArrayList<String>();
+                    do {
+                        if (r.getInt(5) != names.size()+1 || r.getString(6).isBlank())
+                            throw new SQLException("Invalid ranking " + id);
+                        names.add(r.getString(6));
+                    } while ((more = r.next()) && r.getInt(1)==id);
+                    if (names.size()<2 || names.size()>4) throw new SQLException("Incomplete ranking " + id);
+                    result.add(new Entry(date,difficulty,names.size(),names.get(0),
+                            String.join(" > ",names),seconds,id,names));
+                }
+            }
+            return result;
+        });
+    }
+
     public static Set<Integer> reconcile(DatabaseManager db, List<Entry> entries) throws DatabaseException {
         var pending = new HashMap<Integer,Entry>();
         var missing = new HashSet<Integer>();

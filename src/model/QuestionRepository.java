@@ -45,8 +45,16 @@ public final class QuestionRepository {
         if (restoring) {
             for (String name : List.of("questions.xlsx", "questions.backup.xlsx", "questions.pending.xlsx")) {
                 Path file = directory.resolve(name);
-                if (QuestionWorkbookStore.exists(file) && !Arrays.equals(sealed, QuestionWorkbookStore.readFile(file)))
-                    throw new IOException("Conflicting workbook preserved: " + name);
+                if (!QuestionWorkbookStore.exists(file)) continue;
+                byte[] local = QuestionWorkbookStore.readFile(file);
+                if (Arrays.equals(sealed,local)) continue;
+                try { QuestionWorkbook.verify(bank,local); }
+                catch (IOException damaged) {
+                    // The candidate has already authenticated with this profile's key.
+                    // The workbook store quarantines damaged files before publication.
+                    continue;
+                }
+                throw new IOException("Conflicting workbook preserved: " + name);
             }
         }
     }

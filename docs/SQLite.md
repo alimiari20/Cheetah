@@ -29,7 +29,9 @@ twice to verify first use and restart. The appearance preferences use the OS pre
 * HistoryRepository commits completed matches to the unchanged course CSV first and reads
   it for History. Startup reconciles existing CSV IDs, times, durations, difficulty and ordered
   names. Conflicts stop the transaction and require investigation. Keep CSV and sidecars
-  together. Deleted CSV rows are not reconstructed from SQLite.
+  together. Startup restores missing rows from validated SQL rankings under the CSV lock.
+  A damaged CSV is copied to an owner-only history-damaged-*.backup before repair.
+  Inspect that copy for unsynchronized games. Recovery can be partial.
 * game_players stores rank within a game. Validated replay recordings add seat, control and
   color. The replays row owns ordered game_events, which own dice_rolls, piece_movements
   and question_attempts. Attempts preserve the original prompt, selected and correct answer
@@ -50,6 +52,27 @@ backups use owner-only file permissions or ACLs. They are not encrypted against 
 logged-in user. DatabaseBackup.create makes a database-only snapshot. It does not replace
 a secure backup of the profile, authenticated workbooks, CSV, replays or credentials.
 
+
+## Automatic snapshots and profile protection
+
+The desktop queues verified SQLite snapshots on the existing sync worker after bank
+initialization, question commits, game imports and preference synchronization. The
+installation check takes a synchronous snapshot. Identical images are skipped. The
+three newest verified generations are retained, with invalid candidates left for review.
+On database loss or SQLite corruption, startup tries numbered generations newest first.
+A damaged database is retained as cheetah-damaged-*.backup. Orphan journals require
+offline review. If no compatible snapshot exists, startup can only rebuild data still
+present in the authenticated workbooks, CSV, replay sidecars and preferences. Check
+the log for partial recovery and conflicts before making further edits.
+
+For a complete profile backup, close all game and administrator processes. Copy the
+whole .cheetah-ludo directory, including hidden files, to encrypted storage accessible
+only to the profile owner. Preserve permissions and verify the copy byte for byte.
+Include questions.xlsx.auth-key and any pending key, both workbooks and pending
+files, SQLite and journals, history.csv and its replay directory, admin.credentials,
+admin.email, both lockout files and admin-audit.tsv. Keep the profile separate from
+the distribution. Restore into an isolated directory for validation first. Never roll
+back live credentials, lockouts or audit records from a game snapshot.
 
 ## Offline restore
 

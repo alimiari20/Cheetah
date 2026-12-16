@@ -78,7 +78,10 @@ public final class ReplayRepository {
         }
         var db = database.DatabaseManager.forFile(directory);
         if (db != null && directory.endsWith("history.csv.replays"))
-            database.ProfileSync.submit(() -> importRecording(db,entry));
+            database.ProfileSync.submit(() -> {
+                importRecording(db,entry);
+                database.ProfileSync.snapshot(db);
+            });
     }
 
     void importRecording(database.DatabaseManager db, HistoryRepository.Entry entry) throws IOException {

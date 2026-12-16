@@ -42,7 +42,7 @@ public final class DatabaseManager {
     }
 
     public static void start(Path directory) throws IOException {
-        active = new DatabaseManager(directory);
+        active = DatabaseBackup.openProfile(directory.toAbsolutePath().normalize());
     }
 
     public static DatabaseManager forFile(Path path) {
