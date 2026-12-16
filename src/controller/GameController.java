@@ -623,7 +623,6 @@ view.setOpponentSelectionIds(Set.of());
                             if (pending.baseline().stream().anyMatch(q -> q.id().equals(question.id()))) {
                                 offerQuestionReload(operation, question.id());
                             } else {
-                                Dialogs.showMessageDialog(view,"The question bank changed during analysis. Please save again.");
                                 offerBankReload(operation,
                                         "The question bank changed. Reload the latest questions and review your draft before saving again? Your draft will be kept.",
                                         view::updateQuestionAdmin);
@@ -692,6 +691,8 @@ view.setOpponentSelectionIds(Set.of());
                 }
             }
         }.execute();
+    }
+
     private void setQuestionAnalysisBusy(boolean busy) {
         questionAnalysisBusy=busy;
         view.setQuestionAnalysisBusy(busy);
@@ -771,7 +772,6 @@ view.setOpponentSelectionIds(Set.of());
                 boolean saved = questionRepository.saveIfUnchanged(baseline, list, () -> verifyQuestionWrite(operation));
                 if (!canCompleteQuestionOperation(operation)) return;
                 if (!saved) {
-                    Dialogs.showMessageDialog(view, "The question bank changed during analysis. Please save again.");
                     offerBankReload(operation,
                             "The question bank changed. Reload the latest questions and review the selection before deleting? This will discard unsaved edits.",
                             latest -> {
