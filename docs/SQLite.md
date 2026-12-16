@@ -36,18 +36,56 @@ twice to verify first use and restart. The appearance preferences use the OS pre
   color. The replays row owns ordered game_events, which own dice_rolls, piece_movements
   and question_attempts. Attempts preserve the original prompt, selected and correct answer
   independently of changes to the bank. A game without a recording has no inferred events.
-  The original Hebrew replay supplement stays on disk. Missing database recordings are
+  The recording includes randomized board geometry, dice, blocks, rankings, moves,
+  captures, player controls and question outcomes. The Hebrew replay supplement stays
+  on disk and is mirrored in replays.hebrew after checking its recording fingerprint.
+  Playback can restore a missing supplement and preserves damaged files. Missing database recordings are
   retried from sidecars during startup. History also discovers SQLite recordings by game ID.
   Playback checks the stored recording against the CSV and restores a missing sidecar.
   A damaged local file is preserved when SQLite playback succeeds.
 * The appearance preferences node supplies settings during migration and on changes.
   SQL restores missing keys. Existing preference values win after an interrupted update.
 
-## Security exception
+## Additive profile revision
 
-Administrator accounts, protected verifiers, lockouts and security events remain exclusively
-in the existing security subsystem. The four corresponding tables are reserved and empty.
-No passwords, codes, keys or audit payloads are copied. The database and VACUUM INTO
+The base contract remains schema_versions 2. PRAGMA user_version tracks additional
+profile data. Revision 0 upgrades to 1 in the same transaction as initialization.
+Older database backups are accepted and migrated on open. Future revisions are rejected.
+
+| Storage | Scope and recovery |
+| --- | --- |
+| profile_content | Three board templates encoded by the replay board writer and the bilingual tutorial storyboard in XML. Rebuilt from shipped content. |
+| match_checkpoints | Per-match UUID, revision, timestamps, randomized board, difficulty, and an XML snapshot of the latest settled action. Includes seats, AI, pieces, ranks, turn and effect stacks, skipped turns, legal moves, dice, question rotation, events and timing. |
+| application_settings | The appearance node includes theme, language and accessibility. Native preferences remain compatible. |
+| Recovery metadata | Checkpoint sequence numbers and SHA-256 digests, signed workbook image, stable CSV IDs, replay fingerprints, audit occurrence keys and numbered backup files. |
+
+Checkpoints are copied on the owner thread and written on the existing profile worker.
+A checkpoint can trigger a snapshot on first save, after five minutes of play or on
+close. Explicit abandonment and successful completion queue checkpoint removal.
+An interrupted process can leave a checkpoint behind. It remains historical evidence
+and never creates a history row or a resume action. Uncommitted actions, random
+generator internals, live dialogs and animation state are outside this snapshot.
+The board and checkpoint digests detect damage. They do not authenticate the player.
+
+Only processed data belongs in the profile. Executable rules, UI resources, graphics,
+the ONNX model, tokenizer and native library cache remain installation assets.
+Statistics are derived from rankings, events and audit rows. Exports are independent copies.
+
+## Security ownership
+
+Protected files remain the authority for authentication. The four security tables
+mirror the single local admin, email, password and code verifiers, independent
+lockout counters and deadlines, and typed audit events. The verifier format is the
+existing 16-byte salt followed by the 32-byte PBKDF2-HMAC-SHA256 result at 600,000
+iterations. No password, code, live session or authentication key is stored.
+Treat SQLite snapshots as sensitive because they now include salted verifiers.
+
+The desktop queues projection after file writes. Startup reads the files again under
+a SQLite writer transaction, including after restoring an older backup. Duplicate
+audit records are distinguished by occurrence within the same typed timestamp.
+No SQL record can provision an account, grant a session, clear a lockout or replace
+an audit file. Offline provisioning is imported on the next profile startup. Missing
+security files require independently protected recovery. The database and VACUUM INTO
 backups use owner-only file permissions or ACLs. They are not encrypted against the
 logged-in user. DatabaseBackup.create makes a database-only snapshot. It does not replace
 a secure backup of the profile, authenticated workbooks, CSV, replays or credentials.
@@ -82,4 +120,4 @@ database and all its journal files elsewhere before calling
 `DatabaseBackup.restore(backup, profileDirectory)`. Restore requires a missing destination
 and a filesystem supporting hard links (APFS or NTFS). It checks integrity, foreign keys,
 schema version, the signed checkpoint, normalized questions and any existing workbook copies.
-A conflicting workbook or missing key stops recovery. The next launch reconciles the CSV.
+A conflicting authenticated workbook or missing key prevents that snapshot from being restored. The next launch reconciles the CSV.

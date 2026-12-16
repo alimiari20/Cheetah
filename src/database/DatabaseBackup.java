@@ -179,6 +179,13 @@ public final class DatabaseBackup {
                     """)) {
                 if (!r.next() || r.getInt(1)!=17) throw new SQLException("Incomplete database schema");
             }
+            if (DatabaseMigration.extension(s)==1) {
+                try (var r = s.executeQuery("SELECT a.email,l.code_failures,l.code_until,e.method,e.success,e.occurrence,r.hebrew "
+                        + "FROM administrators a, administrator_lockouts l, security_events e, replays r LIMIT 0")) {
+                    // Preparing this statement checks the extension columns even in an empty profile.
+                }
+                ProfileData.verify(s);
+            }
             byte[] sealed;
             try (var r = s.executeQuery("SELECT sealed FROM question_checkpoint WHERE id=1")) {
                 sealed = r.next() ? r.getBytes(1) : null;

@@ -44,6 +44,12 @@ public final class HistoryRepository {
 
     Path replayDirectory() { return historyFile.toAbsolutePath().resolveSibling(historyFile.getFileName() + ".replays"); }
 
+    public database.ProfileData.Checkpoint checkpoint(GameSession session) {
+        var db = database.DatabaseManager.forFile(historyFile);
+        return db == null || !historyFile.endsWith("history.csv") ? null
+                : new database.ProfileData.Checkpoint(db,session);
+    }
+
     public Entry save(GameSession game) throws IOException {
         if (game.phase() != GameSession.Phase.FINISHED || game.ranking().size() != game.players().size())
             throw new IllegalStateException("Game is not complete");
@@ -166,7 +172,7 @@ public final class HistoryRepository {
         var replays = new ReplayRepository(this);
         IOException failures = null;
         for (var entry : entries) {
-            if (!missing.contains(entry.gameId())) continue;
+            if (!missing.contains(entry.gameId()) && !replays.needsTranslation(db,entry.gameId())) continue;
             try { replays.importRecording(db,entry); }
             catch (IOException failure) {
                 if (failures == null) failures = new IOException("Some replay imports need recovery");

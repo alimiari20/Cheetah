@@ -84,13 +84,25 @@ public final class ReplayRepository {
             });
     }
 
+    boolean needsTranslation(database.DatabaseManager db,int id) {
+        return !db.hasTranslation(id) && Files.isRegularFile(hebrewPath(id),LinkOption.NOFOLLOW_LINKS);
+    }
+
     void importRecording(database.DatabaseManager db, HistoryRepository.Entry entry) throws IOException {
         var source = path(entry.gameId());
-        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) return;
-        var bytes = Files.readAllBytes(source);
-        var replay = decode(entry, new ByteArrayInputStream(bytes));
-        if (replay.isPresent()) database.MatchStore.record(db,entry,replay.get(),bytes);
-        else LOG.log(System.Logger.Level.WARNING, "Invalid replay preserved for game " + entry.gameId());
+        byte[] bytes = Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS) ? Files.readAllBytes(source)
+                : db.hasReplay(entry.gameId()) ? database.MatchStore.recording(db,entry.gameId()) : null;
+        if (bytes==null) return;
+        var replay = decode(entry,new ByteArrayInputStream(bytes),false);
+        if (replay.isEmpty()) throw new IOException("Invalid replay preserved for game " + entry.gameId());
+        Path supplement=hebrewPath(entry.gameId());
+        byte[] hebrew=null;
+        if (Files.isRegularFile(supplement, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] local=readSupplement(supplement);
+            if (translated(local,replayDigest().digest(bytes),replay.get())!=replay.get()) hebrew=local;
+            else LOG.log(System.Logger.Level.WARNING,"Invalid replay translation preserved: "+supplement);
+        }
+        database.MatchStore.record(db,entry,replay.get(),bytes,hebrew);
     }
 
     public Optional<Replay> load(HistoryRepository.Entry entry) {
@@ -131,6 +143,10 @@ public final class ReplayRepository {
     }
 
     private Optional<Replay> decode(HistoryRepository.Entry entry, InputStream source) {
+        return decode(entry,source,true);
+    }
+
+    private Optional<Replay> decode(HistoryRepository.Entry entry, InputStream source,boolean localize) {
         var digest = replayDigest();
         try (var file = new DigestInputStream(source, digest);
              var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file)))) {
@@ -146,7 +162,7 @@ public final class ReplayRepository {
             for (int n = count(in, MAX_FRAMES); n > 0; n--) frames.add(readFrame(in));
             Replay replay = new Replay(board, players, frames);
             if (in.read() != -1 || !matches(entry, replay)) return Optional.empty();
-            return Optional.of(loadHebrew(entry.gameId(), digest.digest(), replay));
+            return Optional.of(localize ? loadHebrew(entry.gameId(), digest.digest(), replay) : replay);
         } catch (IOException | IllegalArgumentException | SecurityException ex) {
             return Optional.empty();
         }
@@ -165,8 +181,9 @@ public final class ReplayRepository {
                 translations.put(i, answer.question().hebrew());
             }
         }
+        boolean managed = database.DatabaseManager.forFile(directory)!=null && directory.endsWith("history.csv.replays");
         if (translations.isEmpty()) {
-            Files.deleteIfExists(destination);
+            if (!managed) Files.deleteIfExists(destination);
             return;
         }
 
@@ -184,7 +201,11 @@ public final class ReplayRepository {
                     text(out, translation.explanation());
                 }
             }
-            publish(temporary, destination);
+            if (!managed) publish(temporary,destination);
+            else if (Files.notExists(destination,LinkOption.NOFOLLOW_LINKS)) Files.move(temporary,destination);
+            else if (!Files.isRegularFile(destination,LinkOption.NOFOLLOW_LINKS)
+                    || Files.mismatch(temporary,destination)!=-1)
+                throw new IOException("Conflicting replay translation preserved");
         } finally {
             Files.deleteIfExists(temporary);
         }
@@ -193,8 +214,48 @@ public final class ReplayRepository {
     private Replay loadHebrew(int id, byte[] fingerprint, Replay replay) {
         Path source = hebrewPath(id);
         try {
-            if (!Files.isRegularFile(source)) return replay;
-            try (var file = Files.newInputStream(source);
+            if (Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS)) {
+                var local=translated(readSupplement(source),fingerprint,replay);
+                if (local!=replay) return local;
+            }
+            var db=database.DatabaseManager.forFile(directory);
+            if (db==null || !directory.endsWith("history.csv.replays") || !db.hasTranslation(id)
+                    || javax.swing.SwingUtilities.isEventDispatchThread()) return replay;
+            var bytes=database.MatchStore.translation(db,id);
+            if (bytes==null) return replay;
+            var result=translated(bytes,fingerprint,replay);
+            if (result!=replay && Files.notExists(source,LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    Files.createDirectories(directory);
+                    if (!Files.isDirectory(directory,LinkOption.NOFOLLOW_LINKS)) throw new IOException("Unsafe replay directory");
+                    Path temp=Files.createTempFile(directory,"replay-he-",".tmp");
+                    try {
+                        QuestionFileProtection.restrictToOwner(temp);
+                        Files.write(temp,bytes);
+                        Files.move(temp,source);
+                    } finally { Files.deleteIfExists(temp); }
+                } catch (IOException failure) {
+                    LOG.log(System.Logger.Level.WARNING,"Replay translation publication pending",failure);
+                }
+            }
+            return result;
+        } catch (IOException | SecurityException failure) {
+            LOG.log(System.Logger.Level.WARNING,"Replay translation unavailable",failure);
+            return replay;
+        }
+    }
+
+    private static byte[] readSupplement(Path source) throws IOException {
+        try (var in=Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS)) {
+            int limit=32*1024*1024;
+            byte[] bytes=in.readNBytes(limit+1);
+            if (bytes.length>limit) throw new IOException("Oversized replay supplement preserved");
+            return bytes;
+        }
+    }
+
+    private Replay translated(byte[] bytes,byte[] fingerprint,Replay replay) {
+            try (var file = new ByteArrayInputStream(bytes);
                  var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(file)))) {
                 if (!HEBREW_MAGIC.equals(in.readUTF())
                         || !MessageDigest.isEqual(fingerprint, in.readNBytes(fingerprint.length))) return replay;
@@ -221,7 +282,6 @@ public final class ReplayRepository {
                     previous = index;
                 }
                 return in.read() == -1 ? new Replay(replay.board(), replay.players(), frames) : replay;
-            }
         } catch (IOException | IllegalArgumentException | SecurityException ex) {
             return replay;
         }
@@ -256,6 +316,12 @@ public final class ReplayRepository {
         return replay.board().difficulty().name().equals(entry.difficulty())
                 && names.size() == entry.players() && names.get(0).equals(entry.winner())
                 && names.equals(entry.placements());
+    }
+
+    public static byte[] boardImage(Board board) throws IOException {
+        var buffer = new ByteArrayOutputStream();
+        try (var out = new DataOutputStream(buffer)) { writeBoard(out,board); }
+        return buffer.toByteArray();
     }
 
     private static void writeBoard(DataOutputStream out, Board board) throws IOException {

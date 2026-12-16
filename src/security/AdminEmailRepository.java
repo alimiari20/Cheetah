@@ -75,6 +75,7 @@ public final class AdminEmailRepository {
             }
             throw ex;
         }
+        SecurityProjection.changed(file);
         return email;
     }
 
@@ -89,6 +90,7 @@ public final class AdminEmailRepository {
             } catch (AtomicMoveNotSupportedException ex) {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             }
+            SecurityProjection.changed(file);
             return email;
         } finally {
             Files.deleteIfExists(temporary);

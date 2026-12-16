@@ -810,6 +810,13 @@ public final class GameFrame extends JFrame implements GameObserver {
                 && session.temporaryEffectDepth()==timerEffectDepth;
     }
 
+    public void checkpointClock(java.util.Properties state) {
+        state.setProperty("timer.active",Boolean.toString(timerSession!=null));
+        state.setProperty("timer.elapsed",Long.toString(turnElapsed));
+        state.setProperty("timer.noMove",Long.toString(noMoveElapsed));
+        state.setProperty("timer.timeouts",Integer.toString(timeoutsInRow));
+    }
+
     private void stopTurnTimer(){
         turnTimer.stop();
         timerSession=null;

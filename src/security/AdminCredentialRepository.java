@@ -46,6 +46,7 @@ public final class AdminCredentialRepository {
         try {
             Files.write(temp, encodeAccount(TWO_FACTOR_HEADER, account));
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            SecurityProjection.changed(file);
         } finally {
             Files.deleteIfExists(temp);
         }
@@ -57,6 +58,7 @@ public final class AdminCredentialRepository {
         try {
             Files.write(temp, encodeAccount(TWO_FACTOR_HEADER, account));
             Files.move(temp, file);
+            SecurityProjection.changed(file);
         } finally {
             Files.deleteIfExists(temp);
         }

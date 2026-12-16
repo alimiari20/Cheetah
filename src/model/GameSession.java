@@ -93,6 +93,59 @@ public final class GameSession implements GameSubject {
         record("New " + board.difficulty().label() + " game with " + players.size() + " players.");
     }
 
+    /** Copy state on the match owner thread. No model objects escape to the storage worker. */
+    public Properties checkpoint(Map<PlayerColor,AiLevel> controls,Map<Integer,AiLevel> delegated) {
+        var fields = new Properties();
+        fields.setProperty("format","1");
+        fields.setProperty("current",Integer.toString(currentPlayer));
+        fields.setProperty("turn",Integer.toString(turn));
+        fields.setProperty("phase",phase.name());
+        fields.setProperty("dice",Objects.toString(dice,""));
+        fields.setProperty("sixes",Integer.toString(consecutiveSixes));
+        fields.setProperty("ultra",Boolean.toString(ultraNextRoll));
+        fields.setProperty("extra",Integer.toString(pendingExtraRolls));
+        fields.setProperty("surpriseRoll",Boolean.toString(surpriseRollInProgress));
+        fields.setProperty("effects",effectPlayerStack.toString());
+        fields.setProperty("delegated",delegated.toString());
+        fields.setProperty("status",status);
+        fields.setProperty("skips",skips.toString());
+        fields.setProperty("legal",legalPieceIds.toString());
+        fields.setProperty("ranking",ranking.toString());
+        fields.setProperty("pausedAt",Objects.toString(pausedAt,""));
+        fields.setProperty("pausedMillis",Long.toString(pausedMillis));
+        for (int i=0;i<players.size();i++) {
+            var player=players.get(i);
+            String key="seat."+i+".";
+            fields.setProperty(key+"name",player.name());
+            fields.setProperty(key+"color",player.color().name());
+            fields.setProperty(key+"control",controls.getOrDefault(player.color(),AiLevel.HUMAN).name());
+            for (Piece piece : player.pieces()) {
+                fields.setProperty(piece.id()+".position",Integer.toString(piece.pathIndex()));
+                fields.setProperty(piece.id()+".state",piece.state().name());
+            }
+        }
+        for (int i=0;i<suspendedTurns.size();i++)
+            fields.setProperty("suspended."+i,suspendedTurns.get(i).toString());
+        for (int i=0;i<events.size();i++) fields.setProperty("event."+i,events.get(i));
+        if (arrivedPiece!=null) fields.setProperty("arrival",arrivedPiece.id());
+        if (arrivalSquare!=null) fields.setProperty("square",arrivalSquare);
+        if (opponentSelection!=null) {
+            fields.setProperty("opponent.trigger",opponentSelection.trigger().id());
+            fields.setProperty("opponent.square",opponentSelection.square());
+            fields.setProperty("opponent.die",Integer.toString(opponentSelection.choice().die()));
+            fields.setProperty("opponent.targets",opponentSelection.choice().targets().toString());
+        }
+        if (pendingQuestion!=null) {
+            fields.setProperty("question",pendingQuestion.question.id());
+            fields.setProperty("question.piece",pendingQuestion.piece.id());
+            for (int i=0;i<pendingQuestion.question.choices().size();i++)
+                fields.setProperty("choice."+i,pendingQuestion.question.choices().get(i));
+            if (pendingQuestion.answer!=null)
+                fields.setProperty("selected",Integer.toString(pendingQuestion.answer.selected()));
+        }
+        return fields;
+    }
+
     public Board board() { return board; }
     public Difficulty difficulty() { return board.difficulty(); }
     public List<Player> players() { return players; }

@@ -22,6 +22,7 @@ final class DatabaseInitializer {
                         + "sealed BLOB NOT NULL CHECK(length(sealed) BETWEEN 1 AND 16777216))");
                 s.executeUpdate("INSERT INTO schema_versions(version) VALUES(2)");
             }
+            DatabaseMigration.extend(s);
             // SQLite does not create an index on the referencing side of a foreign key.
             s.execute("CREATE INDEX IF NOT EXISTS events_player ON game_events(game,seat)");
             s.execute("CREATE UNIQUE INDEX IF NOT EXISTS player_color ON game_players(game,color) WHERE color IS NOT NULL");

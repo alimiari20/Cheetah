@@ -135,16 +135,35 @@ public final class MatchStore {
     }
 
     public static void record(DatabaseManager db, Entry e, Replay replay, byte[] bytes) throws DatabaseException {
+        record(db,e,replay,bytes,null);
+    }
+
+    public static byte[] translation(DatabaseManager db,int id) throws DatabaseException {
+        return db.read(c -> {
+            try (var s=c.prepareStatement("SELECT hebrew FROM replays WHERE game=?")) {
+                s.setInt(1,id);
+                try (var r=s.executeQuery()) { return r.next()?r.getBytes(1):null; }
+            }
+        });
+    }
+
+    public static void record(DatabaseManager db,Entry e,Replay replay,byte[] bytes,byte[] hebrew)
+            throws DatabaseException {
         db.transaction(c -> {
             ensureGame(c,e);
             int id = e.gameId();
             var ranking = replay.frames().get(replay.frames().size()-1).ranking();
-            try (var s = c.prepareStatement("SELECT recording=? FROM replays WHERE game=?")) {
+            try (var s = c.prepareStatement("SELECT recording=?,hebrew FROM replays WHERE game=?")) {
                 s.setBytes(1,bytes);
                 s.setInt(2,id);
                 try (var r = s.executeQuery()) {
                     if (r.next()) {
                         if (!r.getBoolean(1)) throw new SQLException("Conflicting replay for game " + id);
+                        if (hebrew!=null) {
+                            byte[] prior=r.getBytes(2);
+                            if (prior==null) update(c,"UPDATE replays SET hebrew=? WHERE game=?",hebrew,id);
+                            else if (!Arrays.equals(prior,hebrew)) throw new SQLException("Conflicting replay translation "+id);
+                        }
                         return null;
                     }
                 }
@@ -158,7 +177,7 @@ public final class MatchStore {
                 update(c,"UPDATE game_players SET seat=?,color=?,control=? WHERE game=? AND place=?",
                         i, player.color().name(), player.control().name(), id, place);
             }
-            update(c,"INSERT INTO replays VALUES(?,?)",id,bytes);
+            update(c,"INSERT INTO replays(game,recording,hebrew) VALUES(?,?,?)",id,bytes,hebrew);
             try (var events = c.prepareStatement("INSERT INTO game_events VALUES(?,?,?,?,?,?,?,?)");
                  var rolls = c.prepareStatement("INSERT INTO dice_rolls VALUES(?,?,?,?,?,NULL)");
                  var opponents = c.prepareStatement("INSERT INTO dice_rolls(event,opponent) VALUES(?,?)");
@@ -187,6 +206,7 @@ public final class MatchStore {
             }
             return null;
         });
+        if (hebrew!=null) db.translated.add(e.gameId());
         db.recordings.add(e.gameId());
         db.highestGame.accumulateAndGet(e.gameId(), Math::max);
     }

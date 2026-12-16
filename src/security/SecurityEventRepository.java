@@ -32,6 +32,7 @@ final class SecurityEventRepository {
                         StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             }
         }
+        SecurityProjection.changed(file);
     }
 
     AdminAudit.Snapshot read() throws IOException {

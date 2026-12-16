@@ -74,6 +74,7 @@ public final class AdminLockoutRepository {
                     StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING
             );
+            SecurityProjection.changed(file);
         } finally {
             Files.deleteIfExists(temp);
         }
