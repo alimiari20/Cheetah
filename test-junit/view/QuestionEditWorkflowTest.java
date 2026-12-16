@@ -525,4 +525,19 @@ class QuestionEditWorkflowTest {
         });
         assertStored(minimum);
     }
+
+    @Test
+    void closingConflictPromptsKeepsTheDraftAndSelection() throws Exception {
+        var newer = externalEdit("External version");
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            click("save", null, JOptionPane.CLOSED_OPTION);
+            assertDraft();
+            selectTarget();
+            click("delete", null, JOptionPane.YES_OPTION, JOptionPane.CLOSED_OPTION);
+            assertEquals(bank.get(0), ((JList<?>) control("list")).getSelectedValue());
+            assertEquals(bank, control("all"));
+        });
+        assertStored(newer);
+    }
 }
