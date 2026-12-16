@@ -597,16 +597,20 @@ view.setOpponentSelectionIds(Set.of());
                     if (index<0) updated.add(question);
                     else updated.set(index,question);
                     QuestionRepository.validate(updated);
-                    var candidates = new LinkedHashSet<>(baseline);
-                    var localized = question.hebrew() == null ? question : hebrewForAnalysis(question);
-                    var first = questionAnalysis.checkDuplicate(question, List.copyOf(candidates));
-                    if (first.match().isPresent()) {
+                    var candidates = new ArrayList<>(baseline);
+                    baseline.stream().filter(candidate -> candidate.hebrew() != null)
+                            .map(GameController::hebrewForAnalysis).forEach(candidates::add);
+                    var first = questionAnalysis.checkDuplicate(question, candidates);
+                    if (question.hebrew() == null || first.match().filter(QuestionAnalysis.Match::exact).isPresent()) {
                         return new QuestionSave(baseline, updated, question, first.match(), first.textOnly());
                     }
-                    var hebrewCandidates = new ArrayList<>(candidates);
-                    candidates.stream().filter(candidate -> candidate.hebrew() != null)
-                            .map(GameController::hebrewForAnalysis).forEach(hebrewCandidates::add);
-                    var translated = questionAnalysis.checkDuplicate(localized, hebrewCandidates);
+                    var localized = hebrewForAnalysis(question);
+                    var translated = questionAnalysis.checkDuplicate(localized, candidates);
+                    // An exact match in either language must take precedence over a semantic warning.
+                    if (first.match().isPresent() && translated.match().filter(QuestionAnalysis.Match::exact).isEmpty()) {
+                        return new QuestionSave(baseline, updated, question, first.match(),
+                                first.textOnly() || translated.textOnly());
+                    }
                     return new QuestionSave(baseline, updated, localized, translated.match(),
                             first.textOnly() || translated.textOnly());
                 }
@@ -786,7 +790,8 @@ view.setOpponentSelectionIds(Set.of());
                     return;
                 }
 
-                refreshQuestionEditor();
+                editorQuestions = List.copyOf(list);
+                view.reloadQuestionForReview(editorQuestions, questionId);
 
                 Dialogs.showMessageDialog(
 
