@@ -118,8 +118,14 @@ class TurnInsideAnEffectTest {
     }
 
     // UT-RT-127
+    /**
+     * Model-level serialization only: {@code GameSession.checkpoint} called directly while a question is open. The
+     * application does not store a checkpoint at this moment: it saves between actions, after the question is
+     * resolved, so a persisted checkpoint never holds an open question or a chosen answer (checked through the real
+     * controller by ControllerCheckpointTest UT-CK-09).
+     */
     @Test
-    void theSavedStateKeepsTheOpenQuestionAndTheChosenAnswer() {
+    void theSerializedSessionKeepsTheOpenQuestionAndTheChosenAnswer() {
         Piece piece = redOnQuestion("green");
         var pending = engine.beginQuestion(game, piece.id(), question(Difficulty.EASY));
         game.submitAnswer(pending, 3);
