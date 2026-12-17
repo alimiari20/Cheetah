@@ -15,6 +15,9 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Raghad Tarabeh / Iteration 2 / US7 + US11; Iteration 3 unit-test class (12 tests).
@@ -31,20 +34,18 @@ class BoardFactoryTest {
         repository = new BoardRepository();
     }
 
-    @Test
-    void factoryCreatesBoardOfRequestedDifficulty() {
-        for (Difficulty d : Difficulty.values()) {
-            BoardFactory factory = BoardFactory.forDifficulty(d, repository);
-            assertEquals(d, factory.difficulty());
-            assertEquals(d, factory.createBoard(new Random(1)).difficulty());
-        }
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void factoryCreatesBoardOfRequestedDifficulty(Difficulty d) {
+        BoardFactory factory = BoardFactory.forDifficulty(d, repository);
+        assertEquals(d, factory.difficulty());
+        assertEquals(d, factory.createBoard(new Random(1)).difficulty());
     }
 
-    @Test
-    void boardSizesMatchTheDiagrams() {
-        assertEquals(15, create(Difficulty.EASY, 1).size());
-        assertEquals(17, create(Difficulty.MEDIUM, 1).size());
-        assertEquals(19, create(Difficulty.HARD, 1).size());
+    @ParameterizedTest
+    @CsvSource({"EASY, 15", "MEDIUM, 17", "HARD, 19"})
+    void boardSizesMatchTheDiagrams(Difficulty d, int size) {
+        assertEquals(size, create(d, 1).size());
     }
 
     /** Factory Method: every difficulty has its own concrete factory class. */
@@ -77,36 +78,33 @@ class BoardFactoryTest {
     }
 
     /** SRS 3.2.2.3.6: a new random layout at the start of each game. */
-    @Test
-    void everyGameGetsANewLayout() {
-        for (Difficulty d : Difficulty.values()) {
-            Set<Set<String>> layouts = new HashSet<>();
-            for (int seed = 0; seed < BOARDS; seed++) {
-                layouts.add(specialSquares(create(d, seed)));
-            }
-            assertTrue(layouts.size() > 1, d + " always creates the same layout");
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void everyGameGetsANewLayout(Difficulty d) {
+        Set<Set<String>> layouts = new HashSet<>();
+        for (int seed = 0; seed < BOARDS; seed++) {
+            layouts.add(specialSquares(create(d, seed)));
         }
+        assertTrue(layouts.size() > 1, d + " always creates the same layout");
     }
 
     /** The fixed board used for the setup preview must never change. */
-    @Test
-    void templateBoardIsNotChanged() {
-        for (Difficulty d : Difficulty.values()) {
-            Map<String, Long> before = repository.load(d).symbolCounts();
-            Set<String> layoutBefore = specialSquares(repository.load(d));
-            for (int seed = 0; seed < 20; seed++) {
-                create(d, seed);
-            }
-            assertEquals(before, repository.load(d).symbolCounts());
-            assertEquals(layoutBefore, specialSquares(repository.load(d)));
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void templateBoardIsNotChanged(Difficulty d) {
+        Map<String, Long> before = repository.load(d).symbolCounts();
+        Set<String> layoutBefore = specialSquares(repository.load(d));
+        for (int seed = 0; seed < 20; seed++) {
+            create(d, seed);
         }
+        assertEquals(before, repository.load(d).symbolCounts());
+        assertEquals(layoutBefore, specialSquares(repository.load(d)));
     }
 
-    @Test
-    void sameSeedGivesSameBoard() {
-        for (Difficulty d : Difficulty.values()) {
-            assertEquals(specialSquares(create(d, 42)), specialSquares(create(d, 42)));
-        }
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void sameSeedGivesSameBoard(Difficulty d) {
+        assertEquals(specialSquares(create(d, 42)), specialSquares(create(d, 42)));
     }
 
     /** Iteration 3: a missing difficulty is rejected (white-box test WB-RT-02, node 3). */
@@ -118,20 +116,18 @@ class BoardFactoryTest {
     }
 
     /** Iteration 3: each difficulty gets the right concrete factory (white-box test WB-RT-02, nodes 5–7). */
-    @Test
-    void eachDifficultyGetsTheMatchingConcreteFactory() {
-        assertEquals("EasyBoardFactory", BoardFactory.forDifficulty(Difficulty.EASY, repository).getClass().getSimpleName());
-        assertEquals("MediumBoardFactory", BoardFactory.forDifficulty(Difficulty.MEDIUM, repository).getClass().getSimpleName());
-        assertEquals("HardBoardFactory", BoardFactory.forDifficulty(Difficulty.HARD, repository).getClass().getSimpleName());
+    @ParameterizedTest
+    @CsvSource({"EASY, EasyBoardFactory", "MEDIUM, MediumBoardFactory", "HARD, HardBoardFactory"})
+    void eachDifficultyGetsTheMatchingConcreteFactory(Difficulty d, String factory) {
+        assertEquals(factory, BoardFactory.forDifficulty(d, repository).getClass().getSimpleName());
     }
 
     /** Iteration 3: the factory method creates a new, separate board object on every call. */
-    @Test
-    void everyCallCreatesANewBoardObject() {
-        for (Difficulty d : Difficulty.values()) {
-            BoardFactory factory = BoardFactory.forDifficulty(d, repository);
-            assertNotSame(factory.createBoard(new Random(7)), factory.createBoard(new Random(7)), d.name());
-        }
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void everyCallCreatesANewBoardObject(Difficulty d) {
+        BoardFactory factory = BoardFactory.forDifficulty(d, repository);
+        assertNotSame(factory.createBoard(new Random(7)), factory.createBoard(new Random(7)));
     }
 
     private void checkBoards(Difficulty d, long protection, long questionsPerLevel, long surprises) {

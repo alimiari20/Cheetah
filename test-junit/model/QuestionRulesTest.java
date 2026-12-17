@@ -3,14 +3,15 @@ package model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.Random;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * US9 - Educational questions (Iteration 2) - unit tests.
@@ -31,31 +32,25 @@ class QuestionRulesTest {
     }
 
     /** SRS 3.2.5.3.4: a correct answer moves forward 1, 2 or 3 squares by question level. */
-    @Test
-    void correctAnswerMovesForwardByQuestionLevel() {
-        int[] steps = {1, 2, 3};
-        Difficulty[] levels = {Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD};
-        for (int i = 0; i < levels.length; i++) {
-            GameSession session = game();
-            Piece piece = session.findPiece("red-0");
-            piece.place(session.board(), 10);
-            engine.resolveQuestion(session, piece.id(), question(levels[i]), true);
-            assertEquals(10 + steps[i], piece.pathIndex(), levels[i] + " correct answer");
-        }
+    @ParameterizedTest
+    @CsvSource({"EASY, 1", "MEDIUM, 2", "HARD, 3"})
+    void correctAnswerMovesForwardByQuestionLevel(Difficulty level, int steps) {
+        GameSession session = game();
+        Piece piece = session.findPiece("red-0");
+        piece.place(session.board(), 10);
+        engine.resolveQuestion(session, piece.id(), question(level), true);
+        assertEquals(10 + steps, piece.pathIndex());
     }
 
     /** SRS 3.2.5.3.4: a wrong answer moves backward by the same number of squares. */
-    @Test
-    void wrongAnswerMovesBackwardByQuestionLevel() {
-        int[] steps = {1, 2, 3};
-        Difficulty[] levels = {Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD};
-        for (int i = 0; i < levels.length; i++) {
-            GameSession session = game();
-            Piece piece = session.findPiece("red-0");
-            piece.place(session.board(), 10);
-            engine.resolveQuestion(session, piece.id(), question(levels[i]), false);
-            assertEquals(10 - steps[i], piece.pathIndex(), levels[i] + " wrong answer");
-        }
+    @ParameterizedTest
+    @CsvSource({"EASY, 1", "MEDIUM, 2", "HARD, 3"})
+    void wrongAnswerMovesBackwardByQuestionLevel(Difficulty level, int steps) {
+        GameSession session = game();
+        Piece piece = session.findPiece("red-0");
+        piece.place(session.board(), 10);
+        engine.resolveQuestion(session, piece.id(), question(level), false);
+        assertEquals(10 - steps, piece.pathIndex());
     }
 
     /** SRS 3.2.5.3.5: a wrong answer never moves a piece past its own start square or back to the castle. */
@@ -70,21 +65,17 @@ class QuestionRulesTest {
     }
 
     /** SRS 3.2.5.3.2: no question repeats until every question of that level has appeared. */
-    @Test
-    void eachLevelCyclesWithoutRepeats() {
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void eachLevelCyclesWithoutRepeats(Difficulty level) {
         QuestionBank bank = new QuestionBank(new Random(7));
-        Map<Difficulty, Integer> poolSize = new EnumMap<>(Difficulty.class);
-        for (Question q : bank.all()) poolSize.merge(q.difficulty(), 1, Integer::sum);
+        Set<String> wholeLevel = new HashSet<>();
+        for (Question q : bank.all()) if (q.difficulty() == level) wholeLevel.add(q.id());
 
-        for (Map.Entry<Difficulty, Integer> level : poolSize.entrySet()) {
-            for (int cycle = 0; cycle < 2; cycle++) {
-                Set<String> seen = new HashSet<>();
-                for (int draw = 0; draw < level.getValue(); draw++) {
-                    Question q = bank.next(level.getKey());
-                    assertEquals(level.getKey(), q.difficulty());
-                    assertTrue(seen.add(q.id()), level.getKey() + " repeated " + q.id() + " in cycle " + (cycle + 1));
-                }
-            }
+        for (int cycle = 1; cycle <= 2; cycle++) {
+            Set<String> seen = new HashSet<>();
+            for (int draw = 0; draw < wholeLevel.size(); draw++) seen.add(bank.next(level).id());
+            assertEquals(wholeLevel, seen, "every question of the level appears once in cycle " + cycle);
         }
     }
 
@@ -93,18 +84,23 @@ class QuestionRulesTest {
     void everyQuestionHasFourOptionsAndOneCorrectAnswer() {
         for (Question q : new QuestionBank(new Random(1)).all()) {
             assertEquals(4, q.choices().size(), q.id() + " options");
-            assertTrue(q.correctIndex() >= 0 && q.correctIndex() < 4, q.id() + " correct answer");
+            assertTrue(Set.of(0, 1, 2, 3).contains(q.correctIndex()), q.id() + " correct answer " + q.correctIndex());
             assertTrue(Difficulty.questionLevels().contains(q.difficulty()), q.id() + " level");
         }
     }
 
     /** SRS 3.2.9.3.4: at least 30 questions across the three levels. */
     @Test
-    void bankHasAtLeastThirtyQuestionsOnEveryLevel() {
+    void bankHasAtLeastThirtyQuestions() {
         QuestionBank bank = new QuestionBank(new Random(1));
         assertTrue(bank.total() >= 30, "Only " + bank.total() + " questions");
-        Set<Difficulty> levels = new HashSet<>();
-        for (Question q : bank.all()) levels.add(q.difficulty());
-        assertEquals(Set.of(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD), levels);
+    }
+
+    /** SRS 3.2.9.3.4: every level has questions. */
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void bankHasQuestionsOnEveryLevel(Difficulty level) {
+        QuestionBank bank = new QuestionBank(new Random(1));
+        assertTrue(bank.all().stream().anyMatch(q -> q.difficulty() == level), "No " + level + " question");
     }
 }

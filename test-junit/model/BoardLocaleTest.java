@@ -1,12 +1,13 @@
 package model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Locale;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * US7: every board must open whatever language the computer uses.
@@ -21,22 +22,18 @@ class BoardLocaleTest {
         Locale.setDefault(original);
     }
 
-    @Test
-    void everyBoardOpensOnATurkishComputer() {
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void everyBoardOpensOnATurkishComputer(Difficulty difficulty) {
         Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-        BoardRepository repository = new BoardRepository();
-        for (Difficulty difficulty : Difficulty.values()) {
-            Board board = repository.load(difficulty);
-            assertEquals(difficulty, board.difficulty());
-        }
+        Board board = new BoardRepository().load(difficulty);
+        assertEquals(difficulty, board.difficulty());
     }
 
-    @Test
-    void pieceIdsDoNotDependOnTheComputerLanguage() {
+    @ParameterizedTest
+    @CsvSource({"RED, red-0", "GREEN, green-0", "YELLOW, yellow-0", "BLUE, blue-0"})
+    void pieceIdsDoNotDependOnTheComputerLanguage(PlayerColor color, String id) {
         Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-        for (PlayerColor color : PlayerColor.values()) {
-            String id = new Piece(color, 0).id();
-            assertTrue(id.matches("[a-z]+-0"), id);
-        }
+        assertEquals(id, new Piece(color, 0).id());
     }
 }

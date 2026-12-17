@@ -6,6 +6,7 @@ import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,11 +25,10 @@ class AliUS8Test {
         assertEquals(face, new EasyDiceStrategy().roll(new FixedDice(face - 1)).regular());
     }
 
-    @Test
-    void strategiesMatchDifficulty() {
-        assertInstanceOf(EasyDiceStrategy.class, DiceStrategies.forDifficulty(Difficulty.EASY));
-        assertInstanceOf(BoostDiceStrategy.class, DiceStrategies.forDifficulty(Difficulty.MEDIUM));
-        assertInstanceOf(UltraBoostDiceStrategy.class, DiceStrategies.forDifficulty(Difficulty.HARD));
+    @ParameterizedTest
+    @CsvSource({"EASY, EasyDiceStrategy", "MEDIUM, BoostDiceStrategy", "HARD, UltraBoostDiceStrategy"})
+    void strategiesMatchDifficulty(Difficulty difficulty, String strategy) {
+        assertEquals(strategy, DiceStrategies.forDifficulty(difficulty).getClass().getSimpleName());
     }
 
     @Test

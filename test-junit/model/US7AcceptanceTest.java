@@ -10,6 +10,9 @@ import java.util.Random;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * US7 acceptance test (Iteration 2) - for Product Owner review.
@@ -59,31 +62,33 @@ class US7AcceptanceTest {
         assertEquals(4L, counts.get("start"), "starting squares");
     }
 
-    @Test
-    void everyQuestionLevelAppearsOnTheBoard() {
+    @ParameterizedTest
+    @CsvSource({"MEDIUM, 2", "HARD, 3"})
+    void everyQuestionLevelAppearsOnTheBoard(Difficulty difficulty, long perLevel) {
         // SRS 3.2.2.3.9: green = Easy, yellow = Medium, red = Hard question squares.
-        for (Difficulty difficulty : List.of(Difficulty.MEDIUM, Difficulty.HARD)) {
-            Map<String, Long> colours = newGame(difficulty).board().cells().stream()
-                    .filter(cell -> "question".equals(cell.symbol()))
-                    .collect(Collectors.groupingBy(Board.Cell::specialColor, Collectors.counting()));
-            long perLevel = difficulty == Difficulty.MEDIUM ? 2 : 3;
-            assertEquals(Map.of("green", perLevel, "yellow", perLevel, "red", perLevel), colours, difficulty.name());
-        }
+        Map<String, Long> colours = newGame(difficulty).board().cells().stream()
+                .filter(cell -> "question".equals(cell.symbol()))
+                .collect(Collectors.groupingBy(Board.Cell::specialColor, Collectors.counting()));
+        assertEquals(Map.of("green", perLevel, "yellow", perLevel, "red", perLevel), colours);
     }
 
-    @Test
-    void twoGamesInARowHaveDifferentLayouts() {
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void twoGamesInARowHaveDifferentLayouts(Difficulty difficulty) {
         // Distinct layouts for these controlled inputs, not a claim that random layouts cannot repeat.
-        for (Difficulty difficulty : Difficulty.values()) {
-            Board first = newGame(difficulty, 11).board();
-            Board second = newGame(difficulty, 37).board();
-            assertEquals(first.size(), second.size());
-            for (PlayerColor color : PlayerColor.values()) {
-                assertEquals(first.path(color), second.path(color));
-                assertEquals(first.home(color), second.home(color));
-                assertEquals(first.start(color), second.start(color));
-            }
-            assertNotEquals(layout(first), layout(second), difficulty.name());
+        assertNotEquals(layout(newGame(difficulty, 11).board()), layout(newGame(difficulty, 37).board()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void aNewLayoutKeepsThePathsAndStartingSquares(Difficulty difficulty) {
+        Board first = newGame(difficulty, 11).board();
+        Board second = newGame(difficulty, 37).board();
+        assertEquals(first.size(), second.size());
+        for (PlayerColor color : PlayerColor.values()) {
+            assertEquals(first.path(color), second.path(color), color + " path");
+            assertEquals(first.home(color), second.home(color), color + " home");
+            assertEquals(first.start(color), second.start(color), color + " start");
         }
     }
 
