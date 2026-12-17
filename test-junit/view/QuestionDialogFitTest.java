@@ -84,7 +84,8 @@ class QuestionDialogFitTest {
             all(dialog, JRadioButton.class).get(question.correctIndex()).doClick(0);
             button(dialog, "CHECK ANSWER").doClick(0);
             JTextArea explanation = area(dialog, question.explanation());
-            assertTrue(explanation.isShowing() && explanation.getHeight() > 0, "the explanation is shown");
+            assertTrue(explanation.isShowing(), "the explanation is shown");
+            assertTrue(explanation.getHeight() > 0, "the explanation has a height");
             assertAnswersFit(dialog);
             assertTrue(dialog.getHeight() <= usableHeight(dialog), "still inside the screen");
         });

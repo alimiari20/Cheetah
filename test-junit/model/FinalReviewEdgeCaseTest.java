@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -213,25 +214,52 @@ class FinalReviewEdgeCaseTest {
 
     // FR-05 (F04)
     @Test
-    void invalidStartsAreRejectedWithAClearMessage() {
-        var two = List.of("A", "B");
-        var colors = List.of(RED, BLUE);
-        assertEquals("Choose a difficulty", assertThrows(IllegalArgumentException.class,
-                () -> engine.start(null, two, 0, colors)).getMessage());
-        assertEquals("Choose a difficulty", assertThrows(IllegalArgumentException.class,
-                () -> engine.startNewGame(null, two, 0, colors, new Random(1))).getMessage());
+    void aMissingDifficultyIsRejectedWithAClearMessage() {
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> engine.startNewGame(null, List.of("A", "B"), 0, List.of(RED, BLUE), new Random(1)));
+        assertEquals("Choose a difficulty", error.getMessage());
+    }
+
+    @Test
+    void aMissingRandomSourceIsRejected() {
         assertThrows(IllegalArgumentException.class,
-                () -> engine.startNewGame(Difficulty.EASY, two, 0, colors, null));
+                () -> engine.startNewGame(Difficulty.EASY, List.of("A", "B"), 0, List.of(RED, BLUE), null));
+    }
+
+    @Test
+    void aMissingPlayerListIsRejected() {
         assertThrows(IllegalArgumentException.class, () -> engine.start(Difficulty.EASY, null));
-        assertThrows(IllegalArgumentException.class, () -> engine.start(Difficulty.EASY, List.of("A")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 5})
+    void aWrongNumberOfPlayersIsRejected(int players) {
+        var names = Collections.nCopies(players, "A");
+        assertThrows(IllegalArgumentException.class, () -> engine.start(Difficulty.EASY, names));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 2})
+    void aStarterWhoIsNotInTheGameIsRejected(int starter) {
         assertThrows(IllegalArgumentException.class,
-                () -> engine.start(Difficulty.EASY, List.of("A", "B", "C", "D", "E")));
-        assertThrows(IllegalArgumentException.class, () -> engine.start(Difficulty.EASY, two, 2, colors));
-        assertThrows(IllegalArgumentException.class, () -> engine.start(Difficulty.EASY, two, 0, List.of(RED, RED)));
+                () -> engine.start(Difficulty.EASY, List.of("A", "B"), starter, List.of(RED, BLUE)));
+    }
+
+    @Test
+    void twoPlayersWithTheSameColourAreRejected() {
         assertThrows(IllegalArgumentException.class,
-                () -> engine.start(Difficulty.EASY, two, 0, Arrays.asList(RED, null)));
-        // a missing name is not an error: the player gets the colour name
-        var game = engine.start(Difficulty.EASY, Arrays.asList("A", null), 0, colors);
+                () -> engine.start(Difficulty.EASY, List.of("A", "B"), 0, List.of(RED, RED)));
+    }
+
+    @Test
+    void aMissingColourIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> engine.start(Difficulty.EASY, List.of("A", "B"), 0, Arrays.asList(RED, null)));
+    }
+
+    @Test
+    void aPlayerWithoutANameGetsTheColourName() {
+        var game = engine.start(Difficulty.EASY, Arrays.asList("A", null), 0, List.of(RED, BLUE));
         assertEquals("Blue", game.players().get(1).name());
     }
 

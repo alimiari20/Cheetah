@@ -1,12 +1,16 @@
 package model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Random;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * US10 acceptance test (Iteration 2) - for Product Owner review.
@@ -27,17 +31,17 @@ class US10AcceptanceTest {
         return engine.start(Difficulty.MEDIUM, List.of("Raghad", "Lana"));
     }
 
-    @Test
-    void everySurpriseShowsAMessageToThePlayer() {
-        for (SurpriseOutcome outcome : SurpriseOutcome.values()) {
-            if (outcome == SurpriseOutcome.OPPONENT_BACKWARD) continue;   // needs the player's choice, see below
-            GameSession session = game();
-            Piece piece = session.findPiece("red-0");
-            piece.place(session.board(), 8);
-            GameEngine.SurpriseFeedback feedback = SurpriseFixture.apply(engine, session, piece.id(), outcome, new Fixed(0));
-            assertEquals(outcome, feedback.outcome());
-            assertTrue(feedback.message() != null && !feedback.message().isBlank(), outcome + " message");
-        }
+    /** OPPONENT_BACKWARD is not here: it needs the player's choice, see the next test. */
+    @ParameterizedTest
+    @EnumSource(value = SurpriseOutcome.class, mode = EnumSource.Mode.EXCLUDE, names = "OPPONENT_BACKWARD")
+    void everySurpriseShowsAMessageToThePlayer(SurpriseOutcome outcome) {
+        GameSession session = game();
+        Piece piece = session.findPiece("red-0");
+        piece.place(session.board(), 8);
+        GameEngine.SurpriseFeedback feedback = SurpriseFixture.apply(engine, session, piece.id(), outcome, new Fixed(0));
+        assertEquals(outcome, feedback.outcome());
+        assertNotNull(feedback.message());
+        assertFalse(feedback.message().isBlank(), "the message is empty");
     }
 
     @Test

@@ -138,8 +138,10 @@ class HeroSpriteTest {
                     g.dispose();
                     ink[number] = inkBounds(image);
                     String where = "s=" + s + " scale=" + scale + " hero " + number;
-                    assertTrue(ink[number].x >= margin - 1 && ink[number].getMaxX() <= size - margin + 1, where);
-                    assertTrue(ink[number].y >= margin - 1 && ink[number].getMaxY() <= size - margin + 1, where);
+                    assertTrue(ink[number].x >= margin - 1, where + " crosses the left edge");
+                    assertTrue(ink[number].getMaxX() <= size - margin + 1, where + " crosses the right edge");
+                    assertTrue(ink[number].y >= margin - 1, where + " crosses the top edge");
+                    assertTrue(ink[number].getMaxY() <= size - margin + 1, where + " crosses the bottom edge");
                 }
                 for (int a = 0; a < 4; a++) for (int b = a + 1; b < 4; b++)
                     assertFalse(ink[a].intersects(ink[b]), "s=" + s + " scale=" + scale + " heroes " + a + " and " + b);

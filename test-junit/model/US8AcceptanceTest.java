@@ -47,7 +47,8 @@ class US8AcceptanceTest {
     void hardPlayerRollsUltraBoost() {
         GameSession session = gameWithRedOnTrack(Difficulty.HARD);
         engine.roll(session, new FixedDice(1, 4));           // regular 2, UltraBoost 5
-        assertTrue(session.dice().special() >= 1 && session.dice().special() <= 6);
+        assertEquals(2, session.dice().regular());
+        assertEquals(5, session.dice().special());
         assertEquals(8, session.dice().movement());          // 2 x (5 - 1)
     }
 

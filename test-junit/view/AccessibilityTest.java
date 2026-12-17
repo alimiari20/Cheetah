@@ -90,7 +90,8 @@ class AccessibilityTest {
         assertTrue(closest >= 20, "greyscale teams too close in lightness: " + closest);
         for (PlayerColor team : TEAMS) {
             Color c = Accessibility.Profile.ACHROMATOPSIA.color(team);
-            assertTrue(c.getRed() == c.getGreen() && c.getGreen() == c.getBlue(), "grey only");
+            assertEquals(c.getRed(), c.getGreen(), team + " is not grey");
+            assertEquals(c.getGreen(), c.getBlue(), team + " is not grey");
         }
     }
 
