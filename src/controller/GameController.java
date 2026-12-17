@@ -42,7 +42,7 @@ public final class GameController
 
     private void storeCheckpoint() {
         if (checkpoint==null || session==null || session.phase()==GameSession.Phase.FINISHED) return;
-        var state=session.checkpoint(playerControls,delegatedEffects);
+        var state = session.checkpoint(playerControls, Map.of());
         questions.checkpoint(state);
         view.checkpointClock(state);
         checkpoint.save(state);
