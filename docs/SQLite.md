@@ -66,6 +66,10 @@ An interrupted process can leave a checkpoint behind. It remains historical evid
 and never creates a history row or a resume action. Uncommitted actions, random
 generator internals, live dialogs and animation state are outside this snapshot.
 The board and checkpoint digests detect damage. They do not authenticate the player.
+A backup still refuses a damaged checkpoint. Before the backup, rows whose digest no
+longer matches are copied with the whole profile to cheetah-quarantine-*.backup and
+then removed, so later backups continue. Intact rows and other data stay. The desktop
+tells the player, and once per run of failed automatic backups.
 
 Only processed data belongs in the profile. Executable rules, UI resources, graphics,
 the ONNX model, tokenizer and native library cache remain installation assets.

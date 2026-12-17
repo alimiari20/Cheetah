@@ -221,6 +221,13 @@ class FinalReviewEdgeCaseTest {
     }
 
     @Test
+    void aMissingDifficultyIsRejectedWithAClearMessageOnTheStaticBoard() {
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> engine.start(null, List.of("A", "B"), 0, List.of(RED, BLUE)));
+        assertEquals("Choose a difficulty", error.getMessage());
+    }
+
+    @Test
     void aMissingRandomSourceIsRejected() {
         assertThrows(IllegalArgumentException.class,
                 () -> engine.startNewGame(Difficulty.EASY, List.of("A", "B"), 0, List.of(RED, BLUE), null));

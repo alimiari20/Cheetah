@@ -80,6 +80,8 @@ public final class Main {
                 if (bankNotice != null) {
                     Dialogs.showMessageDialog(frame, bankNotice, "Question bank", JOptionPane.WARNING_MESSAGE);
                 }
+                database.ProfileSync.notices(notice -> SwingUtilities.invokeLater(() ->
+                        Dialogs.showMessageDialog(frame, notice, "Backups", JOptionPane.WARNING_MESSAGE)));
             } catch (Exception error) {
                 error.printStackTrace();
                 Dialogs.showMessageDialog(null,

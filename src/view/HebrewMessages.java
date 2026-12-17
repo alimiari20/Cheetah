@@ -657,5 +657,8 @@ public final class HebrewMessages extends ListResourceBundle {
         Neither the question workbook nor its authenticated backup is usable. Existing files were preserved.=>לא ניתן להשתמש בחוברת השאלות או בגיבוי המאומת שלה. הקבצים הקיימים נשמרו.
         Incorrect answer recorded.=>נרשמה תשובה שגויה.
         Thunder=>רעם
+        Backups=>גיבויים
+        A damaged saved-game snapshot was set aside. Automatic backups continue. A copy was kept for diagnosis: {0}=>תמונת מצב פגומה של משחק שמור הוצאה מהשימוש. הגיבויים האוטומטיים ממשיכים. עותק נשמר לאבחון: {0}
+        Automatic backups of the game data are not working ({0}). Games and questions are still saved, and the backup will be tried again.=>הגיבויים האוטומטיים של נתוני המשחק אינם פועלים ({0}). המשחקים והשאלות עדיין נשמרים, והגיבוי ינוסה שוב.
         """;
 }

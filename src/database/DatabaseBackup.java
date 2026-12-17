@@ -38,6 +38,9 @@ public final class DatabaseBackup {
                 }
             }
             if (db.questions().isEmpty()) throw new IOException("Initialize questions before rotation");
+            Path quarantined = quarantineDamagedCheckpoints(db);
+            if (quarantined != null) ProfileSync.notice(db, "A damaged saved-game snapshot was set aside. "
+                    + "Automatic backups continue. A copy was kept for diagnosis: " + quarantined.getFileName());
             Path stage = create(db);
             try {
                 if (!copies.isEmpty() && Files.isRegularFile(copies.get(0), LinkOption.NOFOLLOW_LINKS)
@@ -103,6 +106,47 @@ public final class DatabaseBackup {
                     || Files.exists(dir.resolve("questions.xlsx.auth-key")))
                 LOG.log(System.Logger.Level.WARNING,"Partial recovery only. Rebuilding from available profile files.");
             return new DatabaseManager(dir);
+        }
+    }
+
+    /**
+     * A match checkpoint whose digest no longer matches its board and state fails verification, so no backup holding
+     * it can be published, and nothing else ever removes the row of a match that was not closed. Such rows are copied,
+     * with the whole profile, to cheetah-quarantine-*.backup for diagnosis and then removed from the live profile in one
+     * transaction, only while they are unchanged and still damaged. Intact checkpoints and all other data stay as they
+     * are, and verification itself is unchanged. Returns the diagnostic copy, or null when every checkpoint is intact.
+     */
+    static Path quarantineDamagedCheckpoints(DatabaseManager db) throws IOException {
+        var damaged = db.read(ProfileData::damagedCheckpoints);
+        if (damaged.isEmpty()) return null;
+        Path dir = db.directory();
+        Path stage = Files.createTempFile(dir, "cheetah-", ".backup");
+        Path kept = dir.resolve("cheetah-quarantine-" + UUID.randomUUID() + ".backup");
+        try {
+            QuestionFileProtection.protectDatabase(stage);
+            try (var c = db.open(); var s = c.prepareStatement("VACUUM INTO ?")) {
+                s.setString(1, stage.toString());
+                s.execute();
+            }
+            try (var channel = java.nio.channels.FileChannel.open(stage,StandardOpenOption.WRITE)) {
+                channel.force(true);
+            }
+            Files.move(stage, kept, StandardCopyOption.ATOMIC_MOVE);
+            int removed = db.transaction(c -> ProfileData.removeDamagedCheckpoints(c, damaged));
+            if (removed == 0) {
+                Files.deleteIfExists(kept);
+                return null;
+            }
+            LOG.log(System.Logger.Level.WARNING, "Quarantined " + removed + " damaged match checkpoint(s) "
+                    + damaged.stream().map(ProfileData.DamagedCheckpoint::match).toList() + ". Copy kept at " + kept);
+            return kept;
+        } catch (IOException | SQLException | RuntimeException failure) {
+            // The rows are still in the live profile, so the diagnostic copy is not needed.
+            Files.deleteIfExists(kept);
+            if (failure instanceof IOException io) throw io;
+            throw new IOException("Damaged match checkpoint could not be quarantined", failure);
+        } finally {
+            Files.deleteIfExists(stage);
         }
     }
 

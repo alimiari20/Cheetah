@@ -36,10 +36,47 @@ public final class ProfileSync {
     }
 
     public static void snapshot(DatabaseManager db) {
-        if (db == desktop && queued.compareAndSet(false,true)) submit(() -> {
-            queued.set(false); // changes during VACUUM must enqueue another snapshot
-            DatabaseBackup.rotate(db);
-        });
+        if (db == desktop && queued.compareAndSet(false,true)) {
+            int[] attempts = {0};
+            submit(() -> {
+                queued.set(false); // changes during VACUUM must enqueue another snapshot
+                try {
+                    DatabaseBackup.rotate(db);
+                    failing = false;
+                } catch (IOException failure) {
+                    // submit retries a busy or locked database once; report only a failure that is not retried
+                    boolean retried = attempts[0]++ == 0 && failure.getCause() instanceof java.sql.SQLException sql
+                            && (sql.getErrorCode() == 5 || sql.getErrorCode() == 6);
+                    if (!retried && !failing) {
+                        failing = true;
+                        notice(db, "Automatic backups of the game data are not working (" + failure.getMessage()
+                                + "). Games and questions are still saved, and the backup will be tried again.");
+                    }
+                    throw failure;
+                }
+            });
+        }
+    }
+
+    private static volatile boolean failing;
+    private static java.util.function.Consumer<String> notices;
+    private static String pendingNotice;
+
+    /** The desktop shows backup problems to the player. A notice raised before this call is delivered at once. */
+    public static synchronized void notices(java.util.function.Consumer<String> listener) {
+        notices = listener;
+        if (listener != null && pendingNotice != null) {
+            String notice = pendingNotice;
+            pendingNotice = null;
+            listener.accept(notice);
+        }
+    }
+
+    /** Only the running desktop's profile reports here; offline tools see the logged warning and the result. */
+    static synchronized void notice(DatabaseManager db, String message) {
+        if (db != desktop) return;
+        if (notices != null) notices.accept(message);
+        else pendingNotice = message;
     }
 
     public static void settings(DatabaseManager db, Preferences prefs) throws IOException, BackingStoreException {
