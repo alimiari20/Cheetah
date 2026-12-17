@@ -655,6 +655,10 @@ view.setOpponentSelectionIds(Set.of());
                             return;
                         }
                         refreshQuestionEditor();
+                        if (pending.baseline().stream().noneMatch(q -> q.id().equals(question.id()))) {
+                            // Select the added question, so saving again edits it instead of adding a copy.
+                            view.reloadQuestionForReview(editorQuestions, question.id());
+                        }
                         Dialogs.showMessageDialog(view, pending.textOnly()
                                 ? "Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked."
                                 : "Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
