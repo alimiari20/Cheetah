@@ -242,7 +242,7 @@ class CompletionDialogRegressionTest {
                     start.invoke(controller, config, 0, List.of());
                     var game = (GameSession) field(controller, "session");
                     assertTrue(game.ranking().isEmpty());
-                    assertEquals(false, field(controller, "matchSaved"));
+                    assertFalse((boolean) field(controller, "matchSaved"));
                     var piece = stage(game, game.current(), 1);
                     engine.roll(game, dice(1, 2));
                     frame.showGame();

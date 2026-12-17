@@ -8,7 +8,9 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * US7: track length and fixed squares of the Medium and Hard boards (SRS 3.2.2.3.2 - 3.2.2.3.5).
@@ -29,11 +31,10 @@ class BoardLayoutTest {
     }
 
     /** Easy 52; Medium 52 + 64 = 116; Hard 52 + 64 + 72 = 188 shared squares. */
-    @Test
-    void sharedTracksHaveTheLengthsOfTheSrs() {
-        assertEquals(52, sharedTrack(repository.load(Difficulty.EASY)).size(), "Easy");
-        assertEquals(116, sharedTrack(repository.load(Difficulty.MEDIUM)).size(), "Medium");
-        assertEquals(188, sharedTrack(repository.load(Difficulty.HARD)).size(), "Hard");
+    @ParameterizedTest
+    @CsvSource({"EASY, 52", "MEDIUM, 116", "HARD, 188"})
+    void sharedTracksHaveTheLengthsOfTheSrs(Difficulty difficulty, int squares) {
+        assertEquals(squares, sharedTrack(repository.load(difficulty)).size());
     }
 
     private static Map<String, String> fixedSquares(Board board) {
@@ -47,17 +48,16 @@ class BoardLayoutTest {
     }
 
     /** SRS 3.2.2.3.5: starting squares and arrows stay where the course board diagram puts them. */
-    @Test
-    void startsAndArrowsNeverMoveOnARandomBoard() {
-        for (Difficulty difficulty : new Difficulty[]{Difficulty.MEDIUM, Difficulty.HARD}) {
-            Map<String, String> template = fixedSquares(repository.load(difficulty));
-            BoardFactory factory = BoardFactory.forDifficulty(difficulty, repository);
-            for (int seed = 0; seed < 50; seed++) {
-                Board board = factory.createBoard(new Random(seed));
-                assertEquals(template, fixedSquares(board), difficulty + " seed " + seed);
-                for (PlayerColor color : PlayerColor.values()) {
-                    assertEquals(repository.load(difficulty).start(color), board.start(color), difficulty + " " + color);
-                }
+    @ParameterizedTest
+    @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
+    void startsAndArrowsNeverMoveOnARandomBoard(Difficulty difficulty) {
+        Map<String, String> template = fixedSquares(repository.load(difficulty));
+        BoardFactory factory = BoardFactory.forDifficulty(difficulty, repository);
+        for (int seed = 0; seed < 50; seed++) {
+            Board board = factory.createBoard(new Random(seed));
+            assertEquals(template, fixedSquares(board), "seed " + seed);
+            for (PlayerColor color : PlayerColor.values()) {
+                assertEquals(repository.load(difficulty).start(color), board.start(color), "seed " + seed + " " + color);
             }
         }
     }

@@ -5,10 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Raghad Tarabeh / Iteration 3: the bundled bank must cover reviews and maintenance
@@ -27,29 +28,26 @@ class QuestionTopicCoverageTest {
         assertEquals(40, QuestionRepository.readBundledWorkbook().size());
     }
 
-    @Test
-    void reviewsAreCoveredAtEveryDifficulty() throws IOException {
-        var reviews = inCategory("Reviews");
-        assertTrue(reviews.size() >= 3);
-        assertEquals(Set.of(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD),
-                reviews.stream().map(Question::difficulty).collect(Collectors.toSet()));
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void reviewsAreCoveredAtEveryDifficulty(Difficulty level) throws IOException {
+        assertTrue(inCategory("Reviews").stream().anyMatch(q -> q.difficulty() == level),
+                "No Reviews question at level " + level);
     }
 
-    @Test
-    void maintenanceIsCoveredAtEveryDifficulty() throws IOException {
-        var maintenance = inCategory("Maintenance");
-        assertTrue(maintenance.size() >= 3);
-        assertEquals(Set.of(Difficulty.EASY, Difficulty.MEDIUM, Difficulty.HARD),
-                maintenance.stream().map(Question::difficulty).collect(Collectors.toSet()));
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void maintenanceIsCoveredAtEveryDifficulty(Difficulty level) throws IOException {
+        assertTrue(inCategory("Maintenance").stream().anyMatch(q -> q.difficulty() == level),
+                "No Maintenance question at level " + level);
     }
 
-    @Test
-    void newTopicQuestionsHaveHebrewTranslations() throws IOException {
-        for (String category : List.of("Reviews", "Maintenance")) {
-            for (Question question : inCategory(category)) {
-                assertTrue(BundledQuestionTranslations.find(question).isPresent(),
-                        "Missing Hebrew for " + question.id());
-            }
+    @ParameterizedTest
+    @ValueSource(strings = {"Reviews", "Maintenance"})
+    void newTopicQuestionsHaveHebrewTranslations(String category) throws IOException {
+        for (Question question : inCategory(category)) {
+            assertTrue(BundledQuestionTranslations.find(question).isPresent(),
+                    "Missing Hebrew for " + question.id());
         }
     }
 }

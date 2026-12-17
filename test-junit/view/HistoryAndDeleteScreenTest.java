@@ -69,7 +69,8 @@ class HistoryAndDeleteScreenTest {
             JTextArea ranking = (JTextArea) field(page("historyPage"), "details");
             assertEquals(4, ranking.getText().lines().count());
             table.setRowSelectionInterval(1, 1);
-            assertTrue(ranking.getText().contains("Noa") && ranking.getText().contains("#2  Ari"));
+            assertTrue(ranking.getText().contains("Noa"), ranking.getText());
+            assertTrue(ranking.getText().contains("#2  Ari"), ranking.getText());
             assertEquals(2, ranking.getText().lines().count());
         });
     }

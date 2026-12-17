@@ -71,17 +71,17 @@ class BilingualAdminSwingTest {
                 auth.signIn(true, () -> true);
                 frame.showQuestionAdmin(questions);
                 var oldOperation = call(controller, "startQuestionOperation", null);
-                assertEquals(true, call(controller, "canCompleteQuestionOperation", oldOperation));
+                assertTrue((boolean) call(controller, "canCompleteQuestionOperation", oldOperation));
                 controller.logoutAdmin();
                 auth.signIn(true, () -> true);
                 frame.showQuestionAdmin(questions);
                 var replacement = call(controller, "startQuestionOperation", null);
-                assertEquals(false, call(controller, "canCompleteQuestionOperation", oldOperation));
+                assertFalse((boolean) call(controller, "canCompleteQuestionOperation", oldOperation));
                 call(controller, "finishQuestionOperation", oldOperation);
-                assertEquals(true, field(controller, "questionAnalysisBusy"));
-                assertEquals(true, call(controller, "canCompleteQuestionOperation", replacement));
+                assertTrue((boolean) field(controller, "questionAnalysisBusy"));
+                assertTrue((boolean) call(controller, "canCompleteQuestionOperation", replacement));
                 call(controller, "finishQuestionOperation", replacement);
-                assertEquals(false, field(controller, "questionAnalysisBusy"));
+                assertFalse((boolean) field(controller, "questionAnalysisBusy"));
             } finally {
                 frame.dispose();
             }

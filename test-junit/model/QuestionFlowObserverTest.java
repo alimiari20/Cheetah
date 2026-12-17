@@ -1019,7 +1019,7 @@ class QuestionFlowObserverTest {
                     poll.stop();
                 }
                 if (failure.get() != null) throw new AssertionError(failure.get());
-                assertTrue(openedAt[0] != 0, "Question dialog never opened");
+                assertNotEquals(0, openedAt[0], "Question dialog never opened");
                 assertEquals(!ownerAi, answeredManually[0]);
                 assertEquals(2, fixture.events.size());
                 var answer = assertInstanceOf(GameEvent.QuestionAnswered.class, fixture.events.get(0));
