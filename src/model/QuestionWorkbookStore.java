@@ -301,7 +301,7 @@ final class QuestionWorkbookStore {
     }
 
     private static void replace(Path source, Path target) throws IOException {
-        Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        FileReplacement.replace(source, target);
     }
 
     private void discardPending() throws IOException {

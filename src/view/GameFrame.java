@@ -155,7 +155,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         Rectangle r=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         setSize(Math.min(1390,r.width),Math.min(910,r.height));
-        setMinimumSize(new Dimension(Math.min(890,r.width),Math.min(670,r.height)));
+        Dimension smallest=new Dimension(Math.min(890,r.width),Math.min(670,r.height));
+        setMinimumSize(smallest);
+        keepAtLeast(smallest);
         setLocationRelativeTo(null);
         screens.add(new PlayerMenuPage(
                 () -> actions.newGame(), () -> actions.history(),
@@ -297,8 +299,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         rightBottomPlayers.setLayout(new BoxLayout(rightBottomPlayers,BoxLayout.Y_AXIS));
         // Hebrew swaps the two columns: the cards move so each one still stands on its castle's side
         Messages.bind(rightBottomPlayers,()->{if(clockSession!=null)SwingUtilities.invokeLater(()->{if(clockSession!=null)updatePlayers(clockSession);});});
-        JPanel diceCard=new UiKit.GlassCard(new GridBagLayout());
-        diceCard.setBorder(new EmptyBorder(12,12,12,12));
+        JPanel diceCard=UiKit.transparent(new GridBagLayout());
         GridBagConstraints c=new GridBagConstraints();
         c.gridx=0;c.fill=GridBagConstraints.HORIZONTAL;c.weightx=1;c.insets=new Insets(0,0,8,0);
         JLabel diceTitle=UiKit.goldLabel("REGULAR DIE");diceTitle.setHorizontalAlignment(SwingConstants.CENTER);
@@ -327,9 +328,12 @@ public final class GameFrame extends JFrame implements GameObserver {
         instruction.setHorizontalAlignment(SwingConstants.CENTER);instruction.setFont(Theme.font(14,Font.BOLD));
         c.insets=new Insets(10,0,4,0);diceCard.add(instruction,c);
         rollButton.setPreferredSize(new Dimension(190,46));
-        c.insets=new Insets(8,0,8,0);diceCard.add(rollButton,c);
         c.insets=new Insets(0,0,0,0);c.weighty=1;diceCard.add(Box.createVerticalGlue(),c);
-        root.add(sideColumn(gameTopLeft,leftPlayers,FitWidthPanel.scroll(diceCard),leftBottomPlayers),BorderLayout.LINE_START);   // scrolls if big text makes it taller than the window
+        // the dice scroll if big text or a low window leaves too little room; the roll button under them is always visible
+        JPanel turnCard=new UiKit.GlassCard(new BorderLayout(0,4));
+        turnCard.setBorder(new EmptyBorder(12,12,12,12));
+        turnCard.add(FitWidthPanel.scroll(diceCard),BorderLayout.CENTER);turnCard.add(rollButton,BorderLayout.SOUTH);
+        root.add(sideColumn(gameTopLeft,leftPlayers,turnCard,leftBottomPlayers),BorderLayout.LINE_START);
 
         // right side: players + the history of the game, as long as there is room
         JPanel historyCard=new UiKit.GlassCard(new BorderLayout(0,6));
@@ -508,6 +512,20 @@ public final class GameFrame extends JFrame implements GameObserver {
     /** Width of a side column: a little wider with bigger text (accessibility), so the board keeps most of the room. */
     static int columnWidth(){return (int)Math.round(236*(1+(Math.min(TextScale.textFactor(),2)-1)*.3));}
     /** Side column: a row of controls and the top players, the given card fills the middle, the bottom players at the foot. */
+    /**
+     * On a screen with a scale of 150% Java gives Windows the smallest size without the scale, so the window could
+     * become a third smaller than planned. A short moment after the last change it grows back to the smallest size.
+     */
+    private void keepAtLeast(Dimension smallest){
+        Timer restore=new Timer(150,e->{
+            if(getExtendedState()==NORMAL && (getWidth()<smallest.width || getHeight()<smallest.height))
+                setSize(Math.max(getWidth(),smallest.width),Math.max(getHeight(),smallest.height));
+        });
+        restore.setRepeats(false);
+        addComponentListener(new ComponentAdapter(){
+            @Override public void componentResized(ComponentEvent e){restore.restart();}
+        });
+    }
     private static JPanel sideColumn(JPanel controls,JPanel players,JComponent card,JPanel bottomPlayers){
         JPanel column=new JPanel(new BorderLayout(0,12)){
             @Override public Dimension getPreferredSize(){return new Dimension(columnWidth(),400);}

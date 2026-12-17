@@ -1,5 +1,6 @@
 package security;
 
+import model.FileReplacement;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
@@ -45,7 +46,7 @@ public final class AdminCredentialRepository {
         Path temp = Files.createTempFile(file.getParent(), "admin-credentials-", ".tmp");
         try {
             Files.write(temp, encodeAccount(TWO_FACTOR_HEADER, account));
-            Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplacement.replace(temp, file);
             SecurityProjection.changed(file);
         } finally {
             Files.deleteIfExists(temp);

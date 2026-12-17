@@ -1,10 +1,10 @@
 
 package security;
 
+import model.FileReplacement;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 
 public final class AdminLockoutRepository {
@@ -68,12 +68,7 @@ public final class AdminLockoutRepository {
                     )
             );
 
-            Files.move(
-                    temp,
-                    file,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING
-            );
+            FileReplacement.replace(temp, file);
             SecurityProjection.changed(file);
         } finally {
             Files.deleteIfExists(temp);

@@ -295,7 +295,7 @@ public final class ReplayRepository {
 
     private static void publish(Path temporary, Path destination) throws IOException {
         try {
-            Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            FileReplacement.replace(temporary, destination);
         } catch (AtomicMoveNotSupportedException ex) {
             Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
         }

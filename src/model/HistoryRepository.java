@@ -34,7 +34,7 @@ public final class HistoryRepository {
     private final AtomicReplace atomicReplace;
 
     public HistoryRepository(Path file) {
-        this(file, (from, to) -> Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
+        this(file, FileReplacement::replace);
     }
 
     HistoryRepository(Path file, AtomicReplace atomicReplace) {

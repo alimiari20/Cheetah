@@ -5,8 +5,11 @@ import model.Difficulty;
 import model.GameEngine;
 import model.PlayerColor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
@@ -90,6 +93,88 @@ class GameScreenLayoutTest {
                 frame.dispose();
             }
         });
+    }
+
+    // GL-07: in a low window the dice can scroll, but the button for rolling them never leaves the screen
+    @ParameterizedTest
+    @ValueSource(ints = {670, 560, 450})
+    void theRollButtonIsCompletelyVisibleInALowWindow(int height) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless(), "Requires the game window");
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var frame = new GameFrame();
+            try {
+                showHardGame(frame);
+                frame.pack();
+                shrinkLikeWindows(frame, height);
+                frame.validate();
+                var roll = (javax.swing.JButton) field(frame, "rollButton").get(frame);
+                assertTrue(roll.getHeight() > 0, "the button has a place on the screen");
+                assertEquals(new java.awt.Rectangle(roll.getSize()), roll.getVisibleRect());
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            } finally {
+                frame.dispose();
+            }
+        });
+    }
+
+    // GL-09: at the smallest size the whole turn card fits, so no scroll bar is needed (fonts differ on other systems)
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void atTheSmallestSizeTheDiceFitWithoutAScrollBar() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless(), "Requires the game window");
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var frame = new GameFrame();
+            try {
+                showHardGame(frame);
+                frame.pack();
+                frame.setMinimumSize(null);
+                frame.setSize(890, 670);
+                frame.validate();
+                var dice = (java.awt.Component) field(frame, "regularFace").get(frame);
+                var scroll = (javax.swing.JScrollPane) javax.swing.SwingUtilities
+                        .getAncestorOfClass(javax.swing.JScrollPane.class, dice);
+                assertFalse(scroll.getVerticalScrollBar().isVisible());
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            } finally {
+                frame.dispose();
+            }
+        });
+    }
+
+    // GL-08: Windows ignores the screen scale for the smallest size, so the window restores it itself
+    @Test
+    void aWindowThatBecameTooSmallReturnsToTheSmallestSize() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless(), "Requires the game window");
+        var frame = new GameFrame[1];
+        var smallest = new java.awt.Dimension[1];
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            frame[0] = new GameFrame();
+            smallest[0] = frame[0].getMinimumSize();
+            shrinkLikeWindows(frame[0], 450);
+        });
+        try {
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+                while (!smallest[0].equals(frame[0].getSize())) Thread.sleep(20);
+            }, "the window should grow back to its smallest size");
+        } finally {
+            javax.swing.SwingUtilities.invokeAndWait(frame[0]::dispose);
+        }
+    }
+
+    private static void showHardGame(GameFrame frame) {
+        var game = new GameEngine(new BoardRepository())
+                .start(Difficulty.HARD, List.of("Red", "Green", "Yellow", "Blue"), 0, List.of(RED, GREEN, YELLOW, BLUE));
+        frame.observeSession(game, () -> false);
+        frame.showGame();
+        frame.render(game);
+    }
+
+    /** Makes the window smaller than its smallest size, as Windows allows on a screen with a scale of 150%. */
+    private static void shrinkLikeWindows(GameFrame frame, int height) {
+        frame.setMinimumSize(null);
+        frame.setSize(600, height);
     }
 
     private static PlayerColor cardColour(java.awt.Component card) {

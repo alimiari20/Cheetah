@@ -1,5 +1,6 @@
 package security;
 
+import model.FileReplacement;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -86,7 +87,7 @@ public final class AdminEmailRepository {
         try {
             Files.writeString(temporary, email, StandardCharsets.UTF_8);
             try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                FileReplacement.replace(temporary, file);
             } catch (AtomicMoveNotSupportedException ex) {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
             }
