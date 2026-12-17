@@ -14,6 +14,8 @@
     <property name="semantic.model.variant" value="model_quint8_avx2.onnx"/>
     <property name="semantic.model.sha256" value="98a01d88b7de996cdea58c32ca71208c09968d143798814b2ea09d3439dc334f"/>
     <property name="semantic.external.classpath" value=""/>
+    <!-- Runtime libraries of the packaged JAR (its manifest Class-Path), the runtime dependencies pom.xml resolves. -->
+    <property name="runtime.libraries" value="sqlite-jdbc-3.49.1.0.jar,onnxruntime-1.22.0.jar,tokenizers-0.33.0.jar,api-0.33.0.jar,gson-2.13.1.jar,error_prone_annotations-2.38.0.jar,jna-5.14.0.jar,commons-compress-1.27.1.jar,commons-codec-1.17.1.jar,commons-io-2.16.1.jar,slf4j-api-2.0.17.jar"/>
     <path id="semantic.libraries">
         <pathelement path="${semantic.external.classpath}"/>
         <fileset dir="${semantic.dir}/lib" includes="*.jar" erroronmissingdir="false"/>
@@ -37,6 +39,7 @@
         <semantic-library group="ai/djl/huggingface" artifact="tokenizers" version="0.33.0"/>
         <semantic-library group="ai/djl" artifact="api" version="0.33.0"/>
         <semantic-library group="com/google/code/gson" artifact="gson" version="2.13.1"/>
+        <semantic-library group="com/google/errorprone" artifact="error_prone_annotations" version="2.38.0"/>
         <semantic-library group="net/java/dev/jna" artifact="jna" version="5.14.0"/>
         <semantic-library group="org/apache/commons" artifact="commons-compress" version="1.27.1"/>
         <semantic-library group="commons-codec" artifact="commons-codec" version="1.17.1"/>
@@ -175,6 +178,18 @@
         <java classname="model.AiSpecialFlowTests" fork="true" failonerror="true">
             <classpath><path refid="standalone.classes"/></classpath>
         </java>
+        <java classname="model.AiDialogDecisionTests" fork="true" failonerror="true">
+            <classpath><path refid="standalone.classes"/></classpath>
+        </java>
+        <java classname="model.AiLateCallbackTests" fork="true" failonerror="true">
+            <classpath><path refid="standalone.classes"/></classpath>
+        </java>
+    </target>
+
+    <target name="test-gameplay-desktop" depends="test">
+        <java classname="model.ContinuousGameIntegrationTests" fork="true" failonerror="true">
+            <classpath><path refid="standalone.classes"/></classpath>
+        </java>
     </target>
 
     <target name="test-tutorial-desktop" depends="test">
@@ -183,7 +198,7 @@
         </java>
     </target>
 
-    <target name="test-all" depends="test-tutorial-desktop,test-ai-desktop,test-semantic-desktop,test-admin-setup-desktop"/>
+    <target name="test-all" depends="test-tutorial-desktop,test-ai-desktop,test-gameplay-desktop,test-semantic-desktop,test-admin-setup-desktop"/>
 
     <target name="test-admin-setup-desktop" depends="test">
         <java classname="view.AdminSetupWorkflowTests" fork="true" failonerror="true">
@@ -218,8 +233,20 @@
         <fail message="SQLite JDBC is missing. Run ant prepare-question-ai before assembly.">
             <condition><not><available file="${semantic.dir}/lib/sqlite-jdbc-3.49.1.0.jar"/></not></condition>
         </fail>
+        <pathconvert property="runtime.missing" pathsep=", ">
+            <restrict xmlns:rsel="antlib:org.apache.tools.ant.types.resources.selectors">
+                <filelist dir="${semantic.dir}/lib" files="${runtime.libraries}"/>
+                <rsel:not><rsel:exists/></rsel:not>
+            </restrict>
+            <mapper type="flatten"/>
+        </pathconvert>
+        <fail message="Runtime libraries are missing: ${runtime.missing}. Run ant prepare-question-ai before assembly.">
+            <condition><length string="${runtime.missing}" when="greater" length="0"/></condition>
+        </fail>
         <mkdir dir="${dist.dir}"/>
-        <copy todir="${dist.dir}/lib"><fileset dir="${semantic.dir}/lib" includes="*.jar"/></copy>
+        <!-- dist/lib holds exactly the runtime libraries, so the manifest names each of them and nothing stale -->
+        <delete dir="${dist.dir}/lib"/>
+        <copy todir="${dist.dir}/lib"><filelist dir="${semantic.dir}/lib" files="${runtime.libraries}"/></copy>
         <copy todir="${dist.dir}/model"><fileset dir="${semantic.dir}/model"/></copy>
         <manifestclasspath property="semantic.manifest.classpath" jarfile="${dist.dir}/CheetahLudo.jar">
             <classpath><fileset dir="${dist.dir}/lib" includes="*.jar"/></classpath>
