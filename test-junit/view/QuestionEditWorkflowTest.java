@@ -856,4 +856,19 @@ class QuestionEditWorkflowTest {
             active.set(null, previous);
         }
     }
+
+    @Test
+    void savingAgainAfterAnAddEditsTheSameQuestion() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            click("add", null);
+            enterDraft();
+            click("save", null);
+            ((JTextArea) control("prompt")).setText("Which test double records every call?");
+            click("save", null);
+        });
+        var saved = new QuestionRepository().list();
+        assertEquals(bank.size() + 1, saved.size(), "The correction must not add a second question");
+        assertEquals("Which test double records every call?", saved.get(saved.size() - 1).text());
+        assertEquals(bank, saved.subList(0, bank.size()));
+    }
 }

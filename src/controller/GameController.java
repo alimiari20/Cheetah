@@ -38,6 +38,20 @@ public final class GameController
     private final HistoryRepository history;
     private final ReplayRepository replays;
     private ReplayRecorder recorder;
+    private database.ProfileData.Checkpoint checkpoint;
+
+    private void storeCheckpoint() {
+        if (checkpoint==null || session==null || session.phase()==GameSession.Phase.FINISHED) return;
+        var state=session.checkpoint(playerControls,delegatedEffects);
+        questions.checkpoint(state);
+        view.checkpointClock(state);
+        checkpoint.save(state);
+    }
+
+    private void closeCheckpoint() {
+        if (checkpoint!=null) checkpoint.close();
+        checkpoint=null;
+    }
     private long replayRequest;
 
     private final Random random;
@@ -134,6 +148,8 @@ public final class GameController
         questions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
         session = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
 
+        closeCheckpoint();
+        checkpoint = history.checkpoint(session);
         matchSaved = false;
         handledCompletion = null;
         playerControls.clear();
@@ -300,6 +316,7 @@ view.setOpponentSelectionIds(Set.of());
     private void abandonUnfinishedMatch() {
         if (!view.isGameVisible() || session == null || session.phase() == GameSession.Phase.FINISHED) return;
         aiDelay.stop();
+        closeCheckpoint();
         session = null;
         recorder = null;
         questions = null;
@@ -358,8 +375,10 @@ view.setOpponentSelectionIds(Set.of());
     /** Tells the match when the pause screen opens or closes, so paused time is not counted as play time. */
     private void syncPauseClock() {
         if (session == null) return;
+        boolean changed = session.clockPaused()!=view.isPaused();
         if (view.isPaused()) session.pauseClock(java.time.Instant.now());
         else session.resumeClock(java.time.Instant.now());
+        if (changed && actionDepth==0) storeCheckpoint();
     }
 
     private void runAiTurn() {
@@ -637,6 +656,10 @@ view.setOpponentSelectionIds(Set.of());
                             return;
                         }
                         refreshQuestionEditor();
+                        if (pending.baseline().stream().noneMatch(q -> q.id().equals(question.id()))) {
+                            // Select the added question, so saving again edits it instead of adding a copy.
+                            view.reloadQuestionForReview(editorQuestions, question.id());
+                        }
                         Dialogs.showMessageDialog(view, pending.textOnly()
                                 ? "Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked."
                                 : "Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
@@ -1199,6 +1222,7 @@ private void resolveSpecial(
             try {
                 var entry = history.save(session);
                 matchSaved = true;
+                closeCheckpoint();
                 info = saveReplay(entry);
                 break;
             } catch (IOException | SecurityException ex) {
@@ -1401,7 +1425,10 @@ private void resolveSpecial(
             view.showError(ex);
 
         } finally {
-            if (--actionDepth == 0 && finished) gameAvailabilityChanged();
+            if (--actionDepth == 0 && finished) {
+                gameAvailabilityChanged();
+                if (view.isGameVisible()) storeCheckpoint();
+            }
         }
 
     }

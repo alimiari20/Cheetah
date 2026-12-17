@@ -75,4 +75,38 @@ class QuestionAnswerVisibilityTest {
         DatabaseManager.start(directory);
         assertEquals(rows, new QuestionRepository(repo.workbookPath()).list());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\u00a0", "\u200b", "\u2800", "\u200f\u200d"})
+    void rejectsInvisibleTextInEveryOtherField(String hidden) throws Exception {
+        var rows = new ArrayList<>(QuestionRepository.readBundledWorkbook());
+        var q = rows.get(0);
+        var he = q.hebrew();
+        var invalid = java.util.Map.of(
+                "category", new Question(q.id(), q.difficulty(), hidden, q.text(), q.choices(),
+                        q.correctIndex(), q.explanation(), he),
+                "prompt", new Question(q.id(), q.difficulty(), q.category(), hidden, q.choices(),
+                        q.correctIndex(), q.explanation(), he),
+                "explanation", new Question(q.id(), q.difficulty(), q.category(), q.text(), q.choices(),
+                        q.correctIndex(), hidden, he),
+                "Hebrew prompt", q.withHebrew(new QuestionTranslation(hidden, he.choices(), he.explanation())),
+                "Hebrew explanation", q.withHebrew(new QuestionTranslation(he.prompt(), he.choices(), hidden)));
+        assertAll(invalid.entrySet().stream().map(field -> () -> {
+            var edited = new ArrayList<>(rows);
+            edited.set(0, field.getValue());
+            assertThrows(IllegalArgumentException.class, () -> QuestionRepository.validate(edited), field.getKey());
+        }));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"M VC\u200b", "\u200fm vc", "M\u00a0VC", "M V\u2060C"})
+    void rejectsAnswersThatLookTheSame(String lookalike) throws Exception {
+        var rows = new ArrayList<>(QuestionRepository.readBundledWorkbook());
+        var q = rows.get(0);
+        for (boolean translated : List.of(false, true)) {
+            var edited = new ArrayList<>(rows);
+            edited.set(0, changed(changed(q, "M VC", translated, true), lookalike, translated, false));
+            assertThrows(IllegalArgumentException.class, () -> QuestionRepository.validate(edited));
+        }
+    }
 }

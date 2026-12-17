@@ -45,8 +45,16 @@ public final class QuestionRepository {
         if (restoring) {
             for (String name : List.of("questions.xlsx", "questions.backup.xlsx", "questions.pending.xlsx")) {
                 Path file = directory.resolve(name);
-                if (QuestionWorkbookStore.exists(file) && !Arrays.equals(sealed, QuestionWorkbookStore.readFile(file)))
-                    throw new IOException("Conflicting workbook preserved: " + name);
+                if (!QuestionWorkbookStore.exists(file)) continue;
+                byte[] local = QuestionWorkbookStore.readFile(file);
+                if (Arrays.equals(sealed,local)) continue;
+                try { QuestionWorkbook.verify(bank,local); }
+                catch (IOException damaged) {
+                    // The candidate has already authenticated with this profile's key.
+                    // The workbook store quarantines damaged files before publication.
+                    continue;
+                }
+                throw new IOException("Conflicting workbook preserved: " + name);
             }
         }
     }
@@ -385,16 +393,38 @@ public final class QuestionRepository {
     public static void validate(List<Question> questions) {
         validateStoredQuestions(questions);
         for (Question q : questions) {
-            if (q.choices().stream().anyMatch(QuestionRepository::invisibleAnswer)
-                    || (q.hebrew() != null && q.hebrew().choices().stream().anyMatch(QuestionRepository::invisibleAnswer))) {
+            if (hasInvisibleText(q.choices(), q.category(), q.text(), q.explanation())
+                    || (q.hebrew() != null && hasInvisibleText(q.hebrew().choices(),
+                            q.hebrew().prompt(), q.hebrew().explanation()))) {
                 throw new IllegalArgumentException("Every question needs a category, prompt, explanation and four answers.");
+            }
+            if (looksRepeated(q.choices())) {
+                throw new IllegalArgumentException("Question " + q.id()
+                        + " must have four distinct answers (ignoring case and surrounding whitespace).");
+            }
+            if (q.hebrew() != null && looksRepeated(q.hebrew().choices())) {
+                throw new IllegalArgumentException("A translation requires four distinct answers.");
             }
         }
     }
 
+    private static boolean hasInvisibleText(List<String> choices, String... fields) {
+        return choices.stream().anyMatch(QuestionRepository::invisible)
+                || Arrays.stream(fields).anyMatch(QuestionRepository::invisible);
+    }
+
+    /** True when two answers look the same on the screen, because they differ only in hidden characters. */
+    private static boolean looksRepeated(List<String> choices) {
+        return choices.stream().map(QuestionRepository::visibleForm).distinct().count() != choices.size();
+    }
+
+    private static String visibleForm(String answer) {
+        return answer.replaceAll("\\p{Cf}", "").replaceAll("\\p{Zs}", " ").strip().toLowerCase(Locale.ROOT);
+    }
+
     // Check for a visible base character without changing the stored text or its directionality.
-    private static boolean invisibleAnswer(String answer) {
-        return answer.codePoints().allMatch(cp -> switch (Character.getType(cp)) {
+    private static boolean invisible(String text) {
+        return text.codePoints().allMatch(cp -> switch (Character.getType(cp)) {
             case Character.CONTROL, Character.FORMAT, Character.SPACE_SEPARATOR,
                  Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.NON_SPACING_MARK,
                  Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> true;

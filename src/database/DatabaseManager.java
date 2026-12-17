@@ -11,6 +11,8 @@ public final class DatabaseManager {
     final java.util.Set<Integer> recordings = java.util.concurrent.ConcurrentHashMap.newKeySet();
     final java.util.concurrent.atomic.AtomicInteger highestGame = new java.util.concurrent.atomic.AtomicInteger();
 
+    final java.util.Set<Integer> translated = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public boolean hasTranslation(int id) { return translated.contains(id); }
     public boolean hasReplay(int id) { return recordings.contains(id); }
     public int highestGameId() { return highestGame.get(); }
     private volatile java.util.List<model.Question> questions = java.util.List.of();
@@ -34,15 +36,21 @@ public final class DatabaseManager {
             try (var s = c.createStatement(); var r = s.executeQuery("SELECT max(id) FROM games")) {
                 if (r.next()) highestGame.set(r.getInt(1));
             }
-            try (var s = c.createStatement(); var r = s.executeQuery("SELECT game FROM replays")) {
-                while (r.next()) recordings.add(r.getInt(1));
+            try (var s = c.createStatement(); var r = s.executeQuery("SELECT game,hebrew IS NOT NULL FROM replays")) {
+                while (r.next()) {
+                    recordings.add(r.getInt(1));
+                    if (r.getBoolean(2)) translated.add(r.getInt(1));
+                }
             }
             return null;
         });
     }
 
     public static void start(Path directory) throws IOException {
-        active = new DatabaseManager(directory);
+        var db = DatabaseBackup.openProfile(directory.toAbsolutePath().normalize());
+        active = db;
+        ProfileData.install(db);
+        security.SecurityProjection.sync(db,db.directory());
     }
 
     public static DatabaseManager forFile(Path path) {

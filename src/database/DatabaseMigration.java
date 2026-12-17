@@ -24,6 +24,34 @@ final class DatabaseMigration {
         CREATE TABLE security_events(id INTEGER PRIMARY KEY, admin INTEGER REFERENCES administrators, kind TEXT NOT NULL, occurred TEXT NOT NULL);
         """;
 
+    // Keep the v2 file contract for existing readers. user_version tracks additive profile extensions.
+    static int extension(Statement s) throws SQLException {
+        try (var r = s.executeQuery("PRAGMA user_version")) {
+            if (!r.next() || r.getInt(1)<0 || r.getInt(1)>1) throw new SQLException("Unsupported profile revision");
+            return r.getInt(1);
+        }
+    }
+
+    static void extend(Statement s) throws SQLException {
+        if (extension(s)==1) return;
+        s.execute("ALTER TABLE administrators ADD COLUMN email TEXT");
+        s.execute("ALTER TABLE administrator_lockouts ADD COLUMN code_failures INTEGER CHECK(code_failures BETWEEN 0 AND 5)");
+        s.execute("ALTER TABLE administrator_lockouts ADD COLUMN code_until INTEGER");
+        s.execute("ALTER TABLE security_events ADD COLUMN method TEXT");
+        s.execute("ALTER TABLE security_events ADD COLUMN success INTEGER CHECK(success IN (0,1))");
+        s.execute("ALTER TABLE security_events ADD COLUMN occurrence INTEGER");
+        s.execute("CREATE UNIQUE INDEX audit_occurrences ON security_events(occurred,kind,method,success,occurrence)");
+        s.execute("ALTER TABLE replays ADD COLUMN hebrew BLOB");
+        s.execute("""
+                CREATE TABLE profile_content(name TEXT PRIMARY KEY NOT NULL, payload BLOB NOT NULL,
+                    digest BLOB NOT NULL CHECK(length(digest)=32))""");
+        s.execute("""
+                CREATE TABLE match_checkpoints(match_id TEXT PRIMARY KEY NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+                    started TEXT NOT NULL, captured TEXT NOT NULL, difficulty TEXT NOT NULL, board BLOB NOT NULL,
+                    state BLOB NOT NULL, digest BLOB NOT NULL CHECK(length(digest)=32))""");
+        s.execute("PRAGMA user_version=1");
+    }
+
     static void install(Connection c) throws SQLException {
         try (var s = c.createStatement()) {
             for (String sql : V1.strip().split(";")) s.execute(sql);

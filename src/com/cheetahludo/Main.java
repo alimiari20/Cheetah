@@ -91,7 +91,11 @@ public final class Main {
 
     private static String prepareQuestionBank() {
         try {
-            return new QuestionRepository().loadForPlay().recovered()
+            var bank = new QuestionRepository();
+            var loaded = bank.loadForPlay();
+            var db = database.DatabaseManager.forFile(bank.workbookPath());
+            if (db != null) database.ProfileSync.startBackups(db);
+            return loaded.recovered()
                     ? "The question workbook was recovered from its authenticated backup." : null;
         } catch (IOException failure) {
             return failure.getMessage();
@@ -141,6 +145,7 @@ public final class Main {
         System.out.println("Recovery workbook: " + questions.backupPath());
         try {
             var active = questions.loadForPlay();
+            database.DatabaseBackup.rotate(database.DatabaseManager.forFile(questions.workbookPath()));
             System.out.println("Questions loaded: " + active.questions().size());
             System.out.println("Recovered from backup: " + active.recovered());
         } catch (IOException invalid) {

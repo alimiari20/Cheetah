@@ -75,6 +75,14 @@ public final class QuestionBank {
         }
     }
 
+    public void checkpoint(Properties fields) {
+        remaining.forEach((level,available) -> {
+            String key="remaining."+level.name()+".";
+            fields.setProperty(key+"count",Integer.toString(available.size()));
+            for (int i=0;i<available.size();i++) fields.setProperty(key+i,available.get(i).id());
+        });
+    }
+
     public int total() { return bank.values().stream().mapToInt(List::size).sum(); }
 
     private static List<Question> bundledQuestions() {

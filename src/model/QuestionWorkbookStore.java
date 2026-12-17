@@ -62,10 +62,21 @@ final class QuestionWorkbookStore {
             // Legacy databases without a checkpoint must agree with the authenticated file.
             if (snapshot != null && !exists(primary) && !exists(backup))
                 throw new IOException("Missing question checkpoint and recovery workbooks");
+            if (!exists(pending) && exists(primary) && exists(backup)) {
+                List<Question> questions = null;
+                try { questions = parse(readFile(primary)); }
+                catch (IOException damaged) { /* loadLocked checks the recovery copy below */ }
+                if (questions != null) rejectConflictingCopy(backup,questions);
+            }
             var imported = loadLocked();
             if (snapshot != null && !snapshot.questions().equals(imported.questions()))
                 throw new IOException("Conflicting questions preserved. Restore the authenticated checkpoint.");
-            var rows = QuestionStore.commit(db, imported.questions(), readFile(primary));
+            byte[] image = readFile(primary);
+            var rows = QuestionStore.commit(db, imported.questions(), image);
+            if (!matches(backup,image)) {
+                preserveCopy(backup);
+                publishSealed(image);
+            }
             return new QuestionRepository.GameplayQuestions(rows, imported.recovered());
         }
         // The signed image and normalized rows commit together. Never sign unverified SQL rows.
@@ -84,6 +95,7 @@ final class QuestionWorkbookStore {
             }
             if (exists(pending) && !matches(pending, sealed)) preserveCopy(pending);
             if (exists(primary) && !matches(primary, sealed)) preserveCopy(primary);
+            if (exists(backup) && !matches(backup, sealed)) preserveCopy(backup);
             publishSealed(sealed);
             repaired = true;
         }
@@ -235,7 +247,10 @@ final class QuestionWorkbookStore {
                 if (db == null) authorize.run();
                 replace(newPrimary, pending);
                 if (db != null) {
-                    try { QuestionStore.commit(db, replacement, sealed, authorize); }
+                    try {
+                        QuestionStore.commit(db, replacement, sealed, authorize);
+                        database.ProfileSync.snapshot(db);
+                    }
                     catch (SecurityException denied) {
                         Files.deleteIfExists(pending);
                         throw denied;
