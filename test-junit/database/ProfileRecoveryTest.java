@@ -65,10 +65,10 @@ class ProfileRecoveryTest {
         history.reconcile();
         Files.delete(csv);
         history.reconcile();
-        assertEquals(header+first,Files.readString(csv));
+        assertEquals((header+first).lines().toList(),Files.readAllLines(csv));
         Files.writeString(csv,header+second+"bad row\n");
         history.reconcile();
-        assertEquals(header+first+second,Files.readString(csv));
+        assertEquals((header+first+second).lines().toList(),Files.readAllLines(csv));
         assertEquals(2,MatchStore.history(db).size());
         Files.delete(dir.resolve("cheetah.db"));
         var rebuilt = start();
@@ -100,7 +100,7 @@ class ProfileRecoveryTest {
         String intact = HistoryRepository.HEADER + "\n1,easy,10/12/2026; 10:11:12,A,B,,,00:01:02\n";
         Files.writeString(csv,intact+"2,easy,\"unfinished");
         new HistoryRepository(csv).reconcile();
-        assertEquals(intact,Files.readString(csv));
+        assertEquals(intact.lines().toList(),Files.readAllLines(csv));
         assertEquals(1,MatchStore.history(db).size());
     }
 
