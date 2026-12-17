@@ -68,8 +68,19 @@ public final class QuestionRepository {
 
     public record GameplayQuestions(List<Question> questions, boolean recovered) {}
 
+    /** Loads the questions for a game. An unchanged bank of an older version is first replaced by the new one. */
     public GameplayQuestions loadForPlay() throws IOException {
-        return store.load();
+        var loaded = store.load();
+        if (!BundledQuestionVersions.isOlderVersion(loaded.questions())) return loaded;
+        try {
+            store.save(loaded.questions(), readBundledWorkbook(), () -> {});
+        } catch (IOException failure) {
+            // The old questions are still valid, so the game can be played with them.
+            System.getLogger(QuestionRepository.class.getName()).log(System.Logger.Level.WARNING,
+                    "The new questions could not be saved.", failure);
+        }
+        var current = store.load();
+        return new GameplayQuestions(current.questions(), loaded.recovered());
     }
 
     private List<Question> initialQuestions() throws IOException {

@@ -81,7 +81,7 @@ Use **Admin Dashboard → Account Settings** to see the code status and change o
 
 The password and code use independent salts and PBKDF2-HMAC-SHA256 with 600,000 iterations. The local account uses `${user.home}/.cheetah-ludo/admin.credentials`. The password and code each have a five-attempt limit and a five-minute lockout that survives restarts. The profile email is informational. Lost codes cannot be recovered from their hashes, so keep a secure copy. Anyone who controls the operating-system user profile or can modify the JAR can replace the local application or its state.
 
-The 36 original Excel questions are bundled. Your locally edited question bank is read at the start of a new game.
+The 40 original Excel questions are bundled. Your locally edited question bank is read at the start of a new game. A computer that still has the unchanged questions of an older version gets the new ones on the next start; a question bank that an administrator edited is never replaced.
 
 ## Where to edit (strict MVC)
 

@@ -111,7 +111,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         add=MenuStyle.button("+ NEW QUESTION",false,this::beginNew);
         upper.add(add,BorderLayout.LINE_END);
         outer.add(upper,BorderLayout.NORTH);
-        JPanel form=UiKit.transparent();form.setLayout(new BoxLayout(form,BoxLayout.Y_AXIS));
+        JPanel form=UiKit.transparent();form.setLayout(new BoxLayout(form,BoxLayout.PAGE_AXIS));
         form.add(label("DIFFICULTY"));
         form.add(difficulty);
         suggest=MenuStyle.button("AI Suggest Difficulty",false,()->suggestAction.analyze(
@@ -141,6 +141,8 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         form.add(label("HEBREW EXPLANATION"));
         form.add(scroll(hebrewExplanation,62));
         Messages.bind(hebrewExplanation, () -> hebrewExplanation.setComponentOrientation(ComponentOrientation.RIGHT_TO_LEFT));
+        // One alignment for every part, otherwise BoxLayout moves the titles away from their fields.
+        for(Component part:form.getComponents())((JComponent)part).setAlignmentX(Component.LEFT_ALIGNMENT);
         JScrollPane formScroll=new JScrollPane(form);formScroll.setOpaque(false);formScroll.getViewport().setOpaque(false);
         formScroll.setBorder(BorderFactory.createEmptyBorder());formScroll.getVerticalScrollBar().setUnitIncrement(16);
         outer.add(formScroll,BorderLayout.CENTER);
