@@ -29,6 +29,42 @@ public final class ProfileData {
         }
     }
 
+    record DamagedCheckpoint(String match, long revision, byte[] digest) {}
+
+    /** Checkpoints whose stored digest no longer matches SHA-256(board || state), the check verify applies. */
+    static List<DamagedCheckpoint> damagedCheckpoints(Connection c) throws SQLException {
+        var found = new ArrayList<DamagedCheckpoint>();
+        try (var s = c.createStatement();
+             var rows = s.executeQuery("SELECT match_id,revision,board,state,digest FROM match_checkpoints")) {
+            while (rows.next()) if (!MessageDigest.isEqual(digest(rows.getBytes(3),rows.getBytes(4)),rows.getBytes(5)))
+                found.add(new DamagedCheckpoint(rows.getString(1),rows.getLong(2),rows.getBytes(5)));
+        }
+        return found;
+    }
+
+    /** Removes the listed rows only while they are unchanged and still damaged. Returns how many were removed. */
+    static int removeDamagedCheckpoints(Connection c, List<DamagedCheckpoint> damaged) throws SQLException {
+        int removed = 0;
+        try (var read = c.prepareStatement(
+                     "SELECT board,state,digest FROM match_checkpoints WHERE match_id=? AND revision=? AND digest=?");
+             var delete = c.prepareStatement(
+                     "DELETE FROM match_checkpoints WHERE match_id=? AND revision=? AND digest=?")) {
+            for (var row : damaged) {
+                for (var s : List.of(read, delete)) {
+                    s.setString(1,row.match());
+                    s.setLong(2,row.revision());
+                    s.setBytes(3,row.digest());
+                }
+                boolean stillDamaged;
+                try (var r = read.executeQuery()) {
+                    stillDamaged = r.next() && !MessageDigest.isEqual(digest(r.getBytes(1),r.getBytes(2)),r.getBytes(3));
+                }
+                if (stillDamaged) removed += delete.executeUpdate();
+            }
+        }
+        return removed;
+    }
+
     private static byte[] xml(Properties fields) throws IOException {
         var bytes = new ByteArrayOutputStream();
         fields.storeToXML(bytes,null);
