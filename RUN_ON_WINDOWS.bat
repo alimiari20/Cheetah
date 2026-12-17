@@ -12,10 +12,11 @@ echo =========================================
 echo   CHEETAH LUDO - WINDOWS DESKTOP GAME
 echo =========================================
 echo.
-set "JAR=%~dp0dist\CheetahLudo.jar"
+REM Relative to the folder entered above: Java receives no folder name, so any folder name works.
+set "JAR=dist\CheetahLudo.jar"
 if not exist "%JAR%" (
     echo ERROR: The game JAR was not found:
-    echo   "%JAR%"
+    echo   "%~dp0%JAR%"
     echo Extract ALL files from the ZIP, then retry.
     pause
     exit /b 1
