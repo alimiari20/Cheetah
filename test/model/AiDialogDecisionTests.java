@@ -450,7 +450,6 @@ public final class AiDialogDecisionTests {
         @SuppressWarnings("unchecked") var roles=(Map<PlayerColor,AiLevel>)get(controller,"playerControls");
         roles.clear();
         roles.put(PlayerColor.RED,ai);
-        ((Map<?,?>)get(controller,"delegatedEffects")).clear();
         ((Random)get(controller,"aiRandom")).setSeed(SEED);
         dice.set(script);
         set(controller,"session",game);

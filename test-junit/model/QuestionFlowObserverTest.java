@@ -958,9 +958,8 @@ class QuestionFlowObserverTest {
                 var roles = (Map<PlayerColor, AiLevel>) field("playerControls").get(fixture.controller);
                 roles.put(PlayerColor.RED, initiatorAi ? AiLevel.EASY : AiLevel.HUMAN);
                 roles.put(PlayerColor.BLUE, ownerAi ? AiLevel.HARD : AiLevel.HUMAN);
-                @SuppressWarnings("unchecked")
-                var delegates = (Map<Integer, AiLevel>) field("delegatedEffects").get(fixture.controller);
-                if (initiatorAi) delegates.put(fixture.game.temporaryEffectDepth(), AiLevel.EASY);
+                // NEW-02: the controller no longer keeps an initiator delegation for nested effects, so there is
+                // no delegation state to stage here; an AI initiator is represented by RED's control above.
 
                 long[] openedAt = {0};
                 long deadline = System.nanoTime() + (waitMillis + 7000) * 1_000_000L;

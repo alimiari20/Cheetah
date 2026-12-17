@@ -42,7 +42,7 @@ public final class GameController
 
     private void storeCheckpoint() {
         if (checkpoint==null || session==null || session.phase()==GameSession.Phase.FINISHED) return;
-        var state=session.checkpoint(playerControls,delegatedEffects);
+        var state = session.checkpoint(playerControls, Map.of());
         questions.checkpoint(state);
         view.checkpointClock(state);
         checkpoint.save(state);
@@ -58,7 +58,6 @@ public final class GameController
     private final Random aiRandom = new Random();
     private final Random questionChoiceRandom = new Random();
     private final Map<PlayerColor, AiLevel> playerControls = new EnumMap<>(PlayerColor.class);
-    private final Map<Integer, AiLevel> delegatedEffects = new HashMap<>();
     private final javax.swing.Timer aiDelay = new javax.swing.Timer(550, event -> runAiTurn());
     private int actionDepth;
 
@@ -154,7 +153,6 @@ public final class GameController
         matchSaved = false;
         handledCompletion = null;
         playerControls.clear();
-        delegatedEffects.clear();
         for (int i = 0; i < config.colors().size(); i++) {
             playerControls.put(config.colors().get(i), config.controls().get(i));
         }
@@ -322,7 +320,6 @@ view.setOpponentSelectionIds(Set.of());
         session = null;
         recorder = null;
         questions = null;
-        delegatedEffects.clear();
         playerControls.clear();
         view.setOpponentSelectionIds(Set.of());
     }
@@ -343,13 +340,17 @@ view.setOpponentSelectionIds(Set.of());
         return playerControls.getOrDefault(color, AiLevel.HUMAN);
     }
 
+    /**
+     * Control of an effect's decisions. Every nested effect belongs to the player whose piece triggered it, at any
+     * depth: a human decides for themselves and an AI decides with its own configured level, whoever started the
+     * chain. Questions use the same owner control.
+     */
     private AiLevel effectControl(PlayerColor color) {
-        return delegatedEffects.getOrDefault(session.temporaryEffectDepth(), control(color));
+        return control(color);
     }
 
     private void completeTurnEffect() {
         engine.completeMove(session);
-        delegatedEffects.keySet().removeIf(depth -> depth > session.temporaryEffectDepth());
         recorder.record(Replay.Kind.TURN);
     }
 
@@ -869,7 +870,6 @@ view.setOpponentSelectionIds(Set.of());
             }
 
             recorder.roll(engine.roll(session, random));
-            delegatedEffects.keySet().removeIf(depth -> depth > session.temporaryEffectDepth());
 
             refresh();
 
@@ -894,7 +894,6 @@ view.setOpponentSelectionIds(Set.of());
         tryAction(() -> {
 
             engine.pass(session);
-            delegatedEffects.keySet().removeIf(depth -> depth > session.temporaryEffectDepth());
             recorder.record(Replay.Kind.PASS);
 
             refresh();
@@ -932,7 +931,6 @@ view.setOpponentSelectionIds(Set.of());
         }
         tryAction(() -> {
             engine.timeOut(session);
-            delegatedEffects.keySet().removeIf(depth -> depth > session.temporaryEffectDepth());
             recorder.record(Replay.Kind.TURN);
             refresh();
             postMatchCheck();
@@ -1039,11 +1037,8 @@ private void resolveOpponentSelection(String opponentPieceId) {
         if (landing != null
                 && ("question".equals(landing.symbol())
                     || "surprise".equals(landing.symbol()))) {
+            // The displaced piece's owner now controls the nested effect (effectControl); the initiator does not.
             engine.beginOpponentEffect(session, opponentPieceId);
-            if (initiator.automated()) {
-                // Delegate forced moves and surprise choices. Questions belong to the piece owner.
-                delegatedEffects.put(session.temporaryEffectDepth(), initiator);
-            }
             recorder.record(Replay.Kind.TURN);
         }
     }

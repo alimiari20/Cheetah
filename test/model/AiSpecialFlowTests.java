@@ -307,13 +307,36 @@ public final class AiSpecialFlowTests {
                 submit.doClick(0);
             }
         });
-        if(!bonus) answerPoll.start();
+        // NEW-02: the displaced human owner rolls and moves their own nested UltraBoost; the AI initiator may not.
+        boolean[] playedByHuman={false,false};
+        var ownerPlay=new javax.swing.Timer(15,event->{
+            if(!game.hasTemporaryEffectPlayer() || game.current().color()!=PlayerColor.BLUE) return;
+            for(var window:frame.getOwnedWindows()) {
+                if(!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
+                var apply=components(dialog,javax.swing.JButton.class).stream()
+                        .filter(button->button.getText().equals(view.Messages.get("APPLY SURPRISE EFFECT  \u2192")))
+                        .findFirst();
+                if(apply.isPresent()) { apply.get().doClick(0); return; }   // the owner applies their own surprise
+            }
+            int before=game.events().size();
+            if(game.phase()==GameSession.Phase.ROLL) {
+                controller.roll();
+                if(game.events().size()!=before) playedByHuman[0]=true;
+            } else if(game.phase()==GameSession.Phase.SELECT_PIECE && playedByHuman[0]) {
+                if(game.legalPieceIds().isEmpty()) controller.pass();
+                else controller.selectPiece(game.legalPieceIds().iterator().next());
+                if(game.events().size()!=before) playedByHuman[1]=true;
+            }
+        });
+        if(!bonus) answerPoll.start(); else ownerPlay.start();
         try {
             handOff("AI forced chain affecting human "+(bonus?"UltraBoost":"question"));
         } finally {
             answerPoll.stop();
+            ownerPlay.stop();
         }
         check(bonus || answeredByHuman[0],"Human owner answered the forced question");
+        check(!bonus || playedByHuman[0] && playedByHuman[1],"Human owner rolled and moved the forced UltraBoost");
         check(!game.hasTemporaryEffectPlayer() && hero(PlayerColor.BLUE,0).pathIndex()==22,
                 "Forced move resolved and human control handed back");
         check(frames().stream().anyMatch(f->bonus ? f.kind()==Replay.Kind.ROLL && f.dice().ultraBoost()
@@ -474,7 +497,6 @@ public final class AiSpecialFlowTests {
         @SuppressWarnings("unchecked") var roles=(Map<PlayerColor,AiLevel>)get(controller,"playerControls");
         roles.clear();
         roles.put(PlayerColor.RED,ai);
-        ((Map<?,?>)get(controller,"delegatedEffects")).clear();
         ((Random)get(controller,"aiRandom")).setSeed(SEED);
         dice.set(script);
         set(controller,"session",game);
