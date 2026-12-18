@@ -1,7 +1,7 @@
 
 package security;
 
-import model.FileReplacement;
+import storage.FileReplacement;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
