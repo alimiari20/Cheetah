@@ -9,7 +9,7 @@ import java.util.Random;
 import static model.Difficulty.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class QuestionBankTest {
+class LanaQuestionBankTest {
     private static Question question(String id, Difficulty level) {
         return new Question(id, level, "Numbers", "Which number is even? " + id,
                 List.of("1", "2", "3", "5"), 1, "Two is divisible by two.");
