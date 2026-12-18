@@ -536,7 +536,6 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     /** Width of a side column: a little wider with bigger text (accessibility), so the board keeps most of the room. */
     static int columnWidth(){return (int)Math.round(236*(1+(Math.min(TextScale.textFactor(),2)-1)*.3));}
-    /** Side column: a row of controls and the top players, the given card fills the middle, the bottom players at the foot. */
     /**
      * On a screen with a scale of 150% Java gives Windows the smallest size without the scale, so the window could
      * become a third smaller than planned. A short moment after the last change it grows back to the smallest size.
@@ -551,6 +550,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             @Override public void componentResized(ComponentEvent e){restore.restart();}
         });
     }
+    /** Side column: a row of controls and the top players, the given card fills the middle, the bottom players at the foot. */
     private static JPanel sideColumn(JPanel controls,JPanel players,JComponent card,JPanel bottomPlayers){
         JPanel column=new JPanel(new BorderLayout(0,12)){
             @Override public Dimension getPreferredSize(){return new Dimension(columnWidth(),400);}

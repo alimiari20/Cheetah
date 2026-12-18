@@ -1,5 +1,6 @@
 package model;
 
+import storage.FileReplacement;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.channels.FileChannel;
