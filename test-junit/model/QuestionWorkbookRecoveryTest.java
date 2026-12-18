@@ -126,6 +126,22 @@ class QuestionWorkbookRecoveryTest {
     }
 
     @Test
+    void deniedCommitPreservesBothCopiesUntilAuthorizedRetry() throws IOException {
+        var repo = repository();
+        var original = repo.list();
+        var saved = Files.readAllBytes(repo.workbookPath());
+        var update = new ArrayList<>(original);
+        update.add(bilingual("retry", "Retry"));
+        assertThrows(SecurityException.class, () -> repo.saveIfUnchanged(original, update,
+                () -> { throw new SecurityException("Login expired"); }));
+        assertArrayEquals(saved, Files.readAllBytes(repo.workbookPath()));
+        assertArrayEquals(saved, Files.readAllBytes(repo.backupPath()));
+        assertEquals(original, repository().list());
+        assertTrue(repository().saveIfUnchanged(original, update));
+        assertEquals(update, repository().list());
+    }
+
+    @Test
     void failedWriteLeavesPrimaryIntactAndStaleConcurrentWriterCannotOverwriteWinner() throws Exception {
         var repo = repository();
         var baseline = repo.list();
