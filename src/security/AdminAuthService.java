@@ -140,7 +140,7 @@ public final class AdminAuthService {
     public record AttemptStatus(int remaining, long lockedSeconds) {}
 
     public AttemptStatus attempts(Factor factor) throws IOException {
-        var state = lockout(factor).load();
+        var state = repository.exclusive(() -> lockout(factor).load());
         long remainingMillis = Math.max(0, state.lockedUntil() - System.currentTimeMillis());
         return new AttemptStatus(remainingMillis > 0 ? 0 : MAX_ATTEMPTS - state.failedAttempts(), (remainingMillis + 999) / 1000);
     }
@@ -178,7 +178,7 @@ public final class AdminAuthService {
 
     // The salt identifies the code version observed before re-authentication.
     public byte[] codeVersion() throws IOException {
-        Credentials code = repository.load().code();
+        Credentials code = repository.exclusive(() -> repository.load().code());
         return code == null ? null : code.salt();
     }
 
