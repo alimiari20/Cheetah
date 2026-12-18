@@ -224,6 +224,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void setActions(Actions a){actions=Objects.requireNonNull(a);}
     public boolean isGameVisible(){return "GAME".equals(currentScreen);}
     private void show(String key){
+        if (!"ADMIN".equals(key) && !confirmQuestionExit()) return;
         if (isGameVisible() && !"GAME".equals(key)) stopObservingSession();
         currentScreen=key;
         if(!"REPLAY".equals(key))replayPage.close();
@@ -262,9 +263,33 @@ public final class GameFrame extends JFrame implements GameObserver {
         adminPage.reloadForReview(questions, id);
     }
     public boolean isQuestionAdminVisible(){return "ADMIN".equals(currentScreen);}
+    public boolean confirmQuestionExit(){return !isQuestionAdminVisible() || adminPage.confirmDiscard();}
+    public boolean canCompleteQuestionEdit(){return isQuestionAdminVisible() && !adminPage.decidingDiscard();}
+
+    public boolean confirmQuestionAlignment(Question proposed) {
+        var review = new StringBuilder("Check the English and Hebrew answer pairs before saving.\n");
+        for (int i = 0; i < 4; i++) {
+            review.append(i == proposed.correctIndex() ? "\nCorrect: " : "\n")
+                    .append((char) ('A' + i)).append(". ").append(proposed.choices().get(i))
+                    .append("\n").append(proposed.hebrew().choices().get(i)).append("\n");
+        }
+        var text = new JTextArea(review.toString(), 16, 42);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setEditable(false);
+        text.setCaretPosition(0);
+        return Dialogs.showConfirmDialog(this, new JScrollPane(text), "Save these answer pairs?",
+                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
+    }
+
+    @Override protected void processWindowEvent(java.awt.event.WindowEvent event) {
+        if (event.getID() == java.awt.event.WindowEvent.WINDOW_CLOSING && !confirmQuestionExit()) return;
+        super.processWindowEvent(event);
+    }
     public void setQuestionAnalysisBusy(boolean busy){adminPage.analysisBusy(busy);}
     public void applySuggestedDifficulty(Difficulty difficulty){adminPage.applySuggestedDifficulty(difficulty);}
     public void updateQuestionAdmin(List<Question> questions){adminPage.showQuestions(questions);}
+    public void showSavedQuestion(List<Question> questions, Question saved){adminPage.showSaved(questions, saved);}
 
     private void confirmExit() {
         if (UiKit.confirm(this, "Exit", "EXIT CHEETAH LUDO?",
@@ -1048,7 +1073,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         game.add(newGameMenuItem);
         JMenuItem hist=localizedMenu(new JMenuItem(),"History");hist.addActionListener(e->{if(actions!=null)actions.history();});game.add(hist);
         JMenuItem exp=localizedMenu(new JMenuItem(),"Export History");exp.addActionListener(e->{if(actions!=null)actions.exportHistory();});game.add(exp);
-        JMenuItem exit=localizedMenu(new JMenuItem(),"Exit");exit.addActionListener(e->dispose());game.add(exit);
+        JMenuItem exit=localizedMenu(new JMenuItem(),"Exit");exit.addActionListener(e->{if(confirmQuestionExit())dispose();});game.add(exit);
         JMenu help=localizedMenu(new JMenu(),"Help");JMenuItem rules=localizedMenu(new JMenuItem(),"Rules & Controls");
         rules.addActionListener(e -> { if (!isCapturePlaying()) showRules(); });
         help.add(rules);b.add(game);b.add(help);setJMenuBar(b);
@@ -1100,6 +1125,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         Messages.set(homeMenuItem,enabled ? "Admin Dashboard" : "Main Menu");
         newGameMenuItem.setEnabled(!enabled);
         if (!enabled) {
+            if (isQuestionAdminVisible()) adminPage.openQuestions(List.of());
             dashboard.setEmail(null);
             securityDashboard.clear();
         }

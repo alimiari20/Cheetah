@@ -61,20 +61,53 @@ public final class QuestionAnalysis {
         }
         if (candidates.isEmpty()) return Optional.empty();
         try {
-            Match best = null;
+            Match best = null, contextual = null;
+            var context = diagramConcepts(normalized);
             for (Question q : candidates) {
                 if (negative(draft.text()) != negative(q.text())) continue;
                 double score = similarity(draft.text(), q.text());
+                // Keep the raw cosine for review. Only use domain synonyms after successful inference.
+                var other = context.isEmpty() ? Set.<String>of() : diagramConcepts(normalize(q.text()));
+                if (!other.isEmpty() && !context.equals(other)) continue;
+                if (!context.isEmpty() && context.equals(other)
+                        && (contextual == null || score > contextual.score())) {
+                    contextual = new Match(q, score, false);
+                }
                 if (meetsDuplicateThreshold(score) && (best == null || score > best.score())) {
                     best = new Match(q, score, false);
                 }
             }
-            return Optional.ofNullable(best);
+            return Optional.ofNullable(contextual != null ? contextual : best);
         } catch (IOException unavailable) {
             // Exact comparison completed for every candidate before inference began.
             textOnly = true;
             return Optional.empty();
         }
+    }
+
+    // Only compare complete, recognized diagram-identification intents. Other prompts
+    // keep the ordinary embedding comparison, including any unrecognized qualifiers.
+    private static Set<String> diagramConcepts(String text) {
+        if (!text.matches("(?:which|what|איזה|איזו) (?:uml )?(?:diagram|תרשים|דיאגרמה) .*")) return Set.of();
+        var terms = new HashSet<String>();
+        for (String word : text.split(" ")) {
+            switch (word) {
+                case "which","what","uml","diagram","best","shows","depicts","represents","illustrates",
+                     "the","in","of","among","between","exchanged","exchange","over",
+                     "איזה","איזו","תרשים","דיאגרמה","מציג","מציגה","מתאר","מתארת","את","בין","שמוחלפים",
+                     "מייצגת","בצורה","הטובה","ביותר","לאורך" -> {}
+                case "time","ordered","order","chronological","chronologically","סדר","בסדר","כרונולוגי","זמן" -> terms.add("order");
+                case "messages","interactions","מסרים","המסרים","אינטראקציות" -> terms.add("interaction");
+                case "objects","עצמים","אובייקטים" -> terms.add("object");
+                case "classes","מחלקות" -> terms.add("class");
+                case "relationships","associations","קשרים","היחסים" -> terms.add("relation");
+                case "states","מצבים" -> terms.add("state");
+                case "transitions","מעברים" -> terms.add("transition");
+                default -> { return Set.of(); }
+            }
+        }
+        return terms.size() >= 2 && (terms.contains("interaction") || terms.contains("relation")
+                || terms.contains("transition")) ? terms : Set.of();
     }
 
     static boolean meetsDuplicateThreshold(double score) {

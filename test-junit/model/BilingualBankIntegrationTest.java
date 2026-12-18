@@ -17,6 +17,39 @@ class BilingualBankIntegrationTest {
     @TempDir Path directory;
 
     @Test
+    void editedAnswersRetainMeaningInBothLanguagesDuringPlay() throws Exception {
+        var repo = new QuestionRepository(directory.resolve("questions.xlsx"));
+        var before = repo.list();
+        var original = before.get(0);
+        var reversed = new ArrayList<>(original.choices());
+        java.util.Collections.reverse(reversed);
+        var draft = new Question(original.id(), original.difficulty(), original.category(), original.text(),
+                reversed, original.correctIndex(), original.explanation(), original.hebrew());
+        var alignment = QuestionTranslation.alignEdit(original, draft);
+        assertTrue(alignment.needsReview());
+        var after = new ArrayList<>(before);
+        after.set(0, alignment.proposed());
+        assertTrue(repo.saveIfUnchanged(before, after));
+        var saved = new QuestionRepository(repo.workbookPath()).list().get(0);
+        assertEquals(3 - original.correctIndex(), saved.correctIndex());
+        assertEquals(saved, QuestionTranslation.alignEdit(original, saved).proposed());
+        var playable = new ArrayList<>(after);
+        playable.removeIf(q -> q.difficulty() == saved.difficulty());
+        playable.add(saved);
+        for (int seed = 0; seed < 24; seed++) {
+            var game = new QuestionBank(new Random(seed), playable, new Random(seed * 31L));
+            var displayed = game.nextForPlay(saved.difficulty()).displayed();
+            for (boolean he : List.of(true, false)) {
+                assertEquals(original.answers(he).get(original.correctIndex()),
+                        displayed.answers(he).get(displayed.correctIndex()));
+            }
+        }
+        var mismatched = new Question(original.id(), original.difficulty(), original.category(), original.text(),
+                original.choices(), original.correctIndex(), original.explanation(), saved.hebrew());
+        assertThrows(IllegalArgumentException.class, () -> QuestionTranslation.alignEdit(original, mismatched));
+    }
+
+    @Test
     void bothBundledBanksCarryAlignedTranslationsThroughTheActualGameBank() throws Exception {
         for (var source : List.of(QuestionRepository.readBundledWorkbook(), QuestionRepository.readBundledTsv())) {
             for (int seed = 0; seed < 24; seed++) {

@@ -11,6 +11,29 @@ public final class QuestionAnalysisTests {
     public static void main(String[] args) throws Exception {
         var analysis=new QuestionAnalysis();
         var bank=new QuestionRepository().readExcel();
+        String sequence="Which diagram best represents messages exchanged over time between objects?";
+        verify(analysis,sequence,"Which UML diagram shows interactions between objects in chronological order?",true);
+        verify(analysis,sequence,"Which UML diagram depicts the time-ordered exchange of messages among objects?",true);
+        var contextual = analysis.checkDuplicate(draft("new",
+                "Which UML diagram shows interactions between objects in chronological order?"), bank);
+        check(!contextual.textOnly() && !contextual.match().orElseThrow().exact()
+                && contextual.match().orElseThrow().existing().text().equals(sequence), "Review the correct bank entry");
+        verify(analysis,sequence,"Which diagram shows relationships between classes?",false);
+        verify(analysis,sequence,"Which diagram shows messages exchanged between objects without regard to time?",false);
+        verify(analysis,"Which diagram shows relationships between classes?",
+                "What UML diagram depicts associations among classes?",true);
+        verify(analysis,"איזו דיאגרמה מציגה קשרים בין מחלקות?",
+                "איזה תרשים מתאר את היחסים בין מחלקות?",true);
+        verify(analysis,"איזו דיאגרמה מציגה קשרים בין מחלקות?",
+                "איזה תרשים מציג את סדר המסרים בין עצמים?",false);
+        verify(analysis,"איזה תרשים מציג את סדר המסרים בין עצמים?",
+                "איזו דיאגרמה מתארת אינטראקציות בין אובייקטים בסדר כרונולוגי?",true);
+        verify(analysis,"איזה תרשים מציג את סדר המסרים בין עצמים?",
+                "איזה תרשים לא מציג את סדר המסרים בין עצמים?",false);
+        verify(analysis,"Which diagram shows transitions between states?",
+                "איזה תרשים מציג מעברים בין מצבים?",true);
+        verify(analysis,"איזה תרשים מציג מעברים בין מצבים?",
+                "Which diagram shows relationships between classes?",false);
         check(bank.stream().map(Question::difficulty).distinct().count()==3,"Workbook spans all difficulties");
         var existing=bank.stream().filter(q->q.text().equals(EXISTING)).findFirst().orElseThrow();
         var duplicate=analysis.duplicate(draft(" EXACT: ", "WHAT does a functional requirement describe!!"),bank).orElseThrow();
@@ -45,7 +68,8 @@ public final class QuestionAnalysisTests {
     }
 
     static void verify(QuestionAnalysis model,String original,String entered,boolean expected) throws Exception {
-        check(model.duplicate(draft("a",entered),List.of(draft("b",original))).isPresent()==expected,
+        var comparison = model.checkDuplicate(draft("a",entered),List.of(draft("b",original)));
+        check(!comparison.textOnly() && comparison.match().isPresent()==expected,
                 "Unexpected comparison for "+original+" | "+entered);
     }
 

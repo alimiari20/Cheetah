@@ -13,6 +13,26 @@ class QuestionWorkbookJournalTest {
     @TempDir Path directory;
 
     @Test
+    void truncatedJournalCannotDuplicateARetriedInsert() throws IOException {
+        var file = directory.resolve("questions.xlsx");
+        var repo = new QuestionRepository(file);
+        var before = repo.list();
+        var after = new java.util.ArrayList<>(before);
+        var q = before.get(0);
+        after.add(new Question("retry", q.difficulty(), q.category(), "A retry?",
+                q.choices(), q.correctIndex(), q.explanation()));
+        var staged = QuestionWorkbook.write(file, after);
+        var pending = directory.resolve("questions.pending.xlsx");
+        Files.write(pending, java.util.Arrays.copyOf(staged, staged.length / 2));
+        assertEquals(before, new QuestionRepository(file).list());
+        assertTrue(repo.saveIfUnchanged(before, after));
+        assertFalse(new QuestionRepository(file).saveIfUnchanged(before, after));
+        assertEquals(after, new QuestionRepository(file).list());
+        assertFalse(Files.exists(pending));
+        assertArrayEquals(Files.readAllBytes(file), Files.readAllBytes(repo.backupPath()));
+    }
+
+    @Test
     void matchingJournalAndBackupStillRequireAValidProof() throws IOException {
         Path file = directory.resolve("questions.xlsx");
         Path pending = directory.resolve("questions.pending.xlsx");

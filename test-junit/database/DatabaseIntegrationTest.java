@@ -213,6 +213,28 @@ class DatabaseIntegrationTest {
         assertArrayEquals(current, Files.readAllBytes(bank.workbookPath()));
     }
 
+    @Test void committedSqliteEditRecoversBeforeEitherWorkbookRename() throws Exception {
+        DatabaseManager.start(dir);
+        var bank = new QuestionRepository(dir.resolve("questions.xlsx"));
+        var initial = bank.list();
+        var previous = Files.readAllBytes(bank.workbookPath());
+        var edited = new ArrayList<>(initial);
+        edited.remove(0);
+        assertTrue(bank.saveIfUnchanged(initial, edited));
+        var committed = Files.readAllBytes(bank.workbookPath());
+        var journal = dir.resolve("questions.pending.xlsx");
+        Files.write(journal, committed);
+        Files.write(bank.workbookPath(), previous);
+        Files.write(bank.backupPath(), previous);
+        for (int restart = 0; restart < 2; restart++) {
+            DatabaseManager.start(dir);
+            assertEquals(edited, new QuestionRepository(bank.workbookPath()).list());
+            assertArrayEquals(committed, Files.readAllBytes(bank.workbookPath()));
+            assertArrayEquals(committed, Files.readAllBytes(bank.backupPath()));
+            assertFalse(Files.exists(journal));
+        }
+    }
+
     @Test void multiRowReconciliationRejectsConflictWithoutPartialImport() throws Exception {
         DatabaseManager.start(dir);
         var csv = dir.resolve("history.csv");
