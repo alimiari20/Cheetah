@@ -224,7 +224,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void setActions(Actions a){actions=Objects.requireNonNull(a);}
     public boolean isGameVisible(){return "GAME".equals(currentScreen);}
     private void show(String key){
-        if (!"ADMIN".equals(key) && !confirmQuestionExit()) return;
+        if (!"ADMIN".equals(key) && !confirmQuestionExit(() -> show(key))) return;
         if (isGameVisible() && !"GAME".equals(key)) stopObservingSession();
         currentScreen=key;
         if(!"REPLAY".equals(key))replayPage.close();
@@ -263,17 +263,27 @@ public final class GameFrame extends JFrame implements GameObserver {
         adminPage.reloadForReview(questions, id);
     }
     public boolean isQuestionAdminVisible(){return "ADMIN".equals(currentScreen);}
-    public boolean confirmQuestionExit(){return !isQuestionAdminVisible() || adminPage.confirmDiscard();}
-    public boolean canCompleteQuestionEdit(){return isQuestionAdminVisible() && !adminPage.decidingDiscard();}
+    public boolean confirmQuestionExit(Runnable proceed){
+        return !adminMode || !isQuestionAdminVisible() || adminPage.confirmDiscard(proceed);
+    }
+    public boolean deferQuestionCompletion(Runnable task){return adminPage.deferCompletion(task);}
+    public void beginQuestionWrite(){adminPage.beginWrite();}
+    public void questionSaveCompleted(){adminPage.saved();}
+    public boolean canCompleteQuestionEdit(){return isQuestionAdminVisible() && adminPage.canComplete();}
 
-    public boolean confirmQuestionAlignment(Question proposed) {
-        var review = new StringBuilder("Check the English and Hebrew answer pairs before saving.\n");
+    /** The answer pairs to confirm, with the heading and the correct-answer marker in the chosen language (TQ-1). */
+    static String alignmentReview(Question proposed) {
+        var review = new StringBuilder(Messages.get("Check the English and Hebrew answer pairs before saving.")).append('\n');
         for (int i = 0; i < 4; i++) {
-            review.append(i == proposed.correctIndex() ? "\nCorrect: " : "\n")
+            review.append(i == proposed.correctIndex() ? "\n" + Messages.get("Correct") + ": " : "\n")
                     .append((char) ('A' + i)).append(". ").append(proposed.choices().get(i))
                     .append("\n").append(proposed.hebrew().choices().get(i)).append("\n");
         }
-        var text = new JTextArea(review.toString(), 16, 42);
+        return review.toString();
+    }
+
+    public boolean confirmQuestionAlignment(Question proposed) {
+        var text = new JTextArea(alignmentReview(proposed), 16, 42);
         text.setLineWrap(true);
         text.setWrapStyleWord(true);
         text.setEditable(false);
@@ -283,7 +293,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
 
     @Override protected void processWindowEvent(java.awt.event.WindowEvent event) {
-        if (event.getID() == java.awt.event.WindowEvent.WINDOW_CLOSING && !confirmQuestionExit()) return;
+        if (event.getID() == java.awt.event.WindowEvent.WINDOW_CLOSING && !confirmQuestionExit(() -> dispatchEvent(event))) return;
         super.processWindowEvent(event);
     }
     public void setQuestionAnalysisBusy(boolean busy){adminPage.analysisBusy(busy);}
@@ -1073,7 +1083,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         game.add(newGameMenuItem);
         JMenuItem hist=localizedMenu(new JMenuItem(),"History");hist.addActionListener(e->{if(actions!=null)actions.history();});game.add(hist);
         JMenuItem exp=localizedMenu(new JMenuItem(),"Export History");exp.addActionListener(e->{if(actions!=null)actions.exportHistory();});game.add(exp);
-        JMenuItem exit=localizedMenu(new JMenuItem(),"Exit");exit.addActionListener(e->{if(confirmQuestionExit())dispose();});game.add(exit);
+        JMenuItem exit=localizedMenu(new JMenuItem(),"Exit");exit.addActionListener(e->{if(confirmQuestionExit(this::dispose))dispose();});game.add(exit);
         JMenu help=localizedMenu(new JMenu(),"Help");JMenuItem rules=localizedMenu(new JMenuItem(),"Rules & Controls");
         rules.addActionListener(e -> { if (!isCapturePlaying()) showRules(); });
         help.add(rules);b.add(game);b.add(help);setJMenuBar(b);

@@ -64,6 +64,18 @@ public final class Dialogs {
             case JOptionPane.OK_CANCEL_OPTION -> new Object[]{"OK", "Cancel"};
             default -> new Object[]{"OK"};
         };
+        return show(parent, message, title, type, options, keys, 0);
+    }
+
+    static int questionExit(Component parent, boolean busy) {
+        return show(parent, busy ? "Discard the draft and cancel the current operation?"
+                        : "Save changes in both languages before leaving?", "Question bank",
+                JOptionPane.QUESTION_MESSAGE, JOptionPane.YES_NO_OPTION,
+                busy ? new String[]{"Discard", "Cancel"} : new String[]{"Discard", "Cancel", "Save"}, 1);
+    }
+
+    private static int show(Component parent, Object message, String title, int type, int options,
+                            Object[] keys, int defaultIndex) {
         JButton[] buttons = new JButton[keys.length];
         Object body = message;
         if (message instanceof String source) {
@@ -83,7 +95,7 @@ public final class Dialogs {
         }
         JDialog dialog = pane.createDialog(parent, title);
         try {
-            dialog.getRootPane().setDefaultButton(buttons[0]);
+            dialog.getRootPane().setDefaultButton(buttons[defaultIndex]);
             GlobalHeader.install(dialog, dialog.getContentPane());
             dialog.pack();
             dialog.setLocationRelativeTo(parent);

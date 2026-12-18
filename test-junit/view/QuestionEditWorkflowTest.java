@@ -448,6 +448,96 @@ class QuestionEditWorkflowTest {
         }
     }
 
+    @Test void logoutWhileDecidingRevokesSave() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            ((JButton) control("save")).doClick(0);
+            interact(controller::showMenu, controller::logoutAdmin, 1);
+            assertFalse(frame.isQuestionAdminVisible());
+        });
+        assertStored(bank);
+    }
+
+    @Test void navigationRace() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            ((JButton) control("save")).doClick(0);
+            ((JButton) control("save")).doClick(0);
+            var timer = new Timer(1200, e -> {
+                // Keep the dialog open long enough for the worker to finish.
+                for (var w : frame.getOwnedWindows()) if (w instanceof JDialog d && d.isShowing())
+                    ((JButton)pane(d).getOptions()[1]).doClick(0);
+            });
+            timer.setRepeats(false);
+            timer.start();
+            controller.showMenu();
+            assertFalse(waitForSave().isEmpty());
+            assertNotNull(control("editId"));
+        });
+        assertEquals(bank.size()+1, repo.list().size());
+    }
+    @Test void lockedExcel() throws Exception { locked(false); }
+    @Test void lockedSql() throws Exception { locked(true); }
+    private void locked(boolean sql) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
+        SwingUtilities.invokeAndWait(() -> frame.setVisible(true));
+        var active = database.DatabaseManager.class.getDeclaredField("active");
+        active.setAccessible(true);
+        var old = active.get(null);
+        try {
+            if (sql) database.DatabaseManager.start(repo.workbookPath().getParent());
+            assertEquals(sql, database.DatabaseManager.forFile(repo.workbookPath()) != null);
+            assertEquals(bank, repo.list());
+            try (var channel = java.nio.channels.FileChannel.open(repo.workbookPath(),
+                    java.nio.file.StandardOpenOption.READ, (java.nio.file.OpenOption) Class.forName("com.sun.nio.file.ExtendedOpenOption")
+                            .getField("NOSHARE_DELETE").get(null))) {
+                SwingUtilities.invokeAndWait(() -> {
+                    enterDraft();
+                    var notices = click("save", null);
+                    assertNotNull(control("editId"), notices.toString());
+                    assertTrue(notices.toString().contains("Excel"), notices.toString());
+                    assertFalse(notices.toString().contains("ERROR"));
+                    assertDraftFields();
+                });
+            }
+            var stored = new QuestionRepository().list();
+            assertEquals(bank.size()+1, stored.size());
+            assertStored(stored);
+            assertEquals(DRAFT.hebrew(), stored.get(bank.size()).hebrew());
+            assertEquals(DRAFT.correctIndex(), stored.get(bank.size()).correctIndex());
+            SwingUtilities.invokeAndWait(() -> {
+                click("save", null);
+                ((JTextArea) control("explanation")).setText("Reviewed answer");
+                click("save", null);
+            });
+            var edited = repo.list();
+            assertEquals(stored.size(), edited.size());
+            assertEquals("Reviewed answer", edited.get(bank.size()).explanation());
+            SwingUtilities.invokeAndWait(() -> click("delete", null, JOptionPane.YES_OPTION));
+            assertStored(bank);
+            if (sql) {
+                database.DatabaseManager.start(repo.workbookPath().getParent());
+                assertStored(bank);
+            }
+        } finally { active.set(null, old); }
+    }
+
+    @Test void closeCancelThenSave() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            frame.setVisible(true);
+            frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+            enterDraft();
+            Runnable close = () -> frame.dispatchEvent(new java.awt.event.WindowEvent(frame,
+                    java.awt.event.WindowEvent.WINDOW_CLOSING));
+            interact(close, null, 1);
+            assertDraft();
+            assertTrue(frame.isDisplayable());
+            interact(close, null, 2);
+        });
+        SwingUtilities.invokeAndWait(() -> assertFalse(frame.isDisplayable()));
+        assertEquals(bank.size()+1, repo.list().size());
+    }
+
     @Test
     void failedPublicationKeepsBilingualDraftForSingleRetry() throws Exception {
         Files.delete(repo.backupPath());

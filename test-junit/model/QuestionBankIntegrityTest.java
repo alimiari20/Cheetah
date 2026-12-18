@@ -20,13 +20,16 @@ class QuestionBankIntegrityTest {
     @TempDir Path directory;
 
     @Test
-    void validatesTheTwoBundledBanksWithoutChangingTheirData() throws IOException {
+    void defaultBankMatchesWorkbookAndPreservesLegacyFixture() throws IOException {
         var repository = new QuestionRepository(directory.resolve("questions.tsv"));
-        var tsv = QuestionRepository.readBundledTsv();
+        var tsv = LegacyQuestionFixture.read();
         var workbook = repository.readExcel();
         assertEquals(32, tsv.size());
         assertEquals(40, workbook.size());
-        assertEquals(tsv.size(), new QuestionBank(new Random(1)).total());
+        var bank = new QuestionBank(new Random(1));
+        assertEquals(workbook.size(), bank.total());
+        assertEquals(new java.util.HashSet<>(workbook), new java.util.HashSet<>(bank.all()));
+        assertEquals(workbook, repository.loadForPlay().questions());
         for (Difficulty level : Difficulty.questionLevels()) {
             assertTrue(tsv.stream().anyMatch(q -> q.difficulty() == level));
             assertTrue(workbook.stream().anyMatch(q -> q.difficulty() == level));

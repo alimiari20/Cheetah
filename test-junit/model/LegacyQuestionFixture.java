@@ -16,6 +16,14 @@ import java.util.Locale;
 final class LegacyQuestionFixture {
     private LegacyQuestionFixture() {}
 
+    static List<Question> read() throws IOException {
+        try (var reader = Files.newBufferedReader(Path.of("test-junit", "model", "questions-original.tsv"))) {
+            return QuestionRepository.readTsv(reader).stream()
+                    .map(q -> BundledQuestionTranslations.find(q).map(q::withHebrew).orElse(q))
+                    .toList();
+        }
+    }
+
     static List<String> rows(List<Question> questions) {
         return questions.stream().map(question -> {
             var fields = new ArrayList<>(List.of("QUESTION", question.id(),

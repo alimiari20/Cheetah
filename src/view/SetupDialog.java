@@ -14,6 +14,8 @@ import model.AiLevel;
 
 /** Returns configuration only; no model mutations happen inside a dialog. */
 public final class SetupDialog {
+    static final String NEEDS_HUMAN = "At least one player must be human.";
+
     public record Config(Difficulty difficulty, List<String> players, List<PlayerColor> colors, List<AiLevel> controls) {
         public Config {
             players = List.copyOf(players); colors = List.copyOf(colors);
@@ -21,6 +23,8 @@ public final class SetupDialog {
             if(players.size()!=colors.size() || players.size()!=controls.size() || players.size()<2 || players.size()>4 ||
                   new HashSet<>(colors).size()!=colors.size())
                 throw new IllegalArgumentException("Choose 2–4 players with distinct colors.");
+            if(!controls.contains(AiLevel.HUMAN))
+                throw new IllegalArgumentException(NEEDS_HUMAN); // computer players only fill the other seats
         }
         public Config(Difficulty difficulty,List<String> players,List<PlayerColor> colors) {
             this(difficulty,players,colors,Collections.nCopies(players.size(),AiLevel.HUMAN));

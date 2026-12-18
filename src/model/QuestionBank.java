@@ -87,15 +87,9 @@ public final class QuestionBank {
 
     private static List<Question> bundledQuestions() {
         try {
-            return QuestionRepository.readBundledTsv();
-        } catch (IOException tsv) {
-            try {
-                return QuestionRepository.readBundledWorkbook();
-            } catch (IOException workbook) {
-                var failure = new IllegalStateException("No valid question bank is available.", tsv);
-                failure.addSuppressed(workbook);
-                throw failure;
-            }
+            return QuestionRepository.readBundledWorkbook();
+        } catch (IOException workbook) {
+            throw new IllegalStateException("No valid question bank is available.", workbook);
         }
     }
 }

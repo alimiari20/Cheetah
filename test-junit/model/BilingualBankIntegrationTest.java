@@ -51,7 +51,7 @@ class BilingualBankIntegrationTest {
 
     @Test
     void bothBundledBanksCarryAlignedTranslationsThroughTheActualGameBank() throws Exception {
-        for (var source : List.of(QuestionRepository.readBundledWorkbook(), QuestionRepository.readBundledTsv())) {
+        for (var source : List.of(QuestionRepository.readBundledWorkbook(), LegacyQuestionFixture.read())) {
             for (int seed = 0; seed < 24; seed++) {
                 var bank = new QuestionBank(new Random(seed), source, new Random(seed * 31L));
                 for (var difficulty : Difficulty.questionLevels()) {

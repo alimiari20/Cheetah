@@ -34,8 +34,29 @@ public final class QuestionStore {
 
     public static List<Question> commit(DatabaseManager db, List<Question> authenticated, byte[] sealed,
                                         Runnable authorize) throws DatabaseException {
+        return commit(db, authenticated, sealed, authorize, null);
+    }
+
+    /** Recheck the checkpoint inside the same transaction that replaces all question tables. */
+    public static List<Question> synchronizeOffline(DatabaseManager db, Snapshot expected,
+                                                  List<Question> authenticated, byte[] sealed) throws DatabaseException {
+        var baseline = expected == null ? new Snapshot(List.of(), null) : expected;
+        return commit(db, authenticated, sealed, () -> {}, baseline);
+    }
+
+    private static List<Question> commit(DatabaseManager db, List<Question> authenticated, byte[] sealed,
+                                         Runnable authorize, Snapshot expected) throws DatabaseException {
         var verified = db.transaction(c -> {
             authorize.run(); // Recheck after obtaining SQLite's write lock.
+            if (expected != null) {
+                try (var s = c.createStatement(); var r = s.executeQuery("SELECT sealed FROM question_checkpoint WHERE id=1")) {
+                    byte[] actual = r.next() ? r.getBytes(1) : null;
+                    if (!Arrays.equals(actual, expected.sealed()))
+                        throw new SQLException("Question checkpoint changed during offline synchronization.");
+                }
+                if (!read(c).equals(expected.questions()))
+                    throw new SQLException("Question rows changed during offline synchronization.");
+            }
             update(c, "INSERT OR REPLACE INTO question_checkpoint VALUES(1,?)", sealed);
             update(c, "DELETE FROM questions");
             try (var question = c.prepareStatement("INSERT INTO questions VALUES(?,?,?,?,?,?,?)");
