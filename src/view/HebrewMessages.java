@@ -213,6 +213,8 @@ public final class HebrewMessages extends ListResourceBundle {
         Retry saving history?=>לנסות לשמור את ההיסטוריה שוב?
         Password must contain at least 12 characters and cannot be blank.=>הסיסמה חייבת להכיל לפחות 12 תווים ואינה יכולה להכיל רווחים בלבד.
         Could not save local history: {0}=>שמירת היסטוריית המשחקים נכשלה: {0t}
+        The history file is open in another program. Close it and try again.=>קובץ ההיסטוריה פתוח בתוכנה אחרת. סגרו אותו ונסו שוב.
+        The history file could not be written. Try again later.=>לא ניתן היה לכתוב את קובץ ההיסטוריה. נסו שוב מאוחר יותר.
         CHEETAH LUDO  •  ERROR=>צ׳יטה לודו • שגיאה
         SURPRISE EFFECT=>השפעת הפתעה
         ✦  SURPRISE SQUARE  ✦=>✦ משבצת הפתעה ✦
