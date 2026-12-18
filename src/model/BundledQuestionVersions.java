@@ -22,7 +22,9 @@ final class BundledQuestionVersions {
             // 40 questions, 8.12.2026
             "d86f69a37e3f442cd47d4201e7eae0599d9d91a89ac41fc03a0e2650422da297",
             // 40 questions, 11.12.2026
-            "557ee5ed4f9cdfc72f6a2b9e29c6749d96406530a531a106001e4b15dad1edd2");
+            "557ee5ed4f9cdfc72f6a2b9e29c6749d96406530a531a106001e4b15dad1edd2",
+            // 40 questions, 18.12.2026 (e5dbafd), before the Q040 explanation named the pair instead of "the first pair"
+            "c02ef7e36f3cdcc1e7db2c4b2cf437dcd52a8f3052c0e82ec6dd0a495293593b");
 
     private BundledQuestionVersions() {}
 

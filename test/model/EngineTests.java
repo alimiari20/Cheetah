@@ -52,7 +52,7 @@ public final class EngineTests {
                 }
             }
         });
-        checkTest("32 original trivia questions imported",()->eq(32,new QuestionBank(new Random(1)).total()));
+        checkTest("40 factory workbook questions imported",()->eq(40,new QuestionBank(new Random(1)).total()));
         checkTest("each question pool completes two cycles without early repeats",()->{
             QuestionBank bank=new QuestionBank(new Random(5));
             Map<Difficulty,Set<String>> expected=new EnumMap<>(Difficulty.class);
