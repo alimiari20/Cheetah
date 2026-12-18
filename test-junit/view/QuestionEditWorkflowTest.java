@@ -171,7 +171,7 @@ class QuestionEditWorkflowTest {
             assertEquals(DRAFT.text(), ((JTextArea) control("prompt")).getText());
             assertNull(control("editId"));
 
-            ((JList<?>) control("list")).setSelectedIndex(0);
+            interact(() -> ((JList<?>) control("list")).setSelectedIndex(0), null, JOptionPane.YES_OPTION);
             var translated = (JTextField[]) control("hebrewOptions");
             int wrong = (bank.get(0).correctIndex() + 1) % 4;
             translated[wrong].setText("\u200b");
@@ -358,6 +358,10 @@ class QuestionEditWorkflowTest {
 
     private void assertDraft() {
         assertNull(control("editId"));
+        assertDraftFields();
+    }
+
+    private void assertDraftFields() {
         assertEquals(DRAFT.difficulty(), ((JComboBox<?>) control("difficulty")).getSelectedItem());
         assertEquals(DRAFT.correctIndex(), ((JComboBox<?>) control("correct")).getSelectedIndex());
         assertEquals(DRAFT.category(), ((JTextField) control("category")).getText());
@@ -396,6 +400,10 @@ class QuestionEditWorkflowTest {
 
     // Answer modal prompts in order. Closing a notice never accepts an unexpected confirmation.
     private List<String> click(String button, Runnable onReload, int... answers) {
+        return interact(() -> ((JButton) control(button)).doClick(0), onReload, answers);
+    }
+
+    private List<String> interact(Runnable action, Runnable onReload, int... answers) {
         var notices = new ArrayList<String>();
         var choices = new java.util.ArrayDeque<Integer>();
         for (int answer : answers) choices.add(answer);
@@ -428,7 +436,7 @@ class QuestionEditWorkflowTest {
         });
         poll.start();
         try {
-            ((JButton) control(button)).doClick(0);
+            action.run();
             waiting[0] = true;
             if (busy()) loop.enter();
             assertFalse(busy());
@@ -438,6 +446,85 @@ class QuestionEditWorkflowTest {
         } finally {
             poll.stop();
         }
+    }
+
+    @Test
+    void failedPublicationKeepsBilingualDraftForSingleRetry() throws Exception {
+        Files.delete(repo.backupPath());
+        Files.createDirectory(repo.backupPath());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                enterDraft();
+                assertFalse(click("save", null).isEmpty());
+                assertDraft();
+            });
+            assertEquals(bank, repo.list());
+        } finally {
+            Files.delete(repo.backupPath());
+        }
+        SwingUtilities.invokeAndWait(() -> click("save", null));
+        var stored = repo.list();
+        assertEquals(bank.size()+1, stored.size());
+        assertEquals(DRAFT.hebrew(), stored.get(bank.size()).hebrew());
+        assertStored(stored);
+    }
+
+    @Test
+    void decliningNavigationRetainsEveryBilingualField() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            enterDraft();
+            var list = (JList<?>) control("list");
+            interact(() -> list.setSelectedIndex(0), null, JOptionPane.NO_OPTION);
+            assertTrue(list.isSelectionEmpty());
+            assertDraft();
+            click("add", null, JOptionPane.CLOSED_OPTION);
+            assertDraft();
+            interact(controller::showMenu, null, JOptionPane.NO_OPTION);
+            assertTrue(frame.isQuestionAdminVisible());
+            assertDraft();
+            interact(controller::questionAdmin, null, JOptionPane.NO_OPTION);
+            assertDraft();
+        });
+        assertStored(bank);
+    }
+
+    @Test
+    void dirtyEditKeepsItsSelectionAcrossNavigationAndConflict() throws Exception {
+        var newer = externalEdit("Saved by another administrator");
+        SwingUtilities.invokeAndWait(() -> {
+            var list = (JList<?>) control("list");
+            list.setSelectedIndex(0);
+            enterDraft();
+            interact(() -> list.setSelectedIndex(1), null, JOptionPane.NO_OPTION);
+            assertEquals(bank.get(0), list.getSelectedValue());
+            assertEquals(bank.get(0).id(), control("editId"));
+            assertDraftFields();
+            click("save", null, JOptionPane.YES_OPTION, JOptionPane.NO_OPTION);
+            assertEquals(bank.get(0), list.getSelectedValue());
+            assertDraftFields();
+        });
+        assertStored(newer);
+    }
+
+    @Test
+    void authorizedControllerCannotSilentlyPersistEnglishOnlySwap() throws Exception {
+        var source = bank.get(0);
+        int from = source.correctIndex(), to = (from + 1) % 4;
+        var answers = new ArrayList<>(source.choices());
+        java.util.Collections.swap(answers, from, to);
+        var changed = new Question(source.id(), source.difficulty(), source.category(), source.text(),
+                answers, to, source.explanation(), source.hebrew());
+        SwingUtilities.invokeAndWait(() -> {
+            controller.saveQuestion(changed);
+            waitForSave(); // Close any review without consent.
+        });
+        assertStored(bank);
+        SwingUtilities.invokeAndWait(() -> interact(() -> controller.saveQuestion(changed), null, JOptionPane.YES_OPTION));
+        var saved = new QuestionRepository().list().get(0);
+        assertEquals(answers, saved.choices());
+        assertEquals(to, saved.correctIndex());
+        assertEquals(source.answers(true).get(from), saved.answers(true).get(to));
+        assertEquals(source.answers(true).get(to), saved.answers(true).get(from));
     }
 
     @Test
@@ -730,7 +817,7 @@ class QuestionEditWorkflowTest {
             enterDraft();
             click("save", null, JOptionPane.CLOSED_OPTION);
             assertDraft();
-            selectTarget();
+            interact(this::selectTarget, null, JOptionPane.YES_OPTION);
             click("delete", null, JOptionPane.YES_OPTION, JOptionPane.CLOSED_OPTION);
             assertEquals(bank.get(0), ((JList<?>) control("list")).getSelectedValue());
             assertEquals(bank, control("all"));
@@ -770,8 +857,7 @@ class QuestionEditWorkflowTest {
             enterDraft();
             ((JButton) control("save")).doClick(0);
             assertTrue(busy());
-            controller.showMenu();
-            assertTrue(waitForSave().isEmpty());
+            interact(controller::showMenu, null, JOptionPane.YES_OPTION);
             assertFalse(frame.isQuestionAdminVisible());
         });
         assertStored(bank);
