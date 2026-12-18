@@ -534,11 +534,14 @@ view.setOpponentSelectionIds(Set.of());
 
         tryAction(() -> {
             requireAdmin();
-            invalidateQuestionEditor();
+            var authorized = adminSession.captureAuthorization();
+            if (!view.confirmQuestionExit() || !authorized.getAsBoolean()) return;
 
             try {
 
-                editorQuestions = questionRepository.list();
+                var latest = questionRepository.list();
+                invalidateQuestionEditor();
+                editorQuestions = latest;
                 view.showQuestionAdmin(editorQuestions);
 
             } catch (IOException ex) {
@@ -606,6 +609,7 @@ view.setOpponentSelectionIds(Set.of());
             var operation = startQuestionOperation();
             var displayed = editorQuestions;
             new SwingWorker<QuestionSave,Void>() {
+                private QuestionTranslation.Alignment alignment;
                 @Override protected QuestionSave doInBackground() throws IOException {
                     var baseline = displayed;
                     var updated = new ArrayList<>(baseline);
@@ -617,6 +621,11 @@ view.setOpponentSelectionIds(Set.of());
                     if (index<0) updated.add(question);
                     else updated.set(index,question);
                     QuestionRepository.validate(updated);
+                    if (index >= 0) {
+                        alignment = QuestionTranslation.alignEdit(baseline.get(index), question);
+                        updated.set(index, alignment.proposed());
+                        QuestionRepository.validate(updated);
+                    }
                     var candidates = new ArrayList<>(baseline);
                     baseline.stream().filter(candidate -> candidate.hebrew() != null)
                             .map(GameController::hebrewForAnalysis).forEach(candidates::add);
@@ -642,6 +651,9 @@ view.setOpponentSelectionIds(Set.of());
                         if (pending.duplicate().isPresent()
                                 && !QuestionReviewDialog.confirmDuplicate(view,pending.comparisonDraft(),pending.duplicate().get())) return;
                         if (!canCompleteQuestionOperation(operation)) return;
+                        if (alignment != null && alignment.needsReview()
+                                && !view.confirmQuestionAlignment(alignment.proposed())) return;
+                        if (!canCompleteQuestionOperation(operation)) return;
                         boolean saved = questionRepository.saveIfUnchanged(pending.baseline(), pending.update(),
                                 () -> verifyQuestionWrite(operation));
                         if (!canCompleteQuestionOperation(operation)) return;
@@ -655,11 +667,8 @@ view.setOpponentSelectionIds(Set.of());
                             }
                             return;
                         }
-                        refreshQuestionEditor();
-                        if (pending.baseline().stream().noneMatch(q -> q.id().equals(question.id()))) {
-                            // Select the added question, so saving again edits it instead of adding a copy.
-                            view.reloadQuestionForReview(editorQuestions, question.id());
-                        }
+                        editorQuestions = List.copyOf(pending.update());
+                        view.showSavedQuestion(editorQuestions, alignment == null ? question : alignment.proposed());
                         Dialogs.showMessageDialog(view, pending.textOnly()
                                 ? "Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked."
                                 : "Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
@@ -741,7 +750,7 @@ view.setOpponentSelectionIds(Set.of());
 
     private boolean canCompleteQuestionOperation(QuestionOperation operation) {
         return operation.editorVersion() == questionEditorVersion
-                && operation.authorized().getAsBoolean() && view.isQuestionAdminVisible();
+                && operation.authorized().getAsBoolean() && view.canCompleteQuestionEdit();
     }
 
     private void verifyQuestionWrite(QuestionOperation operation) {
@@ -767,11 +776,6 @@ view.setOpponentSelectionIds(Set.of());
         questionEditorVersion++;
         editorQuestions = null;
         if (questionAnalysisBusy) setQuestionAnalysisBusy(false);
-    }
-
-    private void refreshQuestionEditor() throws IOException {
-        editorQuestions = questionRepository.list();
-        view.updateQuestionAdmin(editorQuestions);
     }
 
     @Override
