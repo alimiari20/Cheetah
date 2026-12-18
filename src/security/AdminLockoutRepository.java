@@ -2,6 +2,7 @@
 package security;
 
 import model.FileReplacement;
+import model.AdminStateStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,12 +21,22 @@ public final class AdminLockoutRepository {
             long lockedUntil
     ) {}
 
+    private int offset() {
+        return file.endsWith("admin.code.lockout") ? 2 : 0;
+    }
+
     public LockoutState load() throws IOException {
-        if (Files.notExists(file)) {
+        var store = new AdminStateStore(file.getParent());
+        if (store.exists()) return parse(store.read().subList(offset(), offset() + 2));
+        if (Files.notExists(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return new LockoutState(0, 0L);
         }
+        if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 128)
+            throw new IOException("Unsafe admin lockout file.");
+        return parse(Files.readAllLines(file));
+    }
 
-        List<String> lines = Files.readAllLines(file);
+    private static LockoutState parse(List<String> lines) throws IOException {
 
         if (lines.size() != 2) {
             throw new IOException("Invalid admin lockout file.");
@@ -52,6 +63,14 @@ public final class AdminLockoutRepository {
             throws IOException {
 
         Files.createDirectories(file.getParent());
+        var store = new AdminStateStore(file.getParent());
+        if (store.exists()) {
+            var data = new java.util.ArrayList<>(store.read());
+            data.set(offset(), Integer.toString(failedAttempts));
+            data.set(offset() + 1, Long.toString(lockedUntil));
+            parse(data.subList(offset(), offset() + 2));
+            store.write(data);
+        }
 
         Path temp = Files.createTempFile(
                 file.getParent(),
