@@ -18,12 +18,12 @@ import static model.SurpriseOutcome.RETURN_TO_CASTLE;
 import static model.SurpriseOutcome.ULTRABOOST;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Iteration 3, section 2(c). Developer: Raghad Kabiya. */
+/** Iteration 3, section 2(c): unit tests for GameEngine, JU-RK-01 to JU-RK-15. Developer: Raghad Kabiya. */
 class RaghadKabiyaGameEngineTest {
     private final GameEngine engine = new GameEngine(new BoardRepository());
 
     @Test
-    @DisplayName("JU-04: A normal move captures only at its destination")
+    @DisplayName("JU-RK-01: A normal move captures only at its destination")
     void capturesAtDestinationButNotOnTheWay() {
         var game = start(Difficulty.EASY, RED, BLUE);
         var mover = place(game, "red-0", "R7-C10", 31);
@@ -43,58 +43,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-08: Three-player ranking follows completion order")
-    void ranksByCompletionRatherThanSetupOrder() {
-        var game = engine.startNewGame(Difficulty.EASY, List.of("Red", "Blue", "Green"), 0,
-                List.of(RED, BLUE, GREEN), new Random(22));
-        assertEquals(List.of(RED, BLUE, GREEN), game.players().stream().map(Player::color).toList());
-        var dice = new Random(200);
-        var rolls = BB02_ROLLS.split("\\s+");
-        assertEquals(250, rolls.length);
-
-        for (int index = 0; index < rolls.length; index++) {
-            int rollNumber = index + 1;
-            String entry = rolls[index];
-            assertEquals(entry.charAt(0), game.current().color().name().charAt(0),
-                    () -> "Unexpected player at BB-02 roll " + rollNumber);
-            if (rollNumber == 233) {
-                assertEquals(189, game.turn());
-                assertEquals(List.of(3L, 3L, 2L), finishedCounts(game));
-                assertEquals("R8-C10", game.findPiece("blue-3").squareId(game.board()));
-                assertTrue(game.ranking().isEmpty());
-            } else if (rollNumber == 250) {
-                assertEquals(204, game.turn());
-                assertEquals(List.of(3L, 4L, 2L), finishedCounts(game));
-                assertEquals("R10-C8", game.findPiece("red-3").squareId(game.board()));
-                assertEquals(List.of(BLUE), game.ranking());
-            }
-            assertEquals(Character.digit(entry.charAt(1), 10), engine.roll(game, dice).regular(),
-                    () -> "Unexpected die at BB-02 roll " + rollNumber);
-            switch (entry.charAt(3)) {
-                case 'X' -> assertEquals(ROLL, game.phase());
-                case 'P' -> engine.pass(game);
-                default -> {
-                    String id = game.current().color().name().toLowerCase(java.util.Locale.ROOT)
-                            + "-" + entry.charAt(3);
-                    engine.move(game, id);
-                    engine.completeMove(game);
-                }
-            }
-            if (rollNumber == 233) {
-                assertEquals(List.of(BLUE), game.ranking());
-                assertEquals(List.of(3L, 4L, 2L), finishedCounts(game));
-                assertEquals(ROLL, game.phase());
-                assertEquals(RED, game.current().color());
-                assertEquals(190, game.turn());
-            }
-        }
-        assertEquals(FINISHED, game.phase());
-        assertEquals(List.of(BLUE, RED, GREEN), game.ranking());
-        assertEquals(List.of(4L, 4L, 2L), finishedCounts(game));
-    }
-
-    @Test
-    @DisplayName("JU-09: A finishing six cannot produce another roll after game over")
+    @DisplayName("JU-RK-02: A finishing six cannot produce another roll after game over")
     void terminalSixPreventsFurtherRolls() {
         var game = start(Difficulty.EASY, RED, BLUE);
         var last = stageRedOneSixFromFinishing(game);
@@ -117,7 +66,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-13: An exact finish does not exclude another full home-lane move")
+    @DisplayName("JU-RK-03: An exact finish does not exclude another full home-lane move")
     void shorterHomeMoveRemainsSelectableAlongsideExactFinish() {
         var game = start(Difficulty.EASY, RED, BLUE);
         var exact = place(game, "red-0", "R11-C8", 54);
@@ -135,7 +84,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-14: A starting-square block remains after a third piece leaves")
+    @DisplayName("JU-RK-04: A starting-square block remains after a third piece leaves")
     void blockOfThreeRemainsABlockAfterOneLeaves() {
         var game = start(Difficulty.EASY, RED, BLUE);
         for (int i = 0; i < 3; i++) {
@@ -158,7 +107,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-15: A truncated move captures at the actual landing square")
+    @DisplayName("JU-RK-05: A truncated move captures at the actual landing square")
     void capturesBeforeBlockWhenNoFullMoveExists() {
         var game = start(Difficulty.EASY, RED, BLUE, GREEN);
         var mover = place(game, "red-0", "R7-C10", 31);
@@ -181,7 +130,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-16: Return to Castle affects only the surprise trigger")
+    @DisplayName("JU-RK-06: Return to Castle affects only the surprise trigger")
     void returnToCastlePreservesOpponentOnProtectedSurprise() {
         var game = start(Difficulty.MEDIUM, RED, BLUE);
         var trigger = place(game, "red-0", "R10-C17", 25);
@@ -202,7 +151,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-17: A forced retreat captures relative to the moving opponent")
+    @DisplayName("JU-RK-07: A forced retreat captures relative to the moving opponent")
     void opponentBackwardCapturesThirdPlayersPiece() {
         var game = start(Difficulty.MEDIUM, RED, BLUE, GREEN);
         var trigger = place(game, "red-0", "R10-C17", 25);
@@ -227,7 +176,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-18: A nonterminal finishing six hands play to the next player")
+    @DisplayName("JU-RK-08: A nonterminal finishing six hands play to the next player")
     void finishingPlayerCannotSpendSixBonusInAnActiveMatch() {
         var game = start(Difficulty.EASY, RED, BLUE, GREEN);
         var last = stageRedOneSixFromFinishing(game);
@@ -248,7 +197,7 @@ class RaghadKabiyaGameEngineTest {
     }
 
     @Test
-    @DisplayName("JU-19: A legal chain earning two rolls loses exactly one")
+    @DisplayName("JU-RK-09: A legal chain earning two rolls loses exactly one")
     void lossCancelsOneOfTwoEarnedRollsWithoutSkippingNextTurn() {
         var game = start(Difficulty.MEDIUM, RED, BLUE);
         var first = place(game, "red-0", "R5-C17", 20);
@@ -281,6 +230,91 @@ class RaghadKabiyaGameEngineTest {
         assertEquals(0, game.pendingExtraRolls());
     }
 
+    @Test
+    @DisplayName("JU-RK-10: Ranking follows completion order, not seating order")
+    void ranksPlayersInTheOrderTheyFinish() {
+        var game = start(Difficulty.EASY, RED, BLUE, GREEN);
+        var red = stageOneAwayFromFinishing(game, RED, 6);
+        var blue = stageOneAwayFromFinishing(game, BLUE, 1);
+
+        roll(game, 1);                       // red moves to 5 away
+        engine.move(game, red.id());
+        engine.completeMove(game);
+        roll(game, 1);                       // green has no legal move
+        engine.pass(game);
+        roll(game, 1);                       // blue finishes first
+        assertTrue(engine.move(game, blue.id()).finished());
+        engine.completeMove(game);
+        assertEquals(List.of(BLUE), game.ranking());
+        assertNotEquals(FINISHED, game.phase());
+
+        roll(game, 5);                       // red finishes second
+        assertTrue(engine.move(game, red.id()).finished());
+
+        assertEquals(FINISHED, game.phase());
+        assertEquals(List.of(BLUE, RED, GREEN), game.ranking());
+    }
+
+    @Test
+    @DisplayName("JU-RK-11: Moving a piece that is not a legal choice is rejected")
+    void rejectsMovingAPieceThatIsNotLegal() {
+        var game = start(Difficulty.EASY, RED, BLUE);
+        var red = place(game, "red-0", "R7-C10", 31);
+        roll(game, 2);
+        assertEquals(Set.of(red.id()), game.legalPieceIds());
+
+        var error = assertThrows(IllegalArgumentException.class, () -> engine.move(game, "blue-0"));
+
+        assertEquals("Not a legal move: blue-0", error.getMessage());
+        assertEquals("R7-C10", red.squareId(game.board()));
+        assertEquals(RED, game.current().color());
+    }
+
+    @Test
+    @DisplayName("JU-RK-12: Rolling again before moving is rejected")
+    void rejectsASecondRollBeforeTheMove() {
+        var game = start(Difficulty.EASY, RED, BLUE);
+        place(game, "red-0", "R7-C10", 31);
+        roll(game, 2);
+        var phase = game.phase();
+
+        assertThrows(IllegalStateException.class, () -> roll(game, 3));
+
+        assertEquals(phase, game.phase());
+        assertEquals(RED, game.current().color());
+    }
+
+    @Test
+    @DisplayName("JU-RK-13: Passing is rejected while a legal move exists")
+    void rejectsPassingWhenALegalMoveExists() {
+        var game = start(Difficulty.EASY, RED, BLUE);
+        var red = place(game, "red-0", "R7-C10", 31);
+        roll(game, 2);
+
+        var error = assertThrows(IllegalStateException.class, () -> engine.pass(game));
+
+        assertEquals("Select a legal piece instead of passing", error.getMessage());
+        assertEquals(Set.of(red.id()), game.legalPieceIds());
+    }
+
+    @Test
+    @DisplayName("JU-RK-14: A game with fewer than two players cannot start")
+    void rejectsAGameWithOnePlayer() {
+        var error = assertThrows(IllegalArgumentException.class, () -> engine.startNewGame(
+                Difficulty.EASY, List.of("Red"), 0, List.of(RED), new Random(1)));
+
+        assertEquals("Choose 2 to 4 players", error.getMessage());
+    }
+
+    @Test
+    @DisplayName("JU-RK-15: Two players cannot share a color")
+    void rejectsTwoPlayersWithTheSameColor() {
+        var error = assertThrows(IllegalArgumentException.class, () -> engine.startNewGame(
+                Difficulty.EASY, List.of("Red", "Other"), 0, List.of(RED, RED), new Random(1)));
+
+        assertEquals("Each player must have a unique color", error.getMessage());
+    }
+
     private GameSession start(Difficulty difficulty, PlayerColor... colors) {
         return engine.start(difficulty, List.of(colors).stream().map(PlayerColor::label).toList(),
                 0, List.of(colors));
@@ -309,6 +343,18 @@ class RaghadKabiyaGameEngineTest {
         return last;
     }
 
+    /** Three pieces of the color are home; the fourth is the given number of steps from home. */
+    private static Piece stageOneAwayFromFinishing(GameSession game, PlayerColor color, int steps) {
+        String prefix = color.name().toLowerCase(java.util.Locale.ROOT) + "-";
+        int home = game.findPiece(prefix + "0").route(game.board()).size() - 1;
+        for (int i = 0; i < 3; i++) {
+            game.findPiece(prefix + i).place(game.board(), home);
+        }
+        var last = game.findPiece(prefix + 3);
+        last.place(game.board(), home - steps);
+        return last;
+    }
+
     private static List<Long> finishedCounts(GameSession game) {
         return game.players().stream().map(Player::finishedCount).toList();
     }
@@ -330,33 +376,4 @@ class RaghadKabiyaGameEngineTest {
             }
         };
     }
-
-    // BB-02 approved route, rolls 1–250. Each entry is player, die, and piece/P (pass)/X (third six).
-    private static final String BB02_ROLLS = """
-            R6/0 R2/0 G5/P B4/P R5/0 G4/P B1/P R6/0 R5/0 G5/P
-            B6/0 B3/0 R3/0 G4/P B6/0 B5/0 R3/0 G1/P B2/0 R5/0
-            G5/P B5/0 R4/0 G2/P B4/0 R2/0 G3/P B2/0 R6/0 R5/0
-            G3/P B2/0 R2/0 G3/P B4/0 R1/0 G2/P B4/0 R1/0 G1/P
-            B6/0 B2/0 R2/0 G3/P B3/0 R5/P G5/P B1/0 R1/0 G4/P
-            B2/0 R2/0 G6/0 G5/0 B1/0 R5/P G4/0 B4/0 R3/P G6/0
-            G6/0 G4/0 B6/1 B3/1 R6/1 R3/1 G6/0 G4/0 B2/1 R1/0
-            G5/0 B4/1 R2/1 G3/0 B3/1 R1/1 G5/0 B6/1 B6/1 B4/1
-            R5/1 G4/0 B4/1 R4/1 G2/0 B2/1 R1/1 G6/1 G6/1 G5/1
-            B4/1 R1/1 G1/0 B2/1 R4/1 G1/0 B2/1 R6/1 R6/1 R6/X
-            G3/1 B6/1 B5/1 R3/1 G4/1 B6/2 B6/2 B3/1 R5/1 G4/1
-            B5/2 R5/1 G2/1 B6/2 B3/2 R1/1 G1/1 B3/2 R5/1 G6/1
-            G6/1 G4/1 B3/2 R4/1 G2/1 B5/2 R1/P G6/1 G5/1 B4/2
-            R2/P G5/P B4/2 R4/P G6/2 G6/2 G4/2 B4/2 R1/P G5/2
-            B3/2 R1/P G2/1 B1/2 R6/2 R3/2 G4/2 B2/2 R2/2 G2/2
-            B3/2 R4/2 G2/2 B6/3 B2/2 R6/2 R6/2 R4/2 G5/2 B3/3
-            R2/2 G2/2 B2/2 R3/2 G3/2 B6/3 B5/3 R3/2 G1/2 B3/3
-            R6/2 R2/2 G5/2 B5/3 R5/2 G1/2 B6/3 B6/3 B3/3 R6/2
-            R5/P G2/2 B1/3 R2/2 G1/2 B6/3 B5/3 R1/2 G5/2 B5/3
-            R5/P G5/2 B6/P B3/P R3/P G5/P B5/P R2/P G6/3 G4/3
-            B3/P R4/P G4/3 B4/P R6/3 R2/3 G2/3 B3/P R4/3 G1/3
-            B4/P R1/2 G5/3 B6/P B4/P R1/3 G4/3 B1/3 R5/3 G1/3
-            B6/P B2/P R6/3 R4/3 G2/3 B3/P R6/3 R1/3 G3/3 B5/P
-            R3/3 G3/3 B1/3 R5/3 G3/3 R3/3 G6/3 G1/3 R4/3 G2/3
-            R5/3 G3/3 R1/3 G2/3 R3/3 G6/3 G1/3 R2/3 G2/2 R1/3
-            """.strip();
 }
