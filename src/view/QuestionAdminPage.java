@@ -47,6 +47,50 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private List<Question> all=List.of();
     private String editId;
     private long formVersion;
+    private List<?> cleanForm;
+    private boolean restoringSelection;
+    private boolean deciding;
+
+    boolean decidingDiscard() { return deciding; }
+
+    // Capture raw input, including incomplete translations that cannot yet form a Question.
+    private List<?> formValues() {
+        return Arrays.asList(difficulty.getSelectedItem(), correct.getSelectedIndex(), category.getText(),
+                prompt.getText(), explanation.getText(), hebrewPrompt.getText(), hebrewExplanation.getText(),
+                Arrays.stream(options).map(JTextField::getText).toList(),
+                Arrays.stream(hebrewOptions).map(JTextField::getText).toList());
+    }
+
+    boolean confirmDiscard() {
+        if (formValues().equals(cleanForm)) return true;
+        long version = formVersion;
+        if (deciding) return false;
+        deciding = true;
+        try {
+            return Dialogs.showConfirmDialog(this, "Discard unsaved question changes in both languages?",
+                    "Question bank", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION && version == formVersion;
+        } finally {
+            deciding = false;
+        }
+    }
+
+    private void selectQuestion() {
+        var selected = list.getSelectedValue();
+        if (selected == null || restoringSelection) return;
+        if (confirmDiscard()) {
+            fill(selected);
+            return;
+        }
+        restoringSelection = true;
+        try {
+            list.clearSelection();
+            for (int i = 0; i < entries.size(); i++) {
+                if (entries.get(i).id().equals(editId)) { list.setSelectedIndex(i); break; }
+            }
+        } finally {
+            restoringSelection = false;
+        }
+    }
 
     QuestionAdminPage(Runnable back,Consumer<Question> saveAction,Consumer<String> deleteAction,SuggestAction suggestAction) {
         super(new BorderLayout(12,15));this.saveAction=saveAction;this.deleteAction=deleteAction;
@@ -66,7 +110,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         c.gridx=1;c.weightx=.54;content.add(buildEditor(),c);
         add(content,BorderLayout.CENTER);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        list.addListSelectionListener(e->{if(!e.getValueIsAdjusting() && list.getSelectedValue()!=null)fill(list.getSelectedValue());});
+        list.addListSelectionListener(e->{if(!e.getValueIsAdjusting())selectQuestion();});
         search.getDocument().addDocumentListener(new DocumentListener(){
             public void insertUpdate(DocumentEvent e){filter();}public void removeUpdate(DocumentEvent e){filter();}
             public void changedUpdate(DocumentEvent e){filter();}
@@ -108,7 +152,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private JPanel buildEditor(){
         JPanel outer=MenuStyle.card(new BorderLayout(0,12),16);
         JPanel upper=UiKit.transparent(new BorderLayout(8,0));upper.add(label("ADD / EDIT QUESTION"),BorderLayout.LINE_START);
-        add=MenuStyle.button("+ NEW QUESTION",false,this::beginNew);
+        add=MenuStyle.button("+ NEW QUESTION",false,()->{if(confirmDiscard())beginNew();});
         upper.add(add,BorderLayout.LINE_END);
         outer.add(upper,BorderLayout.NORTH);
         JPanel form=UiKit.transparent();form.setLayout(new BoxLayout(form,BoxLayout.PAGE_AXIS));
@@ -154,7 +198,9 @@ public final class QuestionAdminPage extends MenuStyle.Page {
             if(all.size()<=30){Dialogs.showMessageDialog(this,"Cannot delete: the bank must contain at least 30 questions.");return;}
             String deleting = editId;
             long version = formVersion;
-            int answer=Dialogs.showConfirmDialog(this,"Delete this question? This cannot be undone.","Confirm deletion",JOptionPane.YES_NO_OPTION);
+            String warning = formValues().equals(cleanForm) ? "Delete this question? This cannot be undone."
+                    : "Delete this question and discard unsaved changes in both languages? This cannot be undone.";
+            int answer=Dialogs.showConfirmDialog(this,warning,"Confirm deletion",JOptionPane.YES_NO_OPTION);
             if(answer==JOptionPane.YES_OPTION && isShowing() && version == formVersion) deleteAction.accept(deleting);
         });
         buttons.add(delete);buttons.add(save);outer.add(buttons,BorderLayout.SOUTH);
@@ -182,6 +228,16 @@ public final class QuestionAdminPage extends MenuStyle.Page {
                 .ifPresent(q -> list.setSelectedValue(q, true));
     }
 
+    void showSaved(List<Question> questions, Question saved) {
+        if (editId == null) {
+            reloadForReview(questions, saved.id());
+            return;
+        }
+        showQuestions(questions);
+        fill(saved);
+        list.setSelectedValue(saved, true);
+    }
+
     private void filter(){
         String needle=search.getText().trim().toLowerCase(Locale.ROOT);
         entries.clear();for(Question q:all){
@@ -195,6 +251,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         category.setText("Software Engineering");prompt.setText("");explanation.setText("");
         for(JTextField f:options)if(f!=null)f.setText("");correct.setSelectedIndex(0);
         fillHebrew(null);
+        cleanForm = formValues();
     }
     private void fill(Question q){
         formVersion++;
@@ -202,6 +259,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         prompt.setText(q.text());explanation.setText(q.explanation());correct.setSelectedIndex(q.correctIndex());
         for(int i=0;i<4;i++)options[i].setText(q.choices().get(i));
         fillHebrew(q.hebrew());
+        cleanForm = formValues();
     }
 
     private void fillHebrew(QuestionTranslation translation) {
