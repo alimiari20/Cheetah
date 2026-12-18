@@ -1,7 +1,7 @@
 
 package security;
 
-import model.FileReplacement;
+import storage.FileReplacement;
 import model.AdminStateStore;
 import java.io.IOException;
 import java.nio.file.Files;

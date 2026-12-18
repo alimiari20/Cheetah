@@ -60,7 +60,18 @@ final class PlayerMenuPage extends MenuStyle.Page {
             PlayerColor.RED, PlayerColor.YELLOW, PlayerColor.GREEN, PlayerColor.BLUE
         };
         private long start;
-        private final Timer motion = new Timer(66, event -> repaint());   // 15 frames a second for the slow floating
+        private final Timer motion = new Timer(66, event -> repaintHeroes());   // 15 frames a second for the slow floating
+
+        /**
+         * Less work for the computer: only the four floating heroes and their shadows move, so only their area
+         * is painted again. Measured on the artwork: the heroes reach -117..135 by -144..140 artwork units.
+         */
+        void repaintHeroes() {
+            double unit = Math.min(getWidth(), getHeight()) / 400.0;    // screen pixels in one artwork unit
+            int left = (int) Math.floor(getWidth() / 2.0 - 155 * unit) - 2;
+            int top = (int) Math.floor(getHeight() / 2.0 - 160 * unit) - 2;
+            repaint(left, top, (int) Math.ceil(310 * unit) + 4, (int) Math.ceil(320 * unit) + 4);
+        }
         private java.awt.image.BufferedImage backdrop;      // the still part of the artwork, painted once
         private int backdropKey;
 

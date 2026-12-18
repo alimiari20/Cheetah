@@ -2,6 +2,7 @@ package model;
 
 import database.DatabaseManager;
 import database.QuestionStore;
+import storage.FileReplacement;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;

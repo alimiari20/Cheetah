@@ -1,6 +1,6 @@
 package security;
 
-import model.FileReplacement;
+import storage.FileReplacement;
 import model.AdminStateStore;
 import model.QuestionFileProtection;
 import java.io.IOException;

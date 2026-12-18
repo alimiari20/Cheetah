@@ -1230,7 +1230,7 @@ private void resolveSpecial(
                 info = saveReplay(entry);
                 break;
             } catch (IOException | SecurityException ex) {
-                info = "Could not save local history: " + ex.getMessage();
+                info = historySaveFailure(ex);
                 if (Dialogs.showConfirmDialog(view, info, "Retry saving history?",
                         JOptionPane.YES_NO_OPTION, JOptionPane.ERROR_MESSAGE) != JOptionPane.YES_OPTION) break;
             }
@@ -1238,6 +1238,18 @@ private void resolveSpecial(
         view.stopObservingSession();
         view.showMatchEnd(session, info);
 
+    }
+
+    /**
+     * Why the match history could not be saved, in words a player understands. The message of the exception
+     * holds the full paths of the files on this computer, so it is not shown. Windows refuses the change
+     * (access denied) while another program, such as Excel, keeps the history file open.
+     */
+    public static String historySaveFailure(Exception failure) {
+        String reason = failure instanceof java.nio.file.AccessDeniedException
+                ? "The history file is open in another program. Close it and try again."
+                : "The history file could not be written. Try again later.";
+        return "Could not save local history: " + reason;
     }
 
     /**
