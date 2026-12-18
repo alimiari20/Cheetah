@@ -49,6 +49,22 @@ class QuestionAnalysisBoundaryTest {
     }
 
     @Test
+    void contextualComparisonRequiresInferenceAndPreservesIntent() throws IOException {
+        var source = question("a", "Which diagram shows relationships between classes?");
+        var equivalent = question("b", "What UML diagram depicts associations among classes?");
+        assertTrue(analysis.duplicate(equivalent, List.of(source)).isEmpty());
+        assertTrue(analysis.lastCheckWasTextOnly());
+        var low = new QuestionAnalysis(prompt -> new float[]{0});
+        assertFalse(low.duplicate(equivalent, List.of(source)).orElseThrow().exact());
+        var high = new QuestionAnalysis(prompt -> new float[]{1});
+        for (String different : List.of("Which diagram shows transitions between states?",
+                "Which diagram shows relationships between objects?",
+                "Which diagram does not show relationships between classes?")) {
+            assertTrue(high.duplicate(question("c", different), List.of(source)).isEmpty());
+        }
+    }
+
+    @Test
     void cutoffIncludesEqualityAndExcludesTheNextLowerDouble() {
         assertTrue(QuestionAnalysis.meetsDuplicateThreshold(.83));
         assertFalse(QuestionAnalysis.meetsDuplicateThreshold(Math.nextDown(.83)));
