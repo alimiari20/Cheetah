@@ -67,9 +67,30 @@ public final class BoardPanel extends JPanel {
         	        (!session.legalPieceIds().isEmpty()
         	        || !opponentSelectionIds.isEmpty())) {
                 glowPhase += 0.24f;                        // twice the step, so the pulse keeps its speed
-                repaint();
+                repaintGlow();
             }
         });
+
+    /**
+     * Less work for the computer: only the glowing heroes are painted again, not the whole board. Each box
+     * holds the hero, its glow and ring, and the bouncing "move me" arrow above it. The landing square under
+     * the mouse pulses too, so while a movable hero is hovered the whole board is painted, as before.
+     */
+    void repaintGlow() {
+        if (session == null) return;
+        Set<String> glowing = opponentSelectionIds.isEmpty() ? session.legalPieceIds() : opponentSelectionIds;
+        if (hoverPieceId != null || hitTargets.isEmpty()) {
+            repaint();
+            return;
+        }
+        for (Hit hit : hitTargets) {
+            if (!glowing.contains(hit.id())) continue;
+            double diameter = Math.max(hit.size(), hit.radius() * 2);   // the drawn hero, or its click area if larger
+            int side = (int) Math.ceil(diameter / 2 + 12);     // the glow reaches 9 px past the hero
+            int above = (int) Math.ceil(diameter * 1.3 + 6);   // the arrow bounces above the hero
+            repaint((int) Math.floor(hit.x()) - side, (int) Math.floor(hit.y()) - above, 2 * side + 1, above + side + 1);
+        }
+    }
 
     /** Idle animation: only the heroes that open or close their eyes are painted again, not the whole board. */
     private void tickLife() {
@@ -89,7 +110,7 @@ public final class BoardPanel extends JPanel {
     private Consumer<String> onPreview = id -> {};
     private Consumer<String> onBlockedHover = id -> {};
     private final List<Hit> hitTargets = new ArrayList<>();
-    private record Hit(String id, double x, double y, double radius) {
+    private record Hit(String id, double x, double y, double radius, double size) {   // size: the drawn hero
         boolean contains(double px, double py) { return Math.hypot(px - x, py - y) <= radius; }
     }
     public BoardPanel() {
@@ -733,7 +754,7 @@ private void drawCastles(Graphics2D d, Board board,
                     paintPiece(d,piece,c[0],c[1],diameter,
                         opponentSelectionIds.isEmpty() && session.legalPieceIds().contains(piece.id()),
                         opponentSelectionIds.contains(piece.id()));
-                    hitTargets.add(new Hit(piece.id(),c[0],c[1],diameter*.6));
+                    hitTargets.add(new Hit(piece.id(),c[0],c[1],diameter*.6,diameter));
                 } else if(piece.state()!=Piece.State.FINISHED) {
                     grouped.computeIfAbsent(piece.squareId(board),id->new ArrayList<>()).add(piece);
                 }
@@ -763,7 +784,7 @@ private void drawCastles(Graphics2D d, Board board,
                         opponentSelectionIds.isEmpty()
                                 && session.legalPieceIds().contains(piece.id()),
                         opponentSelectionIds.contains(piece.id()),heroGrow);
-                hitTargets.add(new Hit(piece.id(),cx,cy,reach>0?reach:Math.max(diameter*.53,9)));
+                hitTargets.add(new Hit(piece.id(),cx,cy,reach>0?reach:Math.max(diameter*.53,9),diameter));
             }
         }
         // Finished pieces stand inside the HOME triangle of their own colour: the first in its middle,
