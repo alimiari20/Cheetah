@@ -22,7 +22,13 @@ final class BundledQuestionVersions {
             // 40 questions, 8.12.2026
             "d86f69a37e3f442cd47d4201e7eae0599d9d91a89ac41fc03a0e2650422da297",
             // 40 questions, 11.12.2026
-            "557ee5ed4f9cdfc72f6a2b9e29c6749d96406530a531a106001e4b15dad1edd2");
+            "557ee5ed4f9cdfc72f6a2b9e29c6749d96406530a531a106001e4b15dad1edd2",
+            // 40 questions, before the Phase 1 corrections
+            "c02ef7e36f3cdcc1e7db2c4b2cf437dcd52a8f3052c0e82ec6dd0a495293593b",
+            // 40 questions, before the Phase 2 corrections
+            "f8f6bb8141384899d52e2fa6bb07e3c37f7d3ea84ab8ad2e15d512cac0571d46",
+            // 40 questions, after Phase 2
+            "4bf2ca65833e60d5bb4af50264965b9f48f203e551a87be6939ade899e81f52a");
 
     private BundledQuestionVersions() {}
 
