@@ -535,7 +535,7 @@ view.setOpponentSelectionIds(Set.of());
         tryAction(() -> {
             requireAdmin();
             var authorized = adminSession.captureAuthorization();
-            if (!view.confirmQuestionExit() || !authorized.getAsBoolean()) return;
+            if (!view.confirmQuestionExit(this::questionAdmin) || !authorized.getAsBoolean()) return;
 
             try {
 
@@ -580,6 +580,7 @@ view.setOpponentSelectionIds(Set.of());
                 }
 
                 @Override protected void done() {
+                    if (view.deferQuestionCompletion(this::done)) return;
                     try {
                         if (!canCompleteQuestionOperation(operation)) return;
                         var suggestion=get();
@@ -645,6 +646,7 @@ view.setOpponentSelectionIds(Set.of());
                 }
 
                 @Override protected void done() {
+                    if (view.deferQuestionCompletion(this::done)) return;
                     try {
                         if (!canCompleteQuestionOperation(operation)) return;
                         QuestionSave pending=get();
@@ -654,10 +656,9 @@ view.setOpponentSelectionIds(Set.of());
                         if (alignment != null && alignment.needsReview()
                                 && !view.confirmQuestionAlignment(alignment.proposed())) return;
                         if (!canCompleteQuestionOperation(operation)) return;
-                        boolean saved = questionRepository.saveIfUnchanged(pending.baseline(), pending.update(),
-                                () -> verifyQuestionWrite(operation));
+                        var result = writeQuestions(operation, pending.baseline(), pending.update());
                         if (!canCompleteQuestionOperation(operation)) return;
-                        if (!saved) {
+                        if (result == WriteResult.CONFLICT) {
                             if (pending.baseline().stream().anyMatch(q -> q.id().equals(question.id()))) {
                                 offerQuestionReload(operation, question.id());
                             } else {
@@ -669,9 +670,11 @@ view.setOpponentSelectionIds(Set.of());
                         }
                         editorQuestions = List.copyOf(pending.update());
                         view.showSavedQuestion(editorQuestions, alignment == null ? question : alignment.proposed());
-                        Dialogs.showMessageDialog(view, pending.textOnly()
+                        if (result == WriteResult.PENDING) showPendingPublication();
+                        else Dialogs.showMessageDialog(view, pending.textOnly()
                                 ? "Question saved. The similar-meaning check is not available on this computer, so only exact duplicates were checked."
                                 : "Question saved successfully.","Question bank",JOptionPane.INFORMATION_MESSAGE);
+                        if (canCompleteQuestionOperation(operation)) view.questionSaveCompleted();
                     } catch (InterruptedException ex) {
                         Thread.currentThread().interrupt();
                     } catch (java.util.concurrent.ExecutionException ex) {
@@ -753,6 +756,32 @@ view.setOpponentSelectionIds(Set.of());
                 && operation.authorized().getAsBoolean() && view.canCompleteQuestionEdit();
     }
 
+    private enum WriteResult { SAVED, PENDING, CONFLICT }
+
+    private WriteResult writeQuestions(QuestionOperation operation, List<Question> baseline,
+                                       List<Question> update) throws IOException {
+        view.beginQuestionWrite();
+        var authorized = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            return questionRepository.saveIfUnchanged(baseline, update, () -> {
+                verifyQuestionWrite(operation);
+                authorized.set(true);
+            })
+                    ? WriteResult.SAVED : WriteResult.CONFLICT;
+        } catch (QuestionRepository.PublicationPendingException committed) {
+            return WriteResult.PENDING;
+        } catch (IOException failure) {
+            // Recovery of an older transaction can fail before this request is authorized.
+            if (!authorized.get()) throw new IOException("Change not saved. Your draft is still in the editor. Close any open workbook and retry.", failure);
+            throw new IOException("Could not confirm the change. Your draft is still here. Check the question bank before retrying.", failure);
+        }
+    }
+
+    private void showPendingPublication() {
+        Dialogs.showMessageDialog(view, "Change recorded. Excel update pending. Close the workbook and reopen the question bank. Do not submit the change again.",
+                "Question bank", JOptionPane.WARNING_MESSAGE);
+    }
+
     private void verifyQuestionWrite(QuestionOperation operation) {
         if (SwingUtilities.isEventDispatchThread()) {
             if (!canCompleteQuestionOperation(operation)) throw new SecurityException("Question edit authorization expired");
@@ -803,9 +832,9 @@ view.setOpponentSelectionIds(Set.of());
 
                 }
 
-                boolean saved = questionRepository.saveIfUnchanged(baseline, list, () -> verifyQuestionWrite(operation));
+                var result = writeQuestions(operation, baseline, list);
                 if (!canCompleteQuestionOperation(operation)) return;
-                if (!saved) {
+                if (result == WriteResult.CONFLICT) {
                     offerBankReload(operation,
                             "The question bank changed. Reload the latest questions and review the selection before deleting? This will discard unsaved edits.",
                             latest -> {
@@ -820,6 +849,10 @@ view.setOpponentSelectionIds(Set.of());
 
                 editorQuestions = List.copyOf(list);
                 view.reloadQuestionForReview(editorQuestions, questionId);
+                if (result == WriteResult.PENDING) {
+                    showPendingPublication();
+                    return;
+                }
 
                 Dialogs.showMessageDialog(
 
@@ -837,7 +870,7 @@ view.setOpponentSelectionIds(Set.of());
 
                 throw new IllegalStateException(
 
-                    "Could not delete question",
+                    ex.getMessage(),
 
                     ex
 

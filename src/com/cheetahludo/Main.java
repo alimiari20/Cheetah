@@ -97,11 +97,19 @@ public final class Main {
             var loaded = bank.loadForPlay();
             var db = database.DatabaseManager.forFile(bank.workbookPath());
             if (db != null) database.ProfileSync.startBackups(db);
-            return loaded.recovered()
-                    ? "The question workbook was recovered from its authenticated backup." : null;
+            return questionBankNotice(db != null, loaded.recovered());
         } catch (IOException failure) {
             return failure.getMessage();
         }
+    }
+
+    // One startup dialog, even when workbook recovery and offline mode coincide.
+    static String questionBankNotice(boolean sqliteActive, boolean recovered) {
+        String recovery = "The question workbook was recovered from its authenticated backup.";
+        if (sqliteActive) return recovered ? recovery : null;
+        String offline = "SQLite is unavailable. The game is using the local Excel question bank. "
+                + "Question changes will be saved only in Excel. Check the SQLite installation before editing.";
+        return recovered ? recovery + "\n\n" + offline : offline;
     }
 
     /** Copy of the evaluation verifiers packaged inside the JAR (salted PBKDF2 verifiers only, never the secrets). */

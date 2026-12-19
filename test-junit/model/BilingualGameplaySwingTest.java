@@ -25,7 +25,7 @@ class BilingualGameplaySwingTest {
     @Timeout(25)
     void aLiveGameQuestionChangesLanguageAndStillGradesTheSameChoice(boolean attachView, boolean correct) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
-        var initial = QuestionRepository.readBundledTsv();
+        var initial = LegacyQuestionFixture.read();
         var question = new QuestionBank(new Random(2), initial, new Random(29)).nextForPlay(Difficulty.EASY).displayed();
         Method changeLanguage = view.Messages.class.getDeclaredMethod("apply", boolean.class);
         Method currentLanguage = view.Messages.class.getDeclaredMethod("isHebrew");

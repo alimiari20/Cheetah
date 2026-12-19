@@ -1,6 +1,8 @@
 package security;
 
 import storage.FileReplacement;
+import model.AdminStateStore;
+import model.QuestionFileProtection;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
@@ -22,7 +24,41 @@ public final class AdminCredentialRepository {
     }
 
     public boolean exists() {
-        return !Files.notExists(file, LinkOption.NOFOLLOW_LINKS);
+        return state().exists() || !Files.notExists(file, LinkOption.NOFOLLOW_LINKS)
+                || !Files.notExists(directory().resolve("admin.lockout"), LinkOption.NOFOLLOW_LINKS)
+                || !Files.notExists(directory().resolve("admin.code.lockout"), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private AdminStateStore state() {
+        return new AdminStateStore(directory());
+    }
+
+    // Only called while holding admin.security.lock. Legacy profiles did not create
+    // a counter until that factor's first attempt. Reject malformed legacy data.
+    private void migrateOrRecover() throws IOException {
+        if (state().exists()) {
+            var data = state().read();
+            var encoded = data.subList(4, data.size());
+            decodeAccount(encoded);
+            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+                mirror(encoded);
+            } else {
+                var current = readFile();
+                decodeAccount(current);
+                if (!current.equals(encoded)) mirror(encoded);
+            }
+        } else if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            var encoded = readFile();
+            decodeAccount(encoded);
+            var data = new ArrayList<String>();
+            for (String name : List.of("admin.lockout", "admin.code.lockout")) {
+                var counter = new AdminLockoutRepository(directory().resolve(name)).load();
+                data.add(Integer.toString(counter.failedAttempts()));
+                data.add(Long.toString(counter.lockedUntil()));
+            }
+            data.addAll(encoded);
+            state().write(data);
+        }
     }
 
     // Serialize credential changes and attempt counters across app instances.
@@ -35,6 +71,7 @@ public final class AdminCredentialRepository {
                 throw new IOException("Administrator security is busy. Try again.");
             }
             try (lock) {
+                migrateOrRecover();
                 return operation.run();
             }
         } catch (java.nio.channels.OverlappingFileLockException ex) {
@@ -43,9 +80,18 @@ public final class AdminCredentialRepository {
     }
 
     void save(Account account) throws IOException {
+        var encoded = encodeAccount(TWO_FACTOR_HEADER, account);
+        var data = new ArrayList<>(state().read().subList(0, 4));
+        data.addAll(encoded);
+        state().write(data);
+        mirror(encoded);
+    }
+
+    private void mirror(List<String> encoded) throws IOException {
         Path temp = Files.createTempFile(file.getParent(), "admin-credentials-", ".tmp");
         try {
-            Files.write(temp, encodeAccount(TWO_FACTOR_HEADER, account));
+            QuestionFileProtection.restrictToOwner(temp);
+            Files.write(temp, encoded);
             FileReplacement.replace(temp, file);
             SecurityProjection.changed(file);
         } finally {
@@ -53,16 +99,14 @@ public final class AdminCredentialRepository {
         }
     }
 
-    // Called inside exclusive(). The move also rejects an existing destination.
+    // Called inside exclusive(). The signed state survives a failed mirror write.
     void installFirst(Account account) throws IOException {
-        Path temp = Files.createTempFile(file.getParent(), "admin-credentials-", ".tmp");
-        try {
-            Files.write(temp, encodeAccount(TWO_FACTOR_HEADER, account));
-            Files.move(temp, file);
-            SecurityProjection.changed(file);
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        if (exists()) throw new IOException("Administrator records already exist.");
+        var encoded = encodeAccount(TWO_FACTOR_HEADER, account);
+        var data = new ArrayList<>(List.of("0", "0", "0", "0"));
+        data.addAll(encoded);
+        state().write(data);
+        mirror(encoded);
     }
 
     static List<String> encodeAccount(String header, Account account) {
@@ -90,12 +134,22 @@ public final class AdminCredentialRepository {
     }
 
     Account load() throws IOException {
-        List<String> lines;
+        if (!state().exists()) return decodeAccount(readFile());
+        var data = state().read();
+        return decodeAccount(data.subList(4, data.size()));
+    }
+
+    private List<String> readFile() throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Unsafe or missing administrator credentials.");
         try (var input = Files.newInputStream(file)) {
             byte[] bytes = input.readNBytes(1025);
             if (bytes.length > 1024) throw new IOException("Invalid administrator credentials file.");
-            lines = new String(bytes, java.nio.charset.StandardCharsets.US_ASCII).lines().toList();
+            return new String(bytes, java.nio.charset.StandardCharsets.US_ASCII).lines().toList();
         }
+    }
+
+    private static Account decodeAccount(List<String> lines) throws IOException {
         boolean legacy = !lines.isEmpty() && ALGORITHM.equals(lines.get(0));
         boolean twoFactor = !lines.isEmpty() && TWO_FACTOR_HEADER.equals(lines.get(0));
         if (!(legacy && (lines.size() == 3 || lines.size() == 5) || twoFactor && lines.size() == 5)) {

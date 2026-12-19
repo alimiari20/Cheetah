@@ -11,9 +11,14 @@ import java.util.zip.GZIPInputStream;
 
 /** Local question editing and validation for production question banks. */
 public final class QuestionRepository {
+    /** The requested change is durable, but workbook publication needs recovery. */
+    public static final class PublicationPendingException extends IOException {
+        PublicationPendingException(IOException cause) {
+            super("Change recorded. Excel update pending. Close the workbook and reopen the question bank. Do not submit the change again.", cause);
+        }
+    }
     public static final int MINIMUM_QUESTIONS=30;
     private static final String CHECKSUM_HEADER = "# SHA-256: ";
-    private static final String BUNDLED_TSV = "/com/cheetahludo/model/data/questions.tsv";
     private static final String BUNDLED_WORKBOOK = "/data/questions_Cheetah.xlsx";
     private final Path legacy;
     private final QuestionWorkbookStore store;
@@ -114,14 +119,6 @@ public final class QuestionRepository {
         }
         try (var reader = new BufferedReader(new StringReader(content))) {
             return withBundledTranslations(readTsv(reader));
-        }
-    }
-
-    static List<Question> readBundledTsv() throws IOException {
-        try (var input = openBundledResource(BUNDLED_TSV)) {
-            try (var reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8.newDecoder()))) {
-                return withBundledTranslations(readTsv(reader));
-            }
         }
     }
 

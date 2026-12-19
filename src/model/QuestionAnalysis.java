@@ -68,7 +68,9 @@ public final class QuestionAnalysis {
                 double score = similarity(draft.text(), q.text());
                 // Keep the raw cosine for review. Only use domain synonyms after successful inference.
                 var other = context.isEmpty() ? Set.<String>of() : diagramConcepts(normalize(q.text()));
-                if (!other.isEmpty() && !context.equals(other)) continue;
+                // Skip only a different kind of diagram. An extra non-distinguishing word ("objects" in a
+                // sequence-diagram prompt) must not hide a paraphrase that passes the threshold (L3-R1).
+                if (!other.isEmpty() && !diagramKind(context).equals(diagramKind(other))) continue;
                 if (!context.isEmpty() && context.equals(other)
                         && (contextual == null || score > contextual.score())) {
                     contextual = new Match(q, score, false);
@@ -108,6 +110,16 @@ public final class QuestionAnalysis {
         }
         return terms.size() >= 2 && (terms.contains("interaction") || terms.contains("relation")
                 || terms.contains("transition")) ? terms : Set.of();
+    }
+
+    /** The UML diagram a recognized intent asks for. Only a different kind vetoes a semantic match. */
+    static String diagramKind(Set<String> concepts) {
+        if (concepts.contains("order")) return "sequence";
+        if (concepts.contains("state") || concepts.contains("transition")) return "state";
+        if (concepts.contains("class")) return "class";
+        if (concepts.contains("object") && concepts.contains("relation")) return "object";
+        if (concepts.contains("object") && concepts.contains("interaction")) return "communication";
+        return new TreeSet<>(concepts).toString();
     }
 
     static boolean meetsDuplicateThreshold(double score) {
