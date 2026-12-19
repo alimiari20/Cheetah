@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,25 +16,17 @@ import static org.junit.jupiter.api.Assertions.*;
  * A bank saved by the previous version must be replaced by the corrected one only when nobody edited it.
  */
 class BundledQuestionUpgradeTest {
-    static final String OLD_ENGLISH = "The first pair makes each decision true once and false once. "
-            + "Covering both branches of each decision does not require all four input combinations.";
-    static final String OLD_HEBREW = "בזוג הראשון כל תנאי מתקיים פעם אחת ואינו מתקיים פעם אחת. "
-            + "כיסוי שני הענפים של כל החלטה אינו מחייב בדיקה של כל ארבעת צירופי הקלט.";
-
     @TempDir Path directory;
 
-    /** The 40-question bank exactly as the previous version (e5dbafd) saved it on first start. */
-    static List<Question> previousBank() throws IOException {
-        var bank = new ArrayList<Question>();
-        for (Question q : QuestionRepository.readBundledWorkbook()) {
-            if (q.id().equals("Q040")) {
-                var he = q.hebrew();
-                q = new Question(q.id(), q.difficulty(), q.category(), q.text(), q.choices(), q.correctIndex(),
-                        OLD_ENGLISH, new QuestionTranslation(he.prompt(), he.choices(), OLD_HEBREW));
-            }
-            bank.add(q);
+    private static List<Question> previousBank() throws IOException {
+        // Keep the historical English and Hebrew content independent of later workbook edits.
+        var fixture = Path.of("test-junit", "model", "questions-before-q040.tsv");
+        try (var reader = Files.newBufferedReader(fixture)) {
+            var bank = QuestionRepository.readTsv(reader);
+            assertEquals("c02ef7e36f3cdcc1e7db2c4b2cf437dcd52a8f3052c0e82ec6dd0a495293593b",
+                    BundledQuestionVersions.fingerprint(bank));
+            return bank;
         }
-        return bank;
     }
 
     @Test
@@ -56,12 +49,12 @@ class BundledQuestionUpgradeTest {
         assertEquals(QuestionRepository.readBundledWorkbook(), played);
         var q040 = played.stream().filter(q -> q.id().equals("Q040")).findFirst().orElseThrow();
         assertTrue(q040.explanation().startsWith("The pair (Yes, No) and (No, Yes)"), q040.explanation());
-        assertTrue(q040.hebrew().explanation().startsWith("בזוג (כן, לא) וגם (לא, כן)"), q040.hebrew().explanation());
+        assertTrue(q040.hebrew().explanation().startsWith("הזוג (כן, לא) ו־(לא, כן)"), q040.hebrew().explanation());
     }
 
     @Test
     void anEditedBankFromThePreviousVersionIsKept() throws IOException {
-        var edited = previousBank();
+        var edited = new ArrayList<>(previousBank());
         var first = edited.get(0);
         edited.set(0, new Question(first.id(), first.difficulty(), first.category(), first.text() + " (edited)",
                 first.choices(), first.correctIndex(), first.explanation(), first.hebrew()));
