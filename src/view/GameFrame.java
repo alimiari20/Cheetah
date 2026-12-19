@@ -1035,7 +1035,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         JPanel scores=UiKit.transparent(new GridLayout(session.ranking().size(),1,0,8));int rank=1;
         for(PlayerColor color:session.ranking()){
             JLabel line=Theme.label("#"+rank+"     "+session.findPlayer(color).name()+"   •   "+color.label().toUpperCase()+
-                         (rank==1?"   ★ WINNER":""),15,Font.BOLD,rank==1?ACCENT:TEXT);
+                         (rank==1?"   ★ WINNER":rank==session.ranking().size()?"   ✖ LOSER":""),15,Font.BOLD,
+                         rank==1?ACCENT:rank==session.ranking().size()?DANGER:TEXT);
             scores.add(line);rank++;
         }
         board.add(scores,BorderLayout.CENTER);board.add(UiKit.sub(persistenceMessage),BorderLayout.SOUTH);
