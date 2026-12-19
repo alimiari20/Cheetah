@@ -207,7 +207,7 @@ class FourPlayerDesktopCompletionTest {
                 int previous = -1;
                 for (int i = 0; i < names.size(); i++) {
                     String rank = Messages.get("#" + (i + 1) + "     " + names.get(i) + "   •   "
-                            + order.get(i).label().toUpperCase(java.util.Locale.ROOT) + (i == 0 ? "   ★ WINNER" : ""));
+                            + order.get(i).label().toUpperCase(java.util.Locale.ROOT) + (i == 0 ? "   ★ WINNER" : i == names.size() - 1 ? "   ✖ LOSER" : ""));
                     int index = labels.indexOf(rank);
                     assertTrue(index > previous, "Localized rank is missing or out of order: " + rank);
                     previous = index;

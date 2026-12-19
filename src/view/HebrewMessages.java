@@ -206,6 +206,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Difficulty: {0}   •   Game time: {1}=>רמת קושי: {0t}   •   זמן משחק: {1}
         Difficulty: {0}=>רמת קושי: {0t}
         #{0}     {1}   •   {2}   ★ WINNER=>מקום {0} • {1} • {2t} ★ ניצחון
+        #{0}     {1}   •   {2}   ✖ LOSER=>מקום {0} • {1} • {2t} ✖ הפסד
         #{0}     {1}   •   {2}=>מקום {0} • {1} • {2t}
         ↺  PLAY AGAIN=>↺ משחק נוסף
         ⌂  MAIN MENU=>⌂ תפריט ראשי
