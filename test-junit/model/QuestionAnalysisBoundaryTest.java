@@ -64,6 +64,30 @@ class QuestionAnalysisBoundaryTest {
         }
     }
 
+    /** L3-R1: an extra "objects" must not hide a sequence-diagram paraphrase; other diagram kinds stay apart. */
+    @Test
+    void sameDiagramKindWithAnExtraObjectWordIsStillCompared() throws IOException {
+        var sequence = question("seq", "Which diagram shows messages exchanged over time between objects?");
+        var high = new QuestionAnalysis(prompt -> new float[]{1});
+        for (String same : List.of("Which diagram shows messages over time?",
+                "Which diagram shows the order of messages between objects?")) {
+            var match = high.duplicate(question("n", same), List.of(sequence)).orElseThrow();
+            assertSame(sequence, match.existing());
+            assertFalse(match.exact());
+        }
+        for (String other : List.of("Which diagram shows interactions between objects?",
+                "Which diagram shows relationships between classes?",
+                "Which diagram shows transitions between states?",
+                "Which diagram shows relationships between objects?")) {
+            assertTrue(high.duplicate(question("n", other), List.of(sequence)).isEmpty(), other);
+        }
+        var hebrew = question("he", "איזה תרשים מציג את המסרים שמוחלפים לאורך זמן בין אובייקטים?");
+        assertSame(hebrew, high.duplicate(question("n", "איזה תרשים מציג מסרים לאורך זמן?"), List.of(hebrew)).orElseThrow().existing());
+        var low = new QuestionAnalysis(prompt -> new float[]{0});
+        assertTrue(low.duplicate(question("n", "Which diagram shows messages over time?"), List.of(sequence)).isEmpty(),
+                "Below the threshold a different concept set is still not a forced match");
+    }
+
     @Test
     void cutoffIncludesEqualityAndExcludesTheNextLowerDouble() {
         assertTrue(QuestionAnalysis.meetsDuplicateThreshold(.83));

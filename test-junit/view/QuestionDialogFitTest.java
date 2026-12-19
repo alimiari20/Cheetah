@@ -83,6 +83,7 @@ class QuestionDialogFitTest {
         whileOpen(question, dialog -> {
             all(dialog, JRadioButton.class).get(question.correctIndex()).doClick(0);
             button(dialog, "CHECK ANSWER").doClick(0);
+        }, dialog -> {
             JTextArea explanation = area(dialog, question.explanation());
             assertTrue(explanation.isShowing(), "the explanation is shown");
             assertTrue(explanation.getHeight() > 0, "the explanation has a height");
@@ -106,6 +107,7 @@ class QuestionDialogFitTest {
         whileOpen(EXTRA_LONG, dialog -> {
             all(dialog, JRadioButton.class).get(EXTRA_LONG.correctIndex()).doClick(0);
             button(dialog, "CHECK ANSWER").doClick(0);
+        }, dialog -> {
             assertTrue(dialog.getHeight() <= usableHeight(dialog), "taller than the screen: " + dialog.getHeight());
             JScrollPane answers = answers(dialog);
             int hidden = answers.getViewport().getView().getPreferredSize().height
@@ -138,6 +140,15 @@ class QuestionDialogFitTest {
 
     /** Opens the dialog, runs the checks while it is shown, then closes it. */
     private static void whileOpen(Question question, Consumer<JDialog> checks) throws Exception {
+        whileOpen(question, dialog -> { }, checks);
+    }
+
+    /**
+     * Opens the dialog, runs the action (for example CHECK ANSWER), waits until the dialog has finished
+     * resizing to its new content, runs the checks, then closes it. Resizing a shown window is applied by
+     * the window system a moment later, so the checks look at the dialog as the player sees it.
+     */
+    private static void whileOpen(Question question, Consumer<JDialog> action, Consumer<JDialog> checks) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a Swing dialog");
         AtomicReference<Throwable> failure = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
@@ -150,12 +161,31 @@ class QuestionDialogFitTest {
                     if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
                     look.stop();
                     try {
-                        checks.accept(dialog);
+                        action.accept(dialog);
                     } catch (Throwable error) {
                         failure.set(error);
-                    } finally {
                         dialog.dispose();
+                        return;
                     }
+                    long deadline = System.currentTimeMillis() + SETTLE_LIMIT_MS;
+                    int[] stable = {0};
+                    String[] last = {""};
+                    Timer settle = new Timer(SETTLE_TICK_MS, null);
+                    settle.addActionListener(tick -> {
+                        String now = layoutOf(dialog);
+                        stable[0] = now.equals(last[0]) ? stable[0] + 1 : 0;
+                        last[0] = now;
+                        if (stable[0] < SETTLED_TICKS && System.currentTimeMillis() < deadline) return;
+                        settle.stop();
+                        try {
+                            checks.accept(dialog);
+                        } catch (Throwable error) {
+                            failure.set(error);
+                        } finally {
+                            dialog.dispose();
+                        }
+                    });
+                    settle.start();
                     return;
                 }
             });
@@ -169,6 +199,20 @@ class QuestionDialogFitTest {
         });
         if (failure.get() instanceof AssertionError error) throw error;
         if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    private static final int SETTLE_TICK_MS = 50, SETTLED_TICKS = 3, SETTLE_LIMIT_MS = 3000;
+
+    /** Sizes that change while the window system applies a resize: the dialog and the visible answer area. */
+    private static String layoutOf(JDialog dialog) {
+        JScrollPane answers;
+        try {
+            answers = answers(dialog);
+        } catch (AssertionError missing) {
+            return "no answer list";   // the checks report it
+        }
+        return dialog.getWidth() + "x" + dialog.getHeight() + " " + answers.getViewport().getExtentSize()
+                + " " + answers.getViewport().getView().getPreferredSize();
     }
 
     private static int usableHeight(Window window) {

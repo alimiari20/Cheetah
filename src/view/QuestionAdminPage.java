@@ -51,7 +51,26 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private boolean restoringSelection;
     private boolean deciding;
 
-    boolean decidingDiscard() { return deciding; }
+    private boolean busy, writing, discarded;
+    private Runnable deferredCompletion, afterSave;
+
+    boolean canComplete() { return !deciding && !discarded; }
+    void beginWrite() { writing = true; }
+
+    boolean deferCompletion(Runnable completion) {
+        if (!deciding) return false;
+        deferredCompletion = completion;
+        return true;
+    }
+
+    void saved() {
+        Runnable next = afterSave;
+        afterSave = null;
+        long version = formVersion;
+        if (next != null) SwingUtilities.invokeLater(() -> {
+            if (version == formVersion && !busy && isShowing() && formValues().equals(cleanForm)) next.run();
+        });
+    }
 
     // Capture raw input, including incomplete translations that cannot yet form a Question.
     private List<?> formValues() {
@@ -61,23 +80,40 @@ public final class QuestionAdminPage extends MenuStyle.Page {
                 Arrays.stream(hebrewOptions).map(JTextField::getText).toList());
     }
 
-    boolean confirmDiscard() {
-        if (formValues().equals(cleanForm)) return true;
+    boolean confirmDiscard(Runnable proceed) {
+        if (deciding || writing) return false;
+        if (formValues().equals(cleanForm) && !busy) return true;
         long version = formVersion;
-        if (deciding) return false;
         deciding = true;
+        int choice;
         try {
-            return Dialogs.showConfirmDialog(this, "Discard unsaved question changes in both languages?",
-                    "Question bank", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION && version == formVersion;
+            choice = Dialogs.questionExit(this, busy);
         } finally {
             deciding = false;
+            // Modal Swing dialogs dispatch SwingWorker.done() on their nested event loop.
+            if (deferredCompletion != null) {
+                SwingUtilities.invokeLater(deferredCompletion);
+                deferredCompletion = null;
+            }
         }
+        if (version != formVersion) return false;
+        if (choice == 0) {
+            discarded = busy;
+            return true;
+        }
+        if (choice == 2 && !busy) {
+            afterSave = proceed;
+            try { save(); }
+            finally { if (!busy) afterSave = null; }
+        }
+        return false;
     }
 
     private void selectQuestion() {
         var selected = list.getSelectedValue();
         if (selected == null || restoringSelection) return;
-        if (confirmDiscard()) {
+        if (formValues().equals(cleanForm) || confirmDiscard(() -> all.stream().filter(q -> q.id().equals(selected.id())).findFirst()
+                .ifPresent(q -> list.setSelectedValue(q, true)))) {
             fill(selected);
             return;
         }
@@ -152,7 +188,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private JPanel buildEditor(){
         JPanel outer=MenuStyle.card(new BorderLayout(0,12),16);
         JPanel upper=UiKit.transparent(new BorderLayout(8,0));upper.add(label("ADD / EDIT QUESTION"),BorderLayout.LINE_START);
-        add=MenuStyle.button("+ NEW QUESTION",false,()->{if(confirmDiscard())beginNew();});
+        add=MenuStyle.button("+ NEW QUESTION",false,()->{if(confirmDiscard(this::beginNew))beginNew();});
         upper.add(add,BorderLayout.LINE_END);
         outer.add(upper,BorderLayout.NORTH);
         JPanel form=UiKit.transparent();form.setLayout(new BoxLayout(form,BoxLayout.PAGE_AXIS));
@@ -297,6 +333,9 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     void applySuggestedDifficulty(Difficulty recommendation) { difficulty.setSelectedItem(recommendation); }
 
     void analysisBusy(boolean busy) {
+        this.busy = busy;
+        discarded = writing = false;
+        if (!busy) afterSave = null;
         for(JComponent component:List.of(add,delete,save,suggest,list,search,category,prompt,explanation,difficulty,correct))
             component.setEnabled(!busy);
         for(JTextField option:options) option.setEnabled(!busy);

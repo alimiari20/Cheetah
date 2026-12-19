@@ -173,6 +173,9 @@ public final class SetupPage extends UiKit.GradientPage {
         List<PlayerColor> active=new ArrayList<>();for(int i=0;i<playerCount;i++)active.add(selectedColors[i]);
         List<AiLevel> levels=controls.subList(0,playerCount).stream()
                 .map(box -> (AiLevel) box.getSelectedItem()).toList();
+        if(!levels.contains(AiLevel.HUMAN)){
+            Dialogs.showMessageDialog(this,SetupDialog.NEEDS_HUMAN);controls.get(0).requestFocusInWindow();return;
+        }
         onStart.accept(new SetupDialog.Config(difficulty,list,active,levels));
     }
     private static final class ColorDotButton extends JButton {

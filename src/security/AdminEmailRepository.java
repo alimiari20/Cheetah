@@ -1,6 +1,6 @@
 package security;
 
-import model.FileReplacement;
+import storage.FileReplacement;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;

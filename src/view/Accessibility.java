@@ -75,7 +75,7 @@ final class Accessibility {
     enum Size {
         TOKEN_SIZE("Hero size", 100, 110, 120, 130),
         SYMBOL_SIZE("Symbol and icon size", 100, 125, 150, 175, 200),
-        TEXT_SIZE("Text size", 100, 125, 150, 175, 200);
+        TEXT_SIZE("Text size", 100, 125, 150, 175);
 
         final String label;
         final int[] steps;
@@ -104,7 +104,6 @@ final class Accessibility {
         String key() { return "accessibility." + name().toLowerCase(java.util.Locale.ROOT); }
     }
 
-    private static final String PROFILE_KEY = "accessibility.profile";
     private static Profile profile = Profile.DEFAULT;
     private static final Map<Option, Boolean> options = new EnumMap<>(Option.class);
     private static final Map<Size, Integer> sizes = new EnumMap<>(Size.class);
@@ -124,30 +123,25 @@ final class Accessibility {
         for (Size size : Size.values()) sizes.put(size, size.standard());
     }
 
-    /** Reads the saved choice (once, from the appearance settings). */
+    /** Starts with the original look (once): the choices of the ♿ panel last only while the game is open. */
     static void load() {
         if (settings == null) load(Theme.preferences());
     }
 
+    /**
+     * A new start of the game: every setting of the ♿ panel is back to the original, and choices that an older
+     * version saved in {@code from} are removed, so they do not come back. Day/night and the language are kept elsewhere.
+     */
     static void load(Preferences from) {
         settings = from;
         defaults();
         try {
-            profile = parse(from.get(PROFILE_KEY, Profile.DEFAULT.name()));
-            for (Option option : Option.values()) options.put(option, from.getBoolean(option.key(), option.standard));
-            for (Size size : Size.values()) sizes.put(size, size.snap(from.getInt(size.key(), size.standard())));
-        } catch (SecurityException | IllegalStateException ignored) {
-            defaults();
+            for (String key : from.keys()) if (key.startsWith("accessibility.")) from.remove(key);
+            from.flush();
+        } catch (BackingStoreException | SecurityException | IllegalStateException ignored) {
+            // nothing was saved, or it cannot be removed: the game still starts with the original look
         }
         TextScale.settle();                                  // the fonts made from now on carry this text size
-    }
-
-    private static Profile parse(String name) {
-        try {
-            return Profile.valueOf(name);
-        } catch (IllegalArgumentException unknown) {
-            return Profile.DEFAULT;
-        }
     }
 
     static Profile profile() {
@@ -237,17 +231,8 @@ final class Accessibility {
         }
     }
 
+    /** A choice changed: every screen is updated. Nothing is saved, the next start has the original look again. */
     private static void saveAndNotify() {
-        if (settings != null) {
-            try {
-                settings.put(PROFILE_KEY, profile.name());
-                for (Option option : Option.values()) settings.putBoolean(option.key(), options.get(option));
-                for (Size size : Size.values()) settings.putInt(size.key(), sizes.get(size));
-                settings.flush();
-            } catch (BackingStoreException | SecurityException | IllegalStateException ignored) {
-                // the choice still works for this game even if it cannot be saved
-            }
-        }
         TextScale.applyAll();
         List<Map.Entry<Component, Consumer<Component>>> updates;
         synchronized (listeners) {

@@ -58,7 +58,7 @@
         <configuration><archive><manifest>
           <mainClass>com.cheetahludo.Main</mainClass><addClasspath>true</addClasspath><classpathPrefix>lib/</classpathPrefix>
         </manifest></archive><excludes>
-          <exclude>com/cheetahludo/model/data/questions.tsv</exclude>
+          <exclude>com/cheetahludo/model/data/questions.tsv*</exclude>
           <exclude>data/questions_Cheetah.xlsx</exclude>
         </excludes></configuration>
       </plugin>

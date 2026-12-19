@@ -14,13 +14,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class BundledQuestionTranslationsTest {
     static Stream<Question> questions() throws IOException {
         return Stream.concat(QuestionRepository.readBundledWorkbook().stream(),
-                QuestionRepository.readBundledTsv().stream());
+                LegacyQuestionFixture.read().stream());
     }
 
     @Test
     void auditsEveryQuestionFromBothOriginalSources() throws IOException {
         assertEquals(40, QuestionRepository.readBundledWorkbook().size());
-        assertEquals(32, QuestionRepository.readBundledTsv().size());
+        assertEquals(32, LegacyQuestionFixture.read().size());
         assertEquals(72, questions().map(Question::id).distinct().count());
     }
 
@@ -44,6 +44,27 @@ class BundledQuestionTranslationsTest {
             assertEquals(hebrew.choices().get(english.correctIndex()),
                     display.choices().get(order.indexOf(english.correctIndex())));
         }
+    }
+
+    // Translation quality (TQ-2): an English gloss in parentheses must not mark only the correct Hebrew answer.
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("questions")
+    void anEnglishGlossDoesNotRevealTheCorrectHebrewAnswer(Question english) {
+        var hebrew = BundledQuestionTranslations.find(english).orElseThrow();
+        var glossed = java.util.stream.IntStream.range(0, 4)
+                .filter(i -> hebrew.choices().get(i).matches(".*\\([A-Za-z].*")).boxed().toList();
+        assertNotEquals(List.of(english.correctIndex()), glossed,
+                english.id() + ": only the correct answer carries an English gloss " + hebrew.choices());
+    }
+
+    // Translation quality (TQ-3): answers are shuffled before display, so an explanation cannot name a position.
+    @ParameterizedTest(name = "[{index}] {0}")
+    @MethodSource("questions")
+    void hebrewExplanationDoesNotPointAtAShuffledPosition(Question english) {
+        var hebrew = BundledQuestionTranslations.find(english).orElseThrow();
+        assertFalse(hebrew.explanation().matches(
+                        ".*(זוג|תשובה|אפשרות|בחירה)\\s*ה?(ראשון|ראשונה|שני|שנייה|שלישי|שלישית|רביעי|רביעית|אחרון|אחרונה).*"),
+                english.id() + ": " + hebrew.explanation());
     }
 
     @Test

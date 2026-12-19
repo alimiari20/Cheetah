@@ -67,9 +67,30 @@ public final class BoardPanel extends JPanel {
         	        (!session.legalPieceIds().isEmpty()
         	        || !opponentSelectionIds.isEmpty())) {
                 glowPhase += 0.24f;                        // twice the step, so the pulse keeps its speed
-                repaint();
+                repaintGlow();
             }
         });
+
+    /**
+     * Less work for the computer: only the glowing heroes are painted again, not the whole board. Each box
+     * holds the hero, its glow and ring, and the bouncing "move me" arrow above it. The landing square under
+     * the mouse pulses too, so while a movable hero is hovered the whole board is painted, as before.
+     */
+    void repaintGlow() {
+        if (session == null) return;
+        Set<String> glowing = opponentSelectionIds.isEmpty() ? session.legalPieceIds() : opponentSelectionIds;
+        if (hoverPieceId != null || hitTargets.isEmpty()) {
+            repaint();
+            return;
+        }
+        for (Hit hit : hitTargets) {
+            if (!glowing.contains(hit.id())) continue;
+            double diameter = Math.max(hit.size(), hit.radius() * 2);   // the drawn hero, or its click area if larger
+            int side = (int) Math.ceil(diameter / 2 + 12);     // the glow reaches 9 px past the hero
+            int above = (int) Math.ceil(diameter * 1.3 + 6);   // the arrow bounces above the hero
+            repaint((int) Math.floor(hit.x()) - side, (int) Math.floor(hit.y()) - above, 2 * side + 1, above + side + 1);
+        }
+    }
 
     /** Idle animation: only the heroes that open or close their eyes are painted again, not the whole board. */
     private void tickLife() {
@@ -89,7 +110,7 @@ public final class BoardPanel extends JPanel {
     private Consumer<String> onPreview = id -> {};
     private Consumer<String> onBlockedHover = id -> {};
     private final List<Hit> hitTargets = new ArrayList<>();
-    private record Hit(String id, double x, double y, double radius) {
+    private record Hit(String id, double x, double y, double radius, double size) {   // size: the drawn hero
         boolean contains(double px, double py) { return Math.hypot(px - x, py - y) <= radius; }
     }
     public BoardPanel() {
@@ -294,7 +315,7 @@ public final class BoardPanel extends JPanel {
         Board.Position a=Board.Position.parse(hopSquares.get(k)), b=Board.Position.parse(hopSquares.get(k+1));
         double ax=x+(a.column()-.5)*s, ay=y+(a.row()-.5)*s, bx=x+(b.column()-.5)*s, by=y+(b.row()-.5)*s;
         double cx=ax+(bx-ax)*t, cy=ay+(by-ay)*t;                    // walks at an even pace from square to square, no jump
-        double grow=Accessibility.factor(Accessibility.Size.TOKEN_SIZE);
+        double grow=fittingGrow(Accessibility.factor(Accessibility.Size.TOKEN_SIZE),s*.69,s,Math.abs(d.getTransform().getScaleX()));
         paintPiece(d,piece,cx,cy,s*.69*grow,false,false,grow);
         return true;
     }
@@ -733,14 +754,16 @@ private void drawCastles(Graphics2D d, Board board,
                     paintPiece(d,piece,c[0],c[1],diameter,
                         opponentSelectionIds.isEmpty() && session.legalPieceIds().contains(piece.id()),
                         opponentSelectionIds.contains(piece.id()));
-                    hitTargets.add(new Hit(piece.id(),c[0],c[1],diameter*.6));
+                    hitTargets.add(new Hit(piece.id(),c[0],c[1],diameter*.6,diameter));
                 } else if(piece.state()!=Piece.State.FINISHED) {
                     grouped.computeIfAbsent(piece.squareId(board),id->new ArrayList<>()).add(piece);
                 }
             }
         }
         drawMoveTarget(d,board,x,y,s);
-        double grow=Accessibility.factor(Accessibility.Size.TOKEN_SIZE);   // accessibility: bigger heroes on the track
+        double scaleNow=Math.abs(d.getTransform().getScaleX());
+        // accessibility: bigger heroes on the track, but not bigger than their square
+        double grow=fittingGrow(Accessibility.factor(Accessibility.Size.TOKEN_SIZE),s*.69,s,scaleNow);
         for(Map.Entry<String,List<Piece>> entry:grouped.entrySet()) {
             Board.Position pos=Board.Position.parse(entry.getKey());
             List<Piece> occupied=entry.getValue();
@@ -755,7 +778,7 @@ private void drawCastles(Graphics2D d, Board board,
                     cx+=spot[0];
                     cy+=spot[1];
                     // heroes sharing a square grow less, so each one stays apart and can still be clicked on its own
-                    heroGrow=Math.min(grow,1.25);
+                    heroGrow=fittingGrow(Math.min(Accessibility.factor(Accessibility.Size.TOKEN_SIZE),1.25),spot[2],s,scaleNow);
                     diameter=spot[2]*heroGrow;
                     reach=spot[3];
                 }
@@ -763,7 +786,7 @@ private void drawCastles(Graphics2D d, Board board,
                         opponentSelectionIds.isEmpty()
                                 && session.legalPieceIds().contains(piece.id()),
                         opponentSelectionIds.contains(piece.id()),heroGrow);
-                hitTargets.add(new Hit(piece.id(),cx,cy,reach>0?reach:Math.max(diameter*.53,9)));
+                hitTargets.add(new Hit(piece.id(),cx,cy,reach>0?reach:Math.max(diameter*.53,9),diameter));
             }
         }
         // Finished pieces stand inside the HOME triangle of their own colour: the first in its middle,
@@ -1271,6 +1294,36 @@ private void drawCastles(Graphics2D d, Board board,
         return new HeroScale(true, Math.max(1, (int) Math.floor(allowed / SMALL_ROWS)));
     }
     private static final double MAX_GROWTH = 1.2;
+    private static final int HERO_EXTENT=drawnExtent(HEROES), COMPACT_EXTENT=drawnExtent(COMPACT_HEROES);
+
+    /**
+     * Hero size from the accessibility panel, made smaller where needed so the hero (with its ground shadow) is not
+     * bigger than the square it stands on. {@code normal}: the diameter of the hero without the bigger size;
+     * {@code square}: the side of the square; {@code scale}: the screen scale. Never below 1: a hero is never drawn
+     * smaller than its normal size, it only grows less (or not at all) on a small board.
+     */
+    static double fittingGrow(double grow,double normal,double square,double scale) {
+        if(grow<=1) return grow;
+        HeroScale size=heroScale(normal*1.3/38.0*scale);
+        int largest=size.compact()?COMPACT_EXTENT:HERO_EXTENT;
+        double fits=square*scale/(largest*(double)size.pixel());
+        return Math.max(1,Math.min(grow,fits));
+    }
+    /** The biggest drawn height (down to the ground shadow below the art) or width of any hero, in art pixels. */
+    private static int drawnExtent(String[][] arts) {
+        int largest=0;
+        for(String[] art:arts) {
+            int top=art.length,left=Integer.MAX_VALUE,right=-1;
+            for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
+                if(art[row].charAt(col)=='.') continue;
+                top=Math.min(top,row);
+                left=Math.min(left,col);
+                right=Math.max(right,col);
+            }
+            largest=Math.max(largest,Math.max(art.length+1-top,right-left+1));
+        }
+        return largest;
+    }
 
     /** Faded pixel stone castle (closed gate, team flags) for a colour nobody plays. Grid: 26 x 24 pixels. */
     private void drawClosedCastle(Graphics2D d,PlayerColor color,double[] yard,double s) {

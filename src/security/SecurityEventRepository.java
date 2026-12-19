@@ -38,6 +38,9 @@ final class SecurityEventRepository {
     AdminAudit.Snapshot read() throws IOException {
         synchronized (MONITOR) {
             if (Files.notExists(file)) return new AdminAudit.Snapshot(java.util.List.of(), false);
+            // Neither present nor absent (for example a parent path that is a file on Linux or macOS):
+            // the log cannot be read, so report it as incomplete instead of failing the dashboard.
+            if (!Files.exists(file)) return new AdminAudit.Snapshot(java.util.List.of(), true);
             var events = new ArrayList<AdminAudit.Event>();
             boolean incomplete = false;
             try (var channel = lockChannel(); var lock = channel.lock();

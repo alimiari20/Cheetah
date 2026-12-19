@@ -15,7 +15,7 @@ import java.awt.event.WindowEvent;
 import java.util.Arrays;
 
 /**
- * Accessibility: text size (100-200 %), bold text, a readable font and larger buttons, for every window of the game.
+ * Accessibility: text size (100-175 %), bold text, a readable font and larger buttons, for every window of the game.
  * Fonts made by {@link Theme#font} already carry the chosen size; this class also resizes the fonts that were set
  * before a change and the default fonts of Swing, and makes buttons with a fixed size larger so their text fits.
  * Every window is updated after a change, and a window that opens later is updated when it opens.
@@ -31,8 +31,11 @@ final class TextScale {
     /** Text grows with the text size; buttons also with Larger buttons. */
     static double textFactor() { return Accessibility.factor(Accessibility.Size.TEXT_SIZE); }
 
+    /** Larger buttons: 15 % bigger. More made some screens scroll and cut words on a 1280 x 720 screen. */
+    static final double LARGER_BUTTONS = 1.15;
+
     static double buttonFactor() {
-        return Math.max(textFactor(), Accessibility.on(Accessibility.Option.LARGE_BUTTONS) ? 1.25 : 1);
+        return Math.max(textFactor(), Accessibility.on(Accessibility.Option.LARGE_BUTTONS) ? LARGER_BUTTONS : 1);
     }
 
     /** The font family of the game: SansSerif, or Verdana (made to be read on screens) when chosen and installed. */
@@ -121,6 +124,8 @@ final class TextScale {
 
     /** Client property: a button that keeps its size (a full row of fixed buttons, such as the game's top row). */
     static final String KEEP_SIZE = "TextScale.keepSize";
+    /** Client property (a Double): the most a button may grow, for a button in a row of fixed height. */
+    static final String MAX_FACTOR = "TextScale.maxFactor";
 
     private static void scaleSize(JComponent button) {
         if (Boolean.TRUE.equals(button.getClientProperty(KEEP_SIZE))) return;
@@ -132,6 +137,7 @@ final class TextScale {
             button.putClientProperty(BASE_SIZE, base);
         }
         double k = buttonFactor();
+        if (button.getClientProperty(MAX_FACTOR) instanceof Double most) k = Math.min(k, most);
         Dimension shown = new Dimension((int) Math.round(base.width * k), (int) Math.round(base.height * k));
         java.awt.Container parent = button.getParent();
         // FlowLayout wraps using preferred sizes. Its width can still reflect the previous pack().

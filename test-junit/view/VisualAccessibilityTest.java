@@ -69,21 +69,26 @@ class VisualAccessibilityTest {
 
     // UT-RT-55
     @Test
-    void everySettingIsSavedAndComesBackNextTime() throws Exception {
+    void everySettingWorksNowAndTheNextStartIsOriginal() throws Exception {
+        settings.putInt("accessibility.text_size", 175);                // saved by an older version of the game
+        settings.putBoolean("accessibility.symbols", true);
+        Accessibility.load(settings);
+        assertTrue(Accessibility.isDefault(), "an old saved choice does not come back");
+        assertEquals(0, java.util.Arrays.stream(settings.keys()).filter(k -> k.startsWith("accessibility.")).count(),
+                "and it is removed");
         SwingUtilities.invokeAndWait(() -> {
             Accessibility.setProfile(Accessibility.Profile.DEUTERANOPIA);
             for (Accessibility.Option option : Accessibility.Option.values()) Accessibility.set(option, !option.standard);
             for (Accessibility.Size size : Accessibility.Size.values())
                 Accessibility.set(size, size.steps[size.steps.length - 1]);
         });
-        Accessibility.load(Preferences.userRoot().node("/com/cheetahludo/test/" + UUID.randomUUID()));
-        assertTrue(Accessibility.isDefault(), "another computer starts with the defaults");
-        Accessibility.load(settings);                                   // the game starts again on this computer
-        assertEquals(Accessibility.Profile.DEUTERANOPIA, Accessibility.profile());
+        assertEquals(Accessibility.Profile.DEUTERANOPIA, Accessibility.profile(), "every choice works while the game is open");
         for (Accessibility.Option option : Accessibility.Option.values())
             assertEquals(!option.standard, Accessibility.on(option), option.name());
         for (Accessibility.Size size : Accessibility.Size.values())
             assertEquals(size.steps[size.steps.length - 1], Accessibility.size(size), size.name());
+        Accessibility.load(settings);                                   // the game starts again on this computer
+        assertTrue(Accessibility.isDefault(), "the next start has the original look");
     }
 
     // UT-RT-56
@@ -91,7 +96,7 @@ class VisualAccessibilityTest {
     void theSizesHaveTheirStepsAndSnapToThem() throws Exception {
         assertArrayEquals(new int[]{100, 110, 120, 130}, Accessibility.Size.TOKEN_SIZE.steps);
         assertArrayEquals(new int[]{100, 125, 150, 175, 200}, Accessibility.Size.SYMBOL_SIZE.steps);
-        assertArrayEquals(new int[]{100, 125, 150, 175, 200}, Accessibility.Size.TEXT_SIZE.steps);
+        assertArrayEquals(new int[]{100, 125, 150, 175}, Accessibility.Size.TEXT_SIZE.steps);
         Accessibility.Size hero = Accessibility.Size.TOKEN_SIZE;
         assertEquals(120, hero.next(110, 1));
         assertEquals(130, hero.next(130, 1), "no step past the biggest");
@@ -129,7 +134,9 @@ class VisualAccessibilityTest {
             double normal = hitOf(board, "red-0")[2];
             Accessibility.set(Accessibility.Size.TOKEN_SIZE, 130);
             paint(board);
-            assertEquals(1.3, hitOf(board, "red-0")[2] / normal, .05, "the click area grows with the hero");
+            // the hero grows as far as its square allows (AccessibilityFitTest), at most by the chosen 130 %
+            double grown = hitOf(board, "red-0")[2] / normal;
+            assertTrue(grown > 1.05 && grown <= 1.3 + 1e-9, "the click area grows with the hero: " + grown);
 
             place(game, "red-1", 0);                                   // two heroes on the same square
             board.setSession(game);
@@ -188,9 +195,9 @@ class VisualAccessibilityTest {
             assertEquals(18, Theme.font(12, Font.PLAIN).getSize(), "new fonts are made at 150 %");
             assertEquals(new Dimension(150, 45), button.getPreferredSize(), "fixed-size buttons grow with the text");
 
-            Accessibility.set(Accessibility.Size.TEXT_SIZE, 200);
+            Accessibility.set(Accessibility.Size.TEXT_SIZE, 175);
             TextScale.apply(screen);
-            assertEquals(24, label.getFont().getSize(), "up to 200 %");
+            assertEquals(21, label.getFont().getSize(), "up to 175 %");
 
             Accessibility.set(Accessibility.Option.BOLD_TEXT, true);
             TextScale.apply(screen);
@@ -208,7 +215,7 @@ class VisualAccessibilityTest {
 
             Accessibility.set(Accessibility.Option.LARGE_BUTTONS, true);
             TextScale.apply(screen);
-            assertEquals(new Dimension(125, 38), button.getPreferredSize(), "Larger buttons");
+            assertEquals(new Dimension(115, 35), button.getPreferredSize(), "Larger buttons: 15 % bigger");
             window.dispose();
         });
     }
@@ -245,7 +252,7 @@ class VisualAccessibilityTest {
             GameFrame frame = new GameFrame();
             try {
                 frame.showGame();
-                Accessibility.set(Accessibility.Size.TEXT_SIZE, 200);         // the top row keeps the ♿ button with any text size
+                Accessibility.set(Accessibility.Size.TEXT_SIZE, 175);         // the top row keeps the ♿ button with any text size
                 AbstractButton access = all(frame.getContentPane(), AbstractButton.class).stream()
                         .filter(b -> AccessibilityPanel.BUTTON_TEXT.equals(b.getToolTipText())).findFirst().orElseThrow();
                 assertEquals(new Dimension(48, 30), access.getPreferredSize());
@@ -259,7 +266,7 @@ class VisualAccessibilityTest {
                 assertTrue(frame.isPaused());
                 Component overlay = frame.getGlassPane();
                 java.awt.Point middle = SwingUtilities.convertPoint(access, access.getWidth() / 2, access.getHeight() / 2, overlay);
-                assertFalse(overlay.contains(middle.x, middle.y), "the pause layer lets clicks through to the ♿ button");
+                assertTrue(overlay.contains(middle.x, middle.y), "the pause layer covers the ♿ button too: the pause card has its own");
                 JButton fromPause = button((Container) overlay, "♿  ACCESSIBILITY");
                 fromPause.doClick(0);
                 JDialog sidebar = AccessibilityPanel.openPanel(frame);

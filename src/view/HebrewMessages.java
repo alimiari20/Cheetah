@@ -206,6 +206,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Difficulty: {0}   •   Game time: {1}=>רמת קושי: {0t}   •   זמן משחק: {1}
         Difficulty: {0}=>רמת קושי: {0t}
         #{0}     {1}   •   {2}   ★ WINNER=>מקום {0} • {1} • {2t} ★ ניצחון
+        #{0}     {1}   •   {2}   ✖ LOSER=>מקום {0} • {1} • {2t} ✖ הפסד
         #{0}     {1}   •   {2}=>מקום {0} • {1} • {2t}
         ↺  PLAY AGAIN=>↺ משחק נוסף
         ⌂  MAIN MENU=>⌂ תפריט ראשי
@@ -213,6 +214,8 @@ public final class HebrewMessages extends ListResourceBundle {
         Retry saving history?=>לנסות לשמור את ההיסטוריה שוב?
         Password must contain at least 12 characters and cannot be blank.=>הסיסמה חייבת להכיל לפחות 12 תווים ואינה יכולה להכיל רווחים בלבד.
         Could not save local history: {0}=>שמירת היסטוריית המשחקים נכשלה: {0t}
+        The history file is open in another program. Close it and try again.=>קובץ ההיסטוריה פתוח בתוכנה אחרת. סגרו אותו ונסו שוב.
+        The history file could not be written. Try again later.=>לא ניתן היה לכתוב את קובץ ההיסטוריה. נסו שוב מאוחר יותר.
         CHEETAH LUDO  •  ERROR=>צ׳יטה לודו • שגיאה
         SURPRISE EFFECT=>השפעת הפתעה
         ✦  SURPRISE SQUARE  ✦=>✦ משבצת הפתעה ✦
@@ -420,6 +423,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Surprise: {0} loses a pending extra roll!=>הפתעה: ההטלה הנוספת שהמתינה ל{0} מתבטלת!
         Surprise: Immediate UltraBoost extra roll granted!=>הפתעה: הטלת אולטרה־בוסט נוספת ומיידית!
         Opponent Backward!\\nDie result: {0}\\n{1} piece {2} moved {3} squares backward.=>כלי יריב חזר לאחור!\\nתוצאת הקובייה: {0}\\nכלי {2} בצבע {1t} חזר {3} משבצות.
+        At least one player must be human.=>לפחות שחקן אחד חייב להיות שחקן אנושי.
         Choose 2 to 4 players=>יש לבחור 2–4 שחקנים
         Each player must have a unique color=>לכל שחקן חייב להיות צבע אחר
         Invalid first player=>בחירת השחקן הראשון אינה תקינה
@@ -505,6 +509,12 @@ public final class HebrewMessages extends ListResourceBundle {
         Bad duration: {0}=>משך הזמן אינו תקין: {0}
         Unknown question square color: {0}=>צבע משבצת שאלה לא מוכר: {0}
         Save=>שמירה
+        Discard=>ויתור על השינויים
+        Change not saved. Your draft is still in the editor. Close any open workbook and retry.=>השינוי לא נשמר. הטיוטה נשארה בעורך. סגרו את קובץ השאלות אם הוא פתוח ונסו שוב.
+        Save changes in both languages before leaving?=>לשמור את השינויים בשתי השפות לפני היציאה?
+        Discard the draft and cancel the current operation?=>לוותר על הטיוטה ולבטל את הפעולה הנוכחית?
+        Change recorded. Excel update pending. Close the workbook and reopen the question bank. Do not submit the change again.=>השינוי נרשם. עדכון קובץ Excel ממתין להשלמה. סגרו את הקובץ ופתחו מחדש את מאגר השאלות. אין לשלוח את השינוי שוב.
+        Could not confirm the change. Your draft is still here. Check the question bank before retrying.=>לא ניתן לאשר שהשינוי נשמר. הטיוטה נשארה בעורך. בדקו את מאגר השאלות לפני ניסיון נוסף.
         Open=>פתיחה
         Save In:=>שמירה בתיקייה:
         Look In:=>חיפוש בתיקייה:
@@ -654,6 +664,18 @@ public final class HebrewMessages extends ListResourceBundle {
         Translated text must contain 1 to 8192 characters.=>טקסט מתורגם חייב להכיל בין 1 ל־8192 תווים.
         Correct answer recorded.=>נרשמה תשובה נכונה.
         The question workbook was recovered from its authenticated backup.=>חוברת השאלות שוחזרה מהגיבוי המאומת שלה.
+        SQLite is unavailable. The game is using the local Excel question bank. Question changes will be saved only in Excel. Check the SQLite installation before editing.=>מסד הנתונים SQLite אינו זמין. המשחק משתמש במאגר השאלות המקומי בקובץ Excel. שינויים בשאלות יישמרו בקובץ Excel בלבד. לפני עריכה, מומלץ לבדוק את התקנת SQLite.
+        The question workbook was recovered from its authenticated backup.\\n\\nSQLite is unavailable. The game is using the local Excel question bank. Question changes will be saved only in Excel. Check the SQLite installation before editing.=>חוברת השאלות שוחזרה מהגיבוי המאומת שלה.\\n\\nמסד הנתונים SQLite אינו זמין. המשחק משתמש במאגר השאלות המקומי בקובץ Excel. שינויים בשאלות יישמרו בקובץ Excel בלבד. לפני עריכה, מומלץ לבדוק את התקנת SQLite.
+        The English and Hebrew answers have different orders. Match each answer with its translation before saving.=>סדר התשובות באנגלית ובעברית שונה. התאימו כל תשובה לתרגום שלה לפני השמירה.
+        Check the English and Hebrew answer pairs before saving.=>בדקו את זוגות התשובות באנגלית ובעברית לפני השמירה.
+        Correct=>התשובה הנכונה
+        Save these answer pairs?=>לשמור את זוגות התשובות האלה?
+        Delete this question and discard unsaved changes in both languages? This cannot be undone.=>למחוק את השאלה ולבטל את השינויים שלא נשמרו בשתי השפות? אי אפשר לבטל את הפעולה.
+        Question {0} must have four distinct answers (ignoring case and surrounding whitespace).=>לשאלה {0} חייבות להיות ארבע תשובות שונות (בלי הבדל בין אותיות גדולות לקטנות ובלי רווחים בקצוות).
+        Conflicting questions preserved. Restore the authenticated checkpoint.=>נשמרו גרסאות סותרות של השאלות. שחזרו את נקודת השמירה המאומתת.
+        The save reached the authenticated backup but could not finish. Reopen the question bank to recover it.=>השמירה הגיעה לגיבוי המאומת אך לא הושלמה. פתחו מחדש את מאגר השאלות כדי לשחזר אותה.
+        The offline question bank and the saved checkpoint disagree. Both versions were preserved. Restore the matching profile before retrying.=>מאגר השאלות שנשמר ללא מסד הנתונים אינו תואם לנקודת השמירה. שתי הגרסאות נשמרו. שחזרו את הפרופיל המתאים לפני ניסיון נוסף.
+        The offline question changes could not be verified. Existing files were preserved.=>לא ניתן לאמת את השינויים בשאלות שנשמרו ללא מסד הנתונים. הקבצים הקיימים נשמרו.
         Neither the question workbook nor its authenticated backup is usable. Existing files were preserved.=>לא ניתן להשתמש בחוברת השאלות או בגיבוי המאומת שלה. הקבצים הקיימים נשמרו.
         Incorrect answer recorded.=>נרשמה תשובה שגויה.
         Thunder=>רעם

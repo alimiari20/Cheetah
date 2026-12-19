@@ -190,7 +190,7 @@ class CompletionDialogRegressionTest {
             for (int i = 0; i < count; i++) {
                 var color = order.get(i);
                 String rank = Messages.get("#" + (i + 1) + "     " + color.label() + "   •   "
-                        + color.label().toUpperCase(Locale.ROOT) + (i == 0 ? "   ★ WINNER" : ""));
+                        + color.label().toUpperCase(Locale.ROOT) + (i == 0 ? "   ★ WINNER" : i == count - 1 ? "   ✖ LOSER" : ""));
                 int index = labels.indexOf(rank);
                 assertTrue(index > previous, rank);
                 previous = index;

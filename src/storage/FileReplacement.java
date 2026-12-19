@@ -1,4 +1,4 @@
-package model;
+package storage;
 
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
