@@ -200,6 +200,20 @@ class AccessibilityFitTest {
         });
     }
 
+    // UT-RT-193
+    @Test
+    void aNewStartClearsOnlyTheAccessibilityChoices() throws Exception {
+        settings.putBoolean("darkMode", false);                          // the day/night switch, saved beside them
+        settings.put("language", "he");                                  // the language box
+        settings.putInt("accessibility.text_size", 150);                 // a choice saved by an older version
+        settings.put("accessibility.profile", "TRITANOPIA");
+        Accessibility.load(settings);                                    // the game starts again
+        assertTrue(Accessibility.isDefault(), "the accessibility choices are back to the original");
+        assertEquals(List.of(), Arrays.stream(settings.keys()).filter(k -> k.startsWith("accessibility.")).toList());
+        assertFalse(settings.getBoolean("darkMode", true), "day/night is kept");
+        assertEquals("he", settings.get("language", "en"), "the language is kept");
+    }
+
     // UT-RT-190
     @Test
     @Timeout(20)
