@@ -129,9 +129,11 @@ public final class GameFrame extends JFrame implements GameObserver {
     // cards of the players whose castle is in a bottom corner stand at the bottom of the column, beside their castle
     private final JPanel leftBottomPlayers=UiKit.transparent(), rightBottomPlayers=UiKit.transparent();
     private final DieFace regularFace=new DieFace(),specialFace=new DieFace();
+    /** The roll the dice show: a different roll object is a new roll, and the dice tumble. */
+    private DiceRoll shownRoll;
     // the game screen has no header row, so the board gets its height: MENU, pause and the eye stand on top of the
     // left column; the clock, the day/night switch and the language box (lent by the header) on top of the right one
-    private final JPanel gameTopLeft=UiKit.transparent(new FlowLayout(FlowLayout.LEADING,6,0)), gameTopRight=UiKit.transparent(new BorderLayout(6,0));
+    private final JPanel gameTopLeft=UiKit.transparent(new FlowLayout(FlowLayout.LEADING,6,0)), gameTopRight=UiKit.transparent(new ClockRow());
     private final JLabel multiplier=Theme.label("",12,Font.BOLD,ACCENT);
     // seconds left in the turn, written as a number above the dice (red in the last 10 seconds)
     private final JLabel countdown=Theme.label(" ",20,Font.BOLD,ACCENT);
@@ -591,7 +593,10 @@ public final class GameFrame extends JFrame implements GameObserver {
         });Theme.foreground(phaseLabel,session.phase()==GameSession.Phase.FINISHED?ACCENT:SUCCESS);
         renderedAutomated=automated;
         rollButton.setEnabled(!automated && session.phase()==GameSession.Phase.ROLL);
-        DiceRoll roll=session.dice();regularFace.setValue(roll==null?0:roll.regular());specialFace.setValue(roll==null?0:roll.special());
+        DiceRoll roll=session.dice();
+        if(roll!=null && roll!=shownRoll){regularFace.roll(roll.regular());specialFace.roll(roll.special());}   // a new roll: the dice tumble
+        else{regularFace.setValue(roll==null?0:roll.regular());specialFace.setValue(roll==null?0:roll.special());}
+        shownRoll=roll;
         DiceProfile nextProfile = roll == null ? GameEngine.nextDiceStrategy(session).profile() : null;
         boolean showSpecial = roll == null ? nextProfile.hasSpecialDie()
                 : session.difficulty() != Difficulty.EASY || roll.ultraBoost();
@@ -698,32 +703,50 @@ public final class GameFrame extends JFrame implements GameObserver {
             add(card);
         }
         void focusResume(){SwingUtilities.invokeLater(resume::requestFocusInWindow);}
-        /** The day/night switch, the language box and the ♿ button stay usable while the game is paused. */
-        private Rectangle headerBounds() {
-            Rectangle open=new Rectangle();
-            for(Component controls:new Component[]{header.controls(),accessButton}) {
-                if(controls==null || !controls.isShowing()) continue;
-                Rectangle r=SwingUtilities.convertRectangle(controls.getParent(), controls.getBounds(), this);
-                open=open.isEmpty()?r:open.union(r);
-            }
-            return open;
-        }
-        @Override public boolean contains(int x,int y) {
-            return !headerBounds().contains(x,y) && super.contains(x,y);
-        }
+        // the whole window goes dark, the top row too: the pause card has its own ACCESSIBILITY button
         @Override protected void paintComponent(Graphics g){
-            java.awt.geom.Area scrim=new java.awt.geom.Area(new Rectangle(getSize()));
-            scrim.subtract(new java.awt.geom.Area(headerBounds()));
             Graphics2D d=(Graphics2D)g.create();
             d.setColor(SCRIM.color());
-            d.fill(scrim);
+            d.fillRect(0,0,getWidth(),getHeight());
             d.dispose();
             super.paintComponent(g);
         }
     }
     private void updateClock(){
         if(clockSession==null)return;
-        Messages.set(clockLabel,"TIME  "+playedTime());
+        clockTime=playedTime();
+        showClock();
+    }
+    /** The play time last shown, and whether the word TIME is left out because the row is too narrow for it. */
+    private String clockTime="00:00";
+    private boolean shortClock;
+    private void showClock(){
+        if(shortClock)Messages.bind(clockLabel,()->clockLabel.setText(clockTime));
+        else Messages.set(clockLabel,"TIME  "+clockTime);
+    }
+    /**
+     * The row above the right column: the clock at the start, the day/night switch and the language box at the end.
+     * The switch and the box keep their size; the clock takes the room that is left, so it is never covered by them.
+     * When the words "TIME  00:00" do not fit (big text or larger buttons), only the time is shown.
+     */
+    private final class ClockRow extends BorderLayout {
+        ClockRow(){super(6,0);}
+        @Override public void layoutContainer(Container row){
+            super.layoutContainer(row);
+            boolean leftToRight=row.getComponentOrientation().isLeftToRight();
+            Component end=getLayoutComponent(row,leftToRight?BorderLayout.EAST:BorderLayout.WEST);   // the switch and the language box
+            if(end==null || end==clockLabel || clockLabel.getParent()!=row)return;
+            Insets in=row.getInsets();
+            int from=leftToRight?in.left:end.getX()+end.getWidth()+getHgap();
+            int to=leftToRight?end.getX()-getHgap():row.getWidth()-in.right;
+            int room=Math.max(0,to-from);
+            Insets pad=clockLabel.getInsets();
+            int full=pad.left+pad.right+clockLabel.getFontMetrics(clockLabel.getFont()).stringWidth(Messages.get("TIME  "+clockTime));
+            boolean tooNarrow=full>room;
+            if(tooNarrow!=shortClock){shortClock=tooNarrow;showClock();}   // the new text has the same answer next time
+            int width=Math.min(clockLabel.getPreferredSize().width,room);
+            clockLabel.setBounds(leftToRight?from:to-width,clockLabel.getY(),width,clockLabel.getHeight());
+        }
     }
     /** Time played in the current game without the paused time, as mm:ss (or h:mm:ss after an hour). */
     private String playedTime(){
@@ -804,10 +827,10 @@ public final class GameFrame extends JFrame implements GameObserver {
                 card.remaining=turnRemaining();
                 activeCard=card;
             }
-            boolean bottom=target==leftBottomPlayers||target==rightBottomPlayers;
-            if(bottom)target.add(Box.createVerticalStrut(12));
+            // the column already keeps 12 pixels between the player cards and the dice card: a space is only
+            // added between two cards in one place, so the dice card has room to show everything without scrolling
+            if(target.getComponentCount()>0)target.add(Box.createVerticalStrut(12));
             target.add(card);
-            if(!bottom)target.add(Box.createVerticalStrut(12));
         }
         for(JPanel slot:slots){slot.revalidate();slot.repaint();}
     }
@@ -1108,18 +1131,47 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     static final class DieFace extends JComponent {
         private int value;
+        /** The face drawn now: while the die tumbles it shows other faces before it settles on {@code value}. */
+        private int shown;
+        private double tilt, shrink;
+        private long rolledAt;
+        private int frame;
+        /** Half a second of tumbling after a roll; only the die itself is drawn again, and only during that time. */
+        private static final double TUMBLE_SECONDS=.5;
+        private final Timer tumble=new Timer(40,e->tumbleStep());
+        private final java.util.Random faces=new java.util.Random();
         DieFace(){setPreferredSize(new Dimension(62,62));}
-        void setValue(int v){value=v;repaint();}
+        void setValue(int v){value=v;if(!tumble.isRunning())shown=v;repaint();}
+        /** A new roll: the die tumbles a little and settles on {@code v} (at once with Reduce motion). */
+        void roll(int v){
+            value=v;
+            if(v<=0 || !isDisplayable() || Accessibility.on(Accessibility.Option.REDUCE_MOTION)){tumble.stop();settle();return;}
+            rolledAt=System.nanoTime();frame=0;
+            tumble.start();
+            tumbleStep();
+        }
+        boolean isTumbling(){return tumble.isRunning();}
+        private void settle(){tilt=0;shrink=0;shown=value;repaint();}
+        private void tumbleStep(){
+            double t=(System.nanoTime()-rolledAt)/1e9/TUMBLE_SECONDS;
+            if(t>=1 || !isDisplayable()){tumble.stop();settle();return;}
+            tilt=Math.sin(t*Math.PI*4)*.12*(1-t);                 // rocks from side to side, less and less
+            shrink=.2*Math.sin(t*Math.PI);                         // a little smaller while it moves, so it stays inside its box
+            if(t<.7 && frame++%2==0){int next=1+faces.nextInt(5);shown=next>=shown?next+1:next;}   // another face each time
+            else if(t>=.7)shown=value;
+            repaint();
+        }
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            if(tilt!=0 || shrink!=0){d.translate(31,31);d.rotate(tilt);d.scale(1-shrink,1-shrink);d.translate(-31,-31);}
             d.setColor(SHADOW.color());d.fillRoundRect(5,6,55,55,13,13);
             d.setPaint(new GradientPaint(0,0,new Color(255,255,255),55,55,Theme.blend(PRIMARY.color(),Color.WHITE,.24f)));
             d.fillRoundRect(2,1,55,55,12,12);d.setColor(ACCENT.color());d.setStroke(new BasicStroke(2));d.drawRoundRect(2,1,55,55,12,12);
             d.setColor(ON_PRIMARY.color());
-            if(value<=0){d.setFont(Theme.font(25,Font.BOLD));d.drawString("?",21,37);}
+            if(shown<=0){d.setFont(Theme.font(25,Font.BOLD));d.drawString("?",21,37);}
             else{int[][] pts={{15,14},{29,14},{43,14},{15,28},{29,28},{43,28},{15,42},{29,42},{43,42}};
                  int[][] index={{4},{0,8},{0,4,8},{0,2,6,8},{0,2,4,6,8},{0,2,3,5,6,8}};
-                 for(int i:index[Math.min(6,value)-1])d.fillOval(pts[i][0]-3,pts[i][1]-4,8,8);}
+                 for(int i:index[Math.min(6,shown)-1])d.fillOval(pts[i][0]-3,pts[i][1]-4,8,8);}
             d.dispose();
         }
     }
