@@ -24,6 +24,20 @@ import static org.junit.jupiter.api.Assertions.*;
  * Raghad Tarabeh, Iteration 3.
  */
 class GameScreenLayoutTest {
+    /** Default accessibility settings in a temporary place: the text size saved on this computer does not change the layout. */
+    private java.util.prefs.Preferences settings;
+
+    @org.junit.jupiter.api.BeforeEach
+    void freshSettings() {
+        settings = java.util.prefs.Preferences.userRoot().node("/com/cheetahludo/test/" + java.util.UUID.randomUUID());
+        Accessibility.load(settings);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void forgetSettings() throws Exception {
+        settings.removeNode();
+        Accessibility.load(java.util.prefs.Preferences.userRoot().node("/com/cheetahludo/test/" + java.util.UUID.randomUUID()));
+    }
 
     // GL-01
     @Test

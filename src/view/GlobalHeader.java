@@ -15,6 +15,8 @@ final class GlobalHeader extends JPanel {
     private final JComboBox<String> language = new JComboBox<>(new String[]{"English", "עברית"});
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
     private boolean syncing;
+    /** The switch (28 pixels high) may grow to 35 pixels in the game's top row. */
+    static final double GAME_ROW_FACTOR = 1.25;
 
     GlobalHeader() {
         super(new BorderLayout(10, 0));
@@ -44,6 +46,9 @@ final class GlobalHeader extends JPanel {
         Container old = controls.getParent();
         if (old != null) old.remove(controls);
         target.add(controls, slot == null ? BorderLayout.EAST : BorderLayout.LINE_END);
+        // the game's top row is 36 pixels high: there the switch grows with Larger buttons, but no taller than the row
+        theme.putClientProperty(TextScale.MAX_FACTOR, slot == null ? null : GAME_ROW_FACTOR);
+        TextScale.apply(theme);
         setVisible(slot == null);
         for (Container c : new Container[]{old, target}) if (c != null) { c.revalidate(); c.repaint(); }
     }

@@ -108,14 +108,14 @@ class AccessibilityTest {
 
     // UT-RT-43
     @Test
-    void theChoiceIsSavedAndRestoredNextTime() {
+    void theChoiceLastsWhileTheGameIsOpenAndTheNextStartIsOriginal() {
         Accessibility.setProfile(Accessibility.Profile.TRITANOPIA);
         Accessibility.setSymbols(true);
-        Accessibility.load(Preferences.userRoot().node("/com/cheetahludo/test/" + UUID.randomUUID()));
-        assertEquals(Accessibility.Profile.DEFAULT, Accessibility.profile(), "another computer starts with the defaults");
-        Accessibility.load(settings);                                  // the game starts again on this computer
-        assertEquals(Accessibility.Profile.TRITANOPIA, Accessibility.profile());
+        assertEquals(Accessibility.Profile.TRITANOPIA, Accessibility.profile(), "the choice works while the game is open");
         assertTrue(Accessibility.symbols());
+        Accessibility.load(settings);                                  // the game starts again on this computer
+        assertEquals(Accessibility.Profile.DEFAULT, Accessibility.profile(), "the next start has the original colours");
+        assertFalse(Accessibility.symbols());
     }
 
     // UT-RT-44
