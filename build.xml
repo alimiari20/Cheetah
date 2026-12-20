@@ -251,6 +251,8 @@
         <jar destfile="${dist.dir}/CheetahLudo.jar"
              basedir="${build.dir}"
              excludes="**/*Tests*.class,com/cheetahludo/model/data/questions.tsv*,data/questions_Cheetah.xlsx">
+            <!-- SQLite travels inside the JAR, so the database works even when the JAR is opened without dist/lib -->
+            <zipfileset src="${semantic.dir}/lib/sqlite-jdbc-3.49.1.0.jar" excludes="META-INF/MANIFEST.MF,META-INF/versions/**"/>
             <manifest>
                 <attribute name="Main-Class" value="com.cheetahludo.Main"/>
                 <attribute name="Class-Path" value="${semantic.manifest.classpath}"/>
