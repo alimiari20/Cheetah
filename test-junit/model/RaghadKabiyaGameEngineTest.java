@@ -1,5 +1,6 @@
 package model;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,7 +21,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Iteration 3, section 2(c): unit tests for GameEngine, JU-RK-01 to JU-RK-15. Developer: Raghad Kabiya. */
 class RaghadKabiyaGameEngineTest {
-    private final GameEngine engine = new GameEngine(new BoardRepository());
+    private GameEngine engine;
+
+    /** Fixture (JUnit 5 equivalent of JUnit 4 @Before): a fresh engine before every test. */
+    @BeforeEach
+    void setUp() {
+        engine = new GameEngine(new BoardRepository());
+    }
 
     @Test
     @DisplayName("JU-RK-01: A normal move captures only at its destination")
