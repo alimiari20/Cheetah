@@ -430,7 +430,7 @@ view.setOpponentSelectionIds(Set.of());
             if (signedIn) adminAudit.signedIn();
             return signedIn;
         } catch (IOException | RuntimeException ex) {
-            view.showError(ex);
+            view.showError(ex instanceof java.io.UncheckedIOException u && u.getCause() != null ? u.getCause() : ex);
             return false;
         }
     }
