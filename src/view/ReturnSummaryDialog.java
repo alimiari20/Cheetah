@@ -57,7 +57,8 @@ final class ReturnSummaryDialog {
         var card = new UiKit.GlassCard(new BorderLayout(0, 10));
         card.setBorder(new EmptyBorder(14, 18, 16, 18));
         JLabel who = Theme.label("", 14, Font.BOLD, ACCENT);
-        Messages.set(who, s.substitute() + " played for " + s.player());
+        who.putClientProperty("html.disable", true);
+        Messages.set(who, "Played for you: " + s.substitute().standIn(s.player()));
         card.add(who, BorderLayout.NORTH);
         JPanel rows = UiKit.transparent(new GridLayout(0, 1, 0, 6));
         for (Row row : rows(s)) rows.add(line(row));

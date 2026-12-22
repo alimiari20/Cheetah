@@ -1,6 +1,5 @@
 package model;
 
-import java.util.Objects;
 
 /**
  * Notices that the player who must act does nothing. Only counts: the caller reports the time that passed and every
@@ -13,14 +12,14 @@ public final class IdleWatch {
     static final long LONGEST_STEP = 1_000;
 
     private final long askAfter, takeOverAfter;
-    private final AwayRules.WhenIdle rule;
+
     private long silent;
     private boolean asking;
 
-    public IdleWatch(long askAfter, long takeOverAfter, AwayRules.WhenIdle rule) {
+    public IdleWatch(long askAfter, long takeOverAfter) {
         this.askAfter = askAfter;
         this.takeOverAfter = takeOverAfter;
-        this.rule = Objects.requireNonNull(rule);
+
     }
 
     /** A key, a click or a mouse movement. An open question stays open: moving the mouse to it is not an answer. */
@@ -37,7 +36,7 @@ public final class IdleWatch {
     public boolean asking() { return asking; }
 
     public Signal tick(long millis) {
-        if (rule == AwayRules.WhenIdle.WAIT) return Signal.NONE;
+
         silent += Math.max(0, Math.min(millis, LONGEST_STEP));
         if (!asking) {
             if (silent < askAfter) return Signal.NONE;
@@ -45,11 +44,8 @@ public final class IdleWatch {
             asking = true;
             return Signal.ASK;
         }
-        return takesOver() && silent >= takeOverAfter ? Signal.TAKE_OVER : Signal.NONE;
+        return silent >= takeOverAfter ? Signal.TAKE_OVER : Signal.NONE;
     }
-
-    /** True when an unanswered question ends with the computer playing. */
-    public boolean takesOver() { return rule == AwayRules.WhenIdle.TAKE_OVER; }
 
     /** Whole seconds until the computer takes over; only meaningful while asking. */
     public int secondsLeft() { return (int) Math.ceil(Math.max(0, takeOverAfter - silent) / 1000.0); }

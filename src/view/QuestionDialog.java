@@ -19,10 +19,10 @@ public final class QuestionDialog {
     public record Result(int selected, boolean correct) {}
     /**
      * For a human's question: how to notice that they left, and how the computer answers instead.
-     * {@code takeOver} hands their pieces to the computer and returns the answer it chooses.
+     * {@code takeOver} hands their pieces to a computer of this level and returns the answer it chooses.
      */
     public record Absence(String player, IdleWatch watch, java.util.function.BooleanSupplier canLeave,
-                          java.util.function.IntSupplier takeOver) {}
+                          java.util.function.ToIntFunction<model.AiLevel> takeOver) {}
     private QuestionDialog(){}
     public static boolean ask(JFrame owner,Question question){
         return ask(owner,question,-1);
@@ -160,12 +160,15 @@ public final class QuestionDialog {
             think.start();
         };
         if (givenAnswer>=0) answerByComputer.run();
-        Runnable takeOver=()->{
+        Consumer<model.AiLevel> takeOver=level->{
             if (automaticAnswer[0]>=0 || answered.get() || submitting.get() || !absence.canLeave().getAsBoolean()) return;
-            automaticAnswer[0]=absence.takeOver().getAsInt();
+            automaticAnswer[0]=absence.takeOver().applyAsInt(level);
             answerByComputer.run();
         };
-        leave.addActionListener(e->takeOver.run());
+        leave.addActionListener(e->{
+            var level=SubstituteChoice.choose(dialog,absence.player());
+            if(level!=null)takeOver.accept(level);
+        });
         AbsenceWatch watch=absence==null?null:new AbsenceWatch(dialog,absence,feedback,takeOver,
                 ()->automaticAnswer[0]>=0,answered::get);
         dialog.setLocationRelativeTo(owner);
@@ -187,7 +190,7 @@ public final class QuestionDialog {
         private final Runnable stopListening;
         private long last=Activity.now();
 
-        AbsenceWatch(JDialog dialog,Absence absence,JLabel line,Runnable takeOver,
+        AbsenceWatch(JDialog dialog,Absence absence,JLabel line,Consumer<model.AiLevel> takeOver,
                      java.util.function.BooleanSupplier computer,java.util.function.BooleanSupplier answered){
             watch=absence.watch();
             boolean[] wasAnswered={false};
@@ -203,13 +206,11 @@ public final class QuestionDialog {
                     if(signal!=IdleWatch.Signal.NONE)dialog.dispose();
                     return;
                 }
-                if(signal==IdleWatch.Signal.TAKE_OVER)takeOver.run();
+                if(signal==IdleWatch.Signal.TAKE_OVER)takeOver.accept(model.AiLevel.SUBSTITUTE);
                 else if(watch.asking()){
-                    boolean canLeave=absence.canLeave().getAsBoolean();
                     Theme.foreground(line,ACCENT);
-                    Messages.set(line,absence.player()+(!canLeave?", are you still here?"
-                            : watch.takesOver()?", are you still here? The AI answers in "+watch.secondsLeft()+" seconds."
-                            : ", are you still here? The AI can answer for you."));
+                    Messages.set(line,absence.player()+", are you still here?"
+                            +(absence.canLeave().getAsBoolean()?" The AI answers in "+watch.secondsLeft()+" seconds.":""));
                 }
             });
             stopListening=Activity.listen(()->{

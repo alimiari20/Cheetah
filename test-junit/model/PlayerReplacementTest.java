@@ -1,7 +1,7 @@
 package model;
 
 import controller.GameController;
-import model.AwayRules.WhenIdle;
+
 import model.ControllerCheckpointTest.Match;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,7 +43,7 @@ class PlayerReplacementTest {
     void leavingBeforeTheRollChangesOnlyWhoDecides(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> {}, t -> {
             var before = t.state();
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             assertEquals(before, t.state());
             assertEquals(MD, t.controls().get(R));
             t.ignored(t.c::roll);
@@ -62,7 +62,7 @@ class PlayerReplacementTest {
             t.dice(2);
             t.c.roll();
             String dice = t.m.game.dice().toString();
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             assertEquals(dice, t.m.game.dice().toString());
             t.ignored(() -> t.c.selectPiece("red-1"));
             t.m.aiCallback();
@@ -74,7 +74,7 @@ class PlayerReplacementTest {
     @Test
     void theReturningPlayerContinuesFromTheComputersStateAndReadsWhatHappened(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> m.piece(R, 0).place(m.game.board(), 3), t -> {
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             t.dice(2);
             t.m.aiCallback();
             t.m.aiCallback();
@@ -99,7 +99,7 @@ class PlayerReplacementTest {
     @Test
     void comingBackInTheMiddleOfTheComputersTurnGivesTheOpenDiceToThePlayer(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> m.piece(R, 0).place(m.game.board(), 3), t -> {
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             t.dice(2);
             t.m.aiCallback();
             t.c.comeBack(R);
@@ -112,7 +112,7 @@ class PlayerReplacementTest {
     @Test
     void leavingAndReturningAtOnceShowsNoSummary(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> {}, t -> {
-            t.c.stepAway(B);
+            t.c.stepAway(B, AiLevel.SUBSTITUTE);
             t.c.comeBack(B);
             assertEquals(List.of(), t.summaries);
             assertEquals(Map.of(R, H, B, H), t.controls());
@@ -123,7 +123,7 @@ class PlayerReplacementTest {
     void theLastHumanPausesTheMatchInsteadOfLeavingItToComputers(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, E), m -> {}, t -> {
             assertFalse(t.c.canStepAway(R));
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             assertTrue(t.frame.isPaused());
             assertEquals(H, t.controls().get(R));
             assertTrue(t.m.game.clockPaused());
@@ -135,9 +135,9 @@ class PlayerReplacementTest {
     @Test
     void theOtherHumanMustStayWhileOneIsAway(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> {}, t -> {
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             assertFalse(t.c.canStepAway(B), "red is away, so blue must stay");
-            t.c.stepAway(B);
+            t.c.stepAway(B, AiLevel.SUBSTITUTE);
             assertEquals(H, t.controls().get(B));
             t.c.comeBack(R);
             assertTrue(t.c.canStepAway(B));
@@ -148,13 +148,13 @@ class PlayerReplacementTest {
     void computersFinishedPlayersAndPlayersWhoAreAlreadyAwayCannotLeave(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(PlayerColor.RED, PlayerColor.GREEN, B), List.of(H, E, H),
                 m -> { m.finishAllBut(B, 4, 0); }, t -> {
-            t.ignored(() -> t.c.stepAway(PlayerColor.GREEN));
-            t.ignored(() -> t.c.stepAway(B));
-            t.ignored(() -> t.c.stepAway(PlayerColor.YELLOW));       // not in this match
+            t.ignored(() -> t.c.stepAway(PlayerColor.GREEN, AiLevel.SUBSTITUTE));
+            t.ignored(() -> t.c.stepAway(B, AiLevel.SUBSTITUTE));
+            t.ignored(() -> t.c.stepAway(PlayerColor.YELLOW, AiLevel.SUBSTITUTE));       // not in this match
             t.ignored(() -> t.c.comeBack(R));
             assertTrue(t.c.canStepAway(R), "blue finished but is still at the computer");
-            t.c.stepAway(R);
-            t.ignored(() -> t.c.stepAway(R));
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
+            t.ignored(() -> t.c.stepAway(R, AiLevel.SUBSTITUTE));
             assertFalse(t.frame.isPaused());
         });
     }
@@ -162,8 +162,7 @@ class PlayerReplacementTest {
     @Test
     void theCheckpointRemembersTheHumanAndTheSubstitute(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> {}, t -> {
-            t.rules(new AwayRules(WhenIdle.ASK, HD));
-            t.c.stepAway(R);
+            t.c.stepAway(R, HD);
             ControllerCheckpointTest.drain();
             var stored = t.m.row().fields();
             assertEquals("HUMAN", stored.getProperty("seat.0.control"));
@@ -178,10 +177,10 @@ class PlayerReplacementTest {
     void theHistoryOfTheMatchTellsWhoLeftAndWhoCameBack(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> {}, t -> {
             String status = t.m.game.status();
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             t.c.comeBack(R);
             var events = t.m.game.events();
-            assertTrue(events.get(events.size() - 2).endsWith("Red stepped away. Medium AI plays for them."), events.toString());
+            assertTrue(events.get(events.size() - 2).endsWith("Red stepped away. Red · Regular plays for them."), events.toString());
             assertTrue(events.get(events.size() - 1).endsWith("Red is back."));
             assertEquals(status, t.m.game.status());
         });
@@ -200,7 +199,7 @@ class PlayerReplacementTest {
             t.c.selectPiece(t.m.piece(R, 0).id());
             assertEquals(1, t.questions);
             assertEquals(1, t.handedOver, "LET AI ANSWER was offered");
-            assertEquals(MD, t.controls().get(R));
+            assertEquals(HD, t.controls().get(R), "the level chosen in the question");
             var answered = t.recorder().frames().stream().filter(f -> f.kind() == Replay.Kind.QUESTION).toList();
             assertEquals(1, answered.size());
             assertTrue(t.m.piece(R, 0).pathIndex() == 7 || t.m.piece(R, 0).pathIndex() == 5, "the answer moved the piece");
@@ -240,7 +239,7 @@ class PlayerReplacementTest {
             t.dice(DRAW_OPPONENT_BACKWARD, 4);
             t.c.selectPiece(t.m.piece(R, 0).id());
             assertTrue(t.m.game.pendingOpponentBackwardSelection().isPresent());
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             assertTrue(t.m.game.pendingOpponentBackwardSelection().isPresent(), "leaving does not cancel the choice");
             t.ignored(() -> t.c.selectPiece(t.m.piece(B, 0).id()));
             t.m.aiCallback();
@@ -262,7 +261,7 @@ class PlayerReplacementTest {
             m.piece(B, 0).place(m.game.board(), 13);
             m.mark(B, 10, "question");
         }, t -> {
-            t.c.stepAway(B);
+            t.c.stepAway(B, AiLevel.SUBSTITUTE);
             t.dice(2, 1);
             t.c.roll();
             t.dice(DRAW_OPPONENT_BACKWARD, 4);
@@ -284,7 +283,7 @@ class PlayerReplacementTest {
             m.piece(R, 0).place(m.game.board(), 3);
             m.mark(R, 6, "surprise");
         }, t -> {
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             t.dice(2, 1);
             t.m.aiCallback();
             t.dice(DRAW_LOSE_NEXT_TURN);
@@ -298,7 +297,7 @@ class PlayerReplacementTest {
     @Test
     void aMatchThatEndsWithoutThePlayerIsSavedAsTheirsAndStillTellsThem(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> m.finishAllBut(R, 3, m.end(R) - 2), t -> {
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             t.dice(1);
             t.m.aiCallback();
             t.m.aiCallback();
@@ -318,11 +317,11 @@ class PlayerReplacementTest {
     @Test
     void leavingTheMatchForgetsWhoWasAway(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> {}, t -> {
-            t.c.stepAway(R);
+            t.c.stepAway(R, AiLevel.SUBSTITUTE);
             t.c.showMenu();
             assertTrue(((Map<?, ?>) field(t.c, "awaySince")).isEmpty());
             assertFalse(t.c.canStepAway(B));
-            t.c.stepAway(B);
+            t.c.stepAway(B, AiLevel.SUBSTITUTE);
             t.c.comeBack(R);
             assertEquals(List.of(), t.summaries);
         });
@@ -353,7 +352,7 @@ class PlayerReplacementTest {
                     var color = colors.get(random.nextInt(4));
                     var before = t.state();
                     if (t.away().contains(color)) t.c.comeBack(color);
-                    else if (t.c.canStepAway(color)) t.c.stepAway(color);
+                    else if (t.c.canStepAway(color)) t.c.stepAway(color, AiLevel.SUBSTITUTE);
                     else continue;
                     assertEquals(before, t.state(), "changing who decides changed the match");
                     changes++;
@@ -399,7 +398,7 @@ class PlayerReplacementTest {
             var table = new Table(m);
             table.pump.start();
             try {
-                table.rules(AwayRules.STANDARD);
+                table.open();
                 play.run(table);
                 table.check();
             } finally {
@@ -428,11 +427,8 @@ class PlayerReplacementTest {
             c = m.controller;
         }
 
-        void rules(AwayRules rules) throws Exception {
-            Field f = GameController.class.getDeclaredField("awayRules");
-            f.setAccessible(true);
-            f.set(c, rules);
-            frame.setAwayRules(rules);
+        void open() throws Exception {
+            frame.setSeatsOpen(true);
             frame.setPlayerControls(controls());
             frame.render(m.game);
         }
@@ -478,6 +474,9 @@ class PlayerReplacementTest {
                     if (radio.size() == 4) { if (first) question(dialog, radio); }
                     else if ("WHILE YOU WERE AWAY".equals(dialog.getTitle())) { summaries.add(text(dialog)); dialog.dispose(); }
                     else if ("SURPRISE EFFECT".equals(dialog.getTitle())) dialog.dispose();
+                    else if ("LEAVING FOR A MOMENT".equals(dialog.getTitle())) {
+                        if (first) button(dialog, "Red · Pro", "Blue · Pro").doClick(0);
+                    }
                     else if ("CHEETAH LUDO  •  FINAL RANKINGS".equals(dialog.getTitle())) {
                         if (first) {
                             finals++;
@@ -501,8 +500,13 @@ class PlayerReplacementTest {
             var leave = button(dialog, "LET AI ANSWER");
             if (leaveQuestion && leave != null) {
                 handedOver++;
-                leave.doClick(0);
-                assertTrue(radio.stream().noneMatch(Component::isEnabled), "the player who left cannot answer any more");
+                javax.swing.SwingUtilities.invokeLater(() -> {              // later: this timer must also answer the next window
+                    try {
+                        leave.doClick(0);
+                        assertTrue(controls().containsValue(HD), "the chosen level plays");
+                        assertTrue(radio.stream().noneMatch(Component::isEnabled), "the player who left cannot answer any more");
+                    } catch (Throwable error) { if (failure == null) failure = error; }
+                });
                 return;
             }
             radio.get(0).doClick(0);
@@ -510,9 +514,9 @@ class PlayerReplacementTest {
             button(dialog, "APPLY MOVEMENT & CONTINUE  →").doClick(0);
         }
 
-        private static AbstractButton button(JDialog dialog, String text) {
+        private static AbstractButton button(JDialog dialog, String... texts) {
             return all(dialog, AbstractButton.class).stream()
-                    .filter(b -> text.equals(b.getText()) && b.isVisible()).findFirst().orElse(null);
+                    .filter(b -> List.of(texts).contains(b.getText()) && b.isVisible()).findFirst().orElse(null);
         }
     }
 

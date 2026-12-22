@@ -69,7 +69,7 @@ public final class GameController
     private final Map<PlayerColor, Integer> awaySince = new EnumMap<>(PlayerColor.class);
     /** Summaries of players who came back during a move; shown as soon as the move is complete. */
     private final Deque<ReturnSummary> returned = new ArrayDeque<>();
-    private AwayRules awayRules = AwayRules.STANDARD;
+
     /** A question has no time limit, so a silent player is asked later than on the board. */
     private static final int QUESTION_ASK_AFTER = 45_000, QUESTION_TAKE_OVER_AFTER = 15_000;
     private final javax.swing.Timer aiDelay = new javax.swing.Timer(550, event -> runAiTurn());
@@ -172,8 +172,7 @@ public final class GameController
         }
         awaySince.clear();
         returned.clear();
-        awayRules = config.away();
-        view.setAwayRules(awayRules);
+        view.setSeatsOpen(true);
         view.setPlayerControls(playerControls);
         recorder = new ReplayRecorder(session, playerControls, openingRolls);
         
@@ -341,7 +340,7 @@ view.setOpponentSelectionIds(Set.of());
         playerControls.clear();
         awaySince.clear();
         returned.clear();
-        view.setAwayRules(null);
+        view.setSeatsOpen(false);
         view.setOpponentSelectionIds(Set.of());
     }
 
@@ -360,21 +359,23 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     /** The computer plays for this human from the exact state they left, until they come back. */
-    @Override public void stepAway(PlayerColor color) {
+    @Override public void stepAway(PlayerColor color, AiLevel substitute) {
+        if (!substitute.automated()) throw new IllegalArgumentException("A substitute must be a computer player");
         if (resolvingDialog || !view.isGameVisible() || !isPresentHuman(color)) return;
         if (!canStepAway(color)) {
             if (!session.findPlayer(color).hasFinished()) view.pauseForLastPlayer();
             return;
         }
         // During a capture animation the move in progress continues with the new control and draws the screen itself.
-        if (actionDepth > 0) handOver(color);
-        else tryAction(() -> { handOver(color); refresh(); });
+        if (actionDepth > 0) handOver(color, substitute);
+        else tryAction(() -> { handOver(color, substitute); refresh(); });
     }
 
-    private void handOver(PlayerColor color) {
+    private void handOver(PlayerColor color, AiLevel substitute) {
         awaySince.put(color, recorder.frames().size());
-        playerControls.put(color, awayRules.substitute());
-        session.note(session.findPlayer(color).name() + " stepped away. " + awayRules.substitute() + " plays for them.");
+        playerControls.put(color, substitute);
+        String name = session.findPlayer(color).name();
+        session.note(name + " stepped away. " + substitute.standIn(name) + " plays for them.");
         view.setPlayerControls(playerControls, awaySince.keySet());
     }
 
@@ -1254,9 +1255,9 @@ private void resolveSpecial(
                     } else {
                         // The player may leave while the question is open: the computer then answers this same question.
                         var absence = new QuestionDialog.Absence(session.findPlayer(owner).name(),
-                                new IdleWatch(QUESTION_ASK_AFTER, QUESTION_TAKE_OVER_AFTER, awayRules.whenIdle()),
-                                () -> canStepAway(owner), () -> {
-                                    handOver(owner);
+                                new IdleWatch(QUESTION_ASK_AFTER, QUESTION_TAKE_OVER_AFTER),
+                                () -> canStepAway(owner), substitute -> {
+                                    handOver(owner, substitute);
                                     return computerAnswer.getAsInt();
                                 });
                         result = QuestionDialog.askRecorded(view, session, pending, absence);

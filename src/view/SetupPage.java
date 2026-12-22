@@ -22,8 +22,7 @@ public final class SetupPage extends UiKit.GradientPage {
     private final JLabel boardHint=UiKit.sub("★ Safe squares      ? Questions      ◈ Surprises");
     private final JTextField[] names=new JTextField[4];
     private final List<JComboBox<AiLevel>> controls = new ArrayList<>();
-    private final JComboBox<AwayRules.WhenIdle> whenIdle=new JComboBox<>(AwayRules.WhenIdle.values());
-    private final JComboBox<AiLevel> substitute=new JComboBox<>(new AiLevel[]{AiLevel.EASY,AiLevel.MEDIUM,AiLevel.HARD});
+
     private final JPanel[] playerRows=new JPanel[4];
     private final PlayerColor[] selectedColors=PlayerColor.values().clone();
     private final ColorDotButton[][] colorButtons=new ColorDotButton[4][4];
@@ -105,7 +104,7 @@ public final class SetupPage extends UiKit.GradientPage {
             modeButtons[i].setFont(Theme.font(11,Font.BOLD));
             modeButtons[i].addActionListener(e->chooseDifficulty(diff));modes.add(modeButtons[i]);}
         mode.add(modes,BorderLayout.CENTER);
-        stack.add(mode);stack.add(Box.createVerticalStrut(7));stack.add(awayCard());
+        stack.add(mode);
         root.add(stack,BorderLayout.CENTER);
         JButton proceed=Theme.button("PROCEED TO FIRST PLAYER ROLL   →",true);
         proceed.setPreferredSize(new Dimension(380,40));
@@ -118,24 +117,7 @@ public final class SetupPage extends UiKit.GradientPage {
         FormCard(int height){super(new BorderLayout(0,5));this.height=height;}
         @Override public Dimension getMaximumSize(){return new Dimension(Integer.MAX_VALUE,Math.max(height,getPreferredSize().height));}
     }
-    /** Agreed before the match: what happens when a player does not react, and how strong the AI is that replaces them. */
-    private JPanel awayCard(){
-        JPanel card=new FormCard(72);card.setBorder(new EmptyBorder(9,12,9,12));
-        card.add(UiKit.goldLabel("IF A PLAYER IS AWAY"),BorderLayout.NORTH);
-        JPanel row=UiKit.transparent(new GridLayout(1,2,8,0));
-        whenIdle.setSelectedItem(AwayRules.STANDARD.whenIdle());
-        substitute.setSelectedItem(AwayRules.STANDARD.substitute());
-        Messages.renderCombo(whenIdle);Messages.renderCombo(substitute);
-        Messages.bind(whenIdle,()->describe(whenIdle,"When a player does not react"));
-        Messages.bind(substitute,()->describe(substitute,"AI level that plays for them"));
-        row.add(whenIdle);row.add(substitute);
-        card.add(row,BorderLayout.CENTER);
-        return card;
-    }
-    private static void describe(JComponent box,String help){
-        box.setToolTipText(Messages.get(help));
-        box.getAccessibleContext().setAccessibleName(Messages.get(help));
-    }
+
     private JPanel previewPane(){
         JPanel card=new UiKit.GlassCard(new BorderLayout(0,6));card.setBorder(new EmptyBorder(10,10,10,10));
         JPanel intro=UiKit.transparent(new GridLayout(2,1,0,3));previewTitle.setHorizontalAlignment(SwingConstants.CENTER);
@@ -205,8 +187,7 @@ public final class SetupPage extends UiKit.GradientPage {
         if(!levels.contains(AiLevel.HUMAN)){
             Dialogs.showMessageDialog(this,SetupDialog.NEEDS_HUMAN);controls.get(0).requestFocusInWindow();return;
         }
-        onStart.accept(new SetupDialog.Config(difficulty,list,active,levels,
-                new AwayRules((AwayRules.WhenIdle)whenIdle.getSelectedItem(),(AiLevel)substitute.getSelectedItem())));
+        onStart.accept(new SetupDialog.Config(difficulty,list,active,levels));
     }
     private static final class ColorDotButton extends JButton {
         private final PlayerColor color;

@@ -48,9 +48,9 @@ final class SeatsDialog {
             JLabel name = Theme.label("", 14, Font.BOLD, TEXT);
             name.setBorder(new EmptyBorder(0, 4, 0, 4));                   // an English name in Hebrew keeps its last letter
             name.putClientProperty("html.disable", true);                  // a name is never markup
-            Messages.bind(name, () -> name.setText(player.name()));        // and never translated
+            Messages.bind(name, () -> name.setText(gone ? Messages.get(control.standIn(player.name())) : player.name()));
             text.add(name);
-            JLabel level = Theme.label(gone ? "Away (" + control + ")" : control.toString(), 12, Font.PLAIN, MUTED);
+            JLabel level = Theme.label(gone ? "The AI is playing" : control.toString(), 12, Font.PLAIN, MUTED);
             level.setBorder(name.getBorder());
             text.add(level);
             row.add(text, BorderLayout.CENTER);

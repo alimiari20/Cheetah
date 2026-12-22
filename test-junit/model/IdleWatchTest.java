@@ -1,10 +1,9 @@
 package model;
 
-import model.AwayRules.WhenIdle;
+
 import model.IdleWatch.Signal;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -14,7 +13,7 @@ class IdleWatchTest {
 
     @Test
     void asksExactlyOnceAfterTheAgreedSilence() {
-        var watch = new IdleWatch(ASK, TAKE_OVER, WhenIdle.ASK);
+        var watch = new IdleWatch(ASK, TAKE_OVER);
         for (int second = 1; second < 15; second++) assertEquals(Signal.NONE, watch.tick(1000), "second " + second);
         assertFalse(watch.asking());
         assertEquals(Signal.ASK, watch.tick(1000));
@@ -24,7 +23,7 @@ class IdleWatchTest {
 
     @Test
     void aSignOfLifeStartsTheSilenceAgain() {
-        var watch = new IdleWatch(ASK, TAKE_OVER, WhenIdle.ASK);
+        var watch = new IdleWatch(ASK, TAKE_OVER);
         silence(watch, 14);
         watch.activity();
         assertEquals(Signal.NONE, silence(watch, 14));
@@ -33,7 +32,7 @@ class IdleWatchTest {
 
     @Test
     void takeOverCountsDownAndHappensOnlyAfterTheQuestion() {
-        var watch = new IdleWatch(ASK, TAKE_OVER, WhenIdle.TAKE_OVER);
+        var watch = new IdleWatch(ASK, TAKE_OVER);
         assertEquals(Signal.ASK, silence(watch, 15));
         assertEquals(10, watch.secondsLeft());
         assertEquals(Signal.NONE, silence(watch, 9));
@@ -43,7 +42,7 @@ class IdleWatchTest {
 
     @Test
     void movingTheMouseDoesNotCloseAnOpenQuestionButAnAnswerDoes() {
-        var watch = new IdleWatch(ASK, TAKE_OVER, WhenIdle.TAKE_OVER);
+        var watch = new IdleWatch(ASK, TAKE_OVER);
         silence(watch, 20);
         watch.activity();
         assertTrue(watch.asking());
@@ -53,30 +52,24 @@ class IdleWatchTest {
         assertEquals(Signal.ASK, silence(watch, 15), "after WAIT the whole silence is needed again");
     }
 
-    @Test
-    void askNeverTakesOverAndWaitNeverAsks() {
-        var ask = new IdleWatch(ASK, TAKE_OVER, WhenIdle.ASK);
-        assertEquals(Signal.ASK, silence(ask, 15));
-        for (int i = 0; i < 1000; i++) assertEquals(Signal.NONE, ask.tick(1000));
-        var wait = new IdleWatch(ASK, TAKE_OVER, WhenIdle.WAIT);
-        for (int i = 0; i < 1000; i++) assertEquals(Signal.NONE, wait.tick(1000));
-        assertFalse(wait.asking());
-    }
+
 
     @Test
     void aSleepingComputerIsNotASilentPlayerAndTimeNeverRunsBackwards() {
-        var watch = new IdleWatch(ASK, TAKE_OVER, WhenIdle.TAKE_OVER);
+        var watch = new IdleWatch(ASK, TAKE_OVER);
         assertEquals(Signal.NONE, watch.tick(8 * 3_600_000L));
         assertEquals(Signal.NONE, watch.tick(-5_000));
         assertEquals(Signal.NONE, silence(watch, 13));
         assertEquals(Signal.ASK, watch.tick(1000));
     }
 
-    @ParameterizedTest
-    @EnumSource(AiLevel.class)
-    void onlyAComputerCanReplaceAPlayer(AiLevel level) {
-        if (level.automated()) assertEquals(level, new AwayRules(WhenIdle.ASK, level).substitute());
-        else assertThrows(IllegalArgumentException.class, () -> new AwayRules(WhenIdle.ASK, level));
+    @Test
+    void theStandInKeepsTheNameOfThePlayerAndIsAlwaysAComputer() {
+        assertTrue(AiLevel.SUBSTITUTE.automated());
+        assertEquals("Dana · Beginner", AiLevel.EASY.standIn("Dana"));
+        assertEquals("Dana · Regular", AiLevel.MEDIUM.standIn("Dana"));
+        assertEquals("Dana · Pro", AiLevel.HARD.standIn("Dana"));
+        assertThrows(IllegalStateException.class, () -> AiLevel.HUMAN.standIn("Dana"));
     }
 
     /** The last signal of so many silent seconds. */
