@@ -9,6 +9,11 @@ import java.awt.*;
 final class RulesDialog {
     private RulesDialog() {}
 
+    static final String AWAY_RULE = "Leaving for a moment? Press the computer face on your player card, or choose "
+            + "Players in the Game menu. The AI plays your pieces from the same position until you press I'M BACK, "
+            + "and then you see what happened. At least one human player must stay. In the setup screen you choose "
+            + "the AI level and what happens when a player does not react.";
+
     static void show(GameFrame owner, String rules) {
         var dialog = new JDialog(owner, Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
@@ -18,7 +23,7 @@ final class RulesDialog {
 
         var text = UiKit.area("", 16);
         text.setEditable(false);
-        Messages.bind(text, () -> text.setText(Messages.get(rules) + "\n\n"
+        Messages.bind(text, () -> text.setText(Messages.get(rules) + "\n\n" + Messages.get(AWAY_RULE) + "\n\n"
                 + TutorialScript.LOSE_NEXT_TURN_RULE.in(Messages.isHebrew()) + "\n\n"
                 + TutorialScript.OPPONENT_BACKWARD_RULE.in(Messages.isHebrew())));
         var scroll = new JScrollPane(text);

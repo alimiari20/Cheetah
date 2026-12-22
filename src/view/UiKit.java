@@ -100,6 +100,10 @@ public final class UiKit {
         notice(owner,title,headline,message,closeLabel,0);
     }
     static void notice(JFrame owner,String title,String headline,String message,String closeLabel,int dismissAfter){
+        notice(owner,title,headline,message,closeLabel,dismissAfter,0);
+    }
+    /** @param dismissUnread closes after this long without a key, a click or a mouse movement; 0 waits for the button */
+    static void notice(JFrame owner,String title,String headline,String message,String closeLabel,int dismissAfter,int dismissUnread){
         JDialog dialog=new JDialog(owner,title,true);
         GradientPage root=new GradientPage(new BorderLayout(0,18));
         root.setBorder(new EmptyBorder(22,25,22,25));
@@ -114,7 +118,11 @@ public final class UiKit {
         Timer timer=new Timer(dismissAfter,event -> dialog.dispose());
         timer.setRepeats(false);
         if (dismissAfter>0) timer.start();
-        try { dialog.setVisible(true); } finally { timer.stop(); }
+        Timer unread=new Timer(dismissUnread,event -> dialog.dispose());
+        unread.setRepeats(false);
+        Runnable stopListening=() -> {};
+        if (dismissUnread>0) { unread.start(); stopListening=Activity.listen(unread::restart); }
+        try { dialog.setVisible(true); } finally { timer.stop(); unread.stop(); stopListening.run(); }
     }
     public static boolean confirm(JFrame owner,String title,String headline,String message,String positive){
         JDialog dialog=new JDialog(owner,title,true);final boolean[] confirmed={false};

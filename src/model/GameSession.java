@@ -106,7 +106,9 @@ public final class GameSession implements GameSubject {
         fields.setProperty("extra",Integer.toString(pendingExtraRolls));
         fields.setProperty("surpriseRoll",Boolean.toString(surpriseRollInProgress));
         fields.setProperty("effects",effectPlayerStack.toString());
-        fields.setProperty("delegated",delegated.toString());
+        var substitutes=new java.util.TreeMap<Integer,String>();   // the constant names, like the seats: not their labels
+        delegated.forEach((seat,level)->substitutes.put(seat,level.name()));
+        fields.setProperty("delegated",substitutes.toString());
         fields.setProperty("status",status);
         fields.setProperty("skips",skips.toString());
         fields.setProperty("legal",legalPieceIds.toString());
@@ -523,6 +525,12 @@ public final class GameSession implements GameSubject {
         if (events.size() > 120) events.remove(0);
         status = action;
         if (replayObserver != null) replayObserver.accept(action);
+    }
+    /** Adds a line to the move history and the replay that is not a game action, so the status stays as it was. */
+    public void note(String text) {
+        events.add(String.format("#%02d  %s", turn, text));
+        if (events.size() > 120) events.remove(0);
+        if (replayObserver != null) replayObserver.accept(text);
     }
     public Piece findPiece(String id) {
         for (Player player : players) for (Piece piece : player.pieces()) if (piece.id().equals(id)) return piece;
