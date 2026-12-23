@@ -10,7 +10,8 @@ public final class TeamMatch {
   public final List<String> names;
   public final List<PlayerColor> colors;
   public final Map<PlayerColor, Integer> membership;
-  public final Map<PlayerColor, AiLevel> controls;
+  private final Map<PlayerColor, AiLevel> seats = new EnumMap<>(PlayerColor.class);
+  public final Map<PlayerColor, AiLevel> controls = Collections.unmodifiableMap(seats);
   public final D13Game game;
   private final Properties meta = new Properties();
   private long prior;
@@ -25,7 +26,7 @@ public final class TeamMatch {
     names = List.copyOf(n);
     colors = List.copyOf(c);
     membership = Map.copyOf(teams);
-    controls = Map.copyOf(ai);
+    seats.putAll(Map.copyOf(ai));
     if (teams.size() != 4 || !ai.keySet().equals(teams.keySet()))
       throw new IllegalArgumentException("Four seats required");
     game = new D13Game(names, new Random(), colors, membership);
@@ -95,6 +96,20 @@ public final class TeamMatch {
 
   private void count(String key, int amount) {
     meta.setProperty(key, "" + (Integer.parseInt(meta.getProperty(key, "0")) + amount));
+  }
+
+  /** Change decision makers without changing seat identity, turn state or player statistics. */
+  public void replace(Map<PlayerColor, AiLevel> assignment) {
+    var updated = Map.copyOf(assignment);
+    if (game.finished() || !updated.keySet().equals(seats.keySet()))
+      throw new IllegalArgumentException("Invalid seat assignment");
+    transition = new Properties();
+    for (var color : colors) {
+      if (updated.get(color) != seats.get(color))
+        transition.setProperty("replacement." + color, updated.get(color).name());
+      seats.put(color, updated.get(color));
+      meta.setProperty("ai" + color, updated.get(color).name());
+    }
   }
 
   public void play(D13Game.Action action) {

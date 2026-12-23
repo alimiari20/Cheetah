@@ -11,6 +11,22 @@ final class FamilySettings {
 
   private FamilySettings() {}
 
+  static void load(java.util.prefs.Preferences p) {
+    sound=p.getBoolean("team.sound",true);
+    music=p.getBoolean("team.music",false);
+    large=p.getBoolean("team.large",true);
+    reduced=p.getBoolean("team.reduced",false);
+    slow=p.getBoolean("team.slow",false);
+  }
+
+  static void store(java.util.prefs.Preferences p) {
+    p.putBoolean("team.sound",sound);
+    p.putBoolean("team.music",music);
+    p.putBoolean("team.large",large);
+    p.putBoolean("team.reduced",reduced);
+    p.putBoolean("team.slow",slow);
+  }
+
   static String title(D13Game.Face f) {
     if (Messages.isHebrew()) return f.symbol() + " · תוצאת הקובייה";
     return switch (f) {
@@ -65,11 +81,12 @@ final class FamilySettings {
         sl = new JCheckBox("Slow animations", slow),
         d = new JCheckBox("Dark, high-contrast palette", Theme.isDarkMode());
     for (JCheckBox c : new JCheckBox[] {s, m, l, r, sl, d}) {
+      c.setText(Messages.get(c.getText()));
       c.setFont(Theme.font(15, Font.PLAIN));
       p.add(c);
     }
     if (JOptionPane.showConfirmDialog(
-            owner, p, "Game settings", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+            owner, p, Messages.get("Game settings"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
         == JOptionPane.OK_OPTION) {
       sound = s.isSelected();
       music = m.isSelected();
@@ -77,6 +94,10 @@ final class FamilySettings {
       reduced = r.isSelected();
       slow = sl.isSelected();
       Theme.applyAppearance(d.isSelected());
+      var prefs=Theme.preferences();
+      store(prefs);
+      prefs.putBoolean("darkMode",d.isSelected());
+      database.ProfileSync.submit(prefs::flush);
     }
   }
 
@@ -133,6 +154,6 @@ final class FamilySettings {
     practice.addActionListener(e -> FirstPlayPractice.open(SwingUtilities.getWindowAncestor(body)));
     body.add(practice, BorderLayout.SOUTH);
     body.setPreferredSize(new Dimension(640, 420));
-    JOptionPane.showMessageDialog(owner, body, "Learn LUDO 13", JOptionPane.PLAIN_MESSAGE);
+    JOptionPane.showMessageDialog(owner, body, Messages.get("Learn LUDO 13"), JOptionPane.PLAIN_MESSAGE);
   }
 }

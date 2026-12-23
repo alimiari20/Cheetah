@@ -241,25 +241,38 @@ public final class MatchStore {
 
     public static List<Properties> teams(DatabaseManager db, boolean completed, String replay) throws DatabaseException {
         return db.read(c->{
-            String query=replay!=null?"SELECT state,digest,NULL FROM team_frames WHERE match_id=? ORDER BY revision":
+            String query=replay!=null?"SELECT state,digest,match_id,revision FROM team_frames WHERE match_id=? ORDER BY revision":
               completed?"""
-              SELECT f.state,f.digest,NULL FROM team_matches m JOIN team_frames f
+              SELECT f.state,f.digest,m.id,m.revision FROM team_matches m LEFT JOIN team_frames f
               ON m.id=f.match_id AND m.revision=f.revision WHERE m.winner IS NOT NULL ORDER BY m.finished DESC""":
-              "SELECT state,digest,board FROM match_checkpoints WHERE difficulty='LUDO13' ORDER BY captured DESC";
+              """
+              SELECT f.state,f.digest,m.id,m.revision FROM team_matches m LEFT JOIN team_frames f
+              ON m.id=f.match_id AND m.revision=f.revision WHERE m.winner IS NULL ORDER BY m.started DESC""";
             List<Properties> result=new ArrayList<>();
             try(var s=c.prepareStatement(query)){
                 if(replay!=null)s.setString(1,replay);
                 try(var rows=s.executeQuery()){
                     while(rows.next()){
-                        byte[] state=rows.getBytes(1), board=rows.getBytes(3);
-                        byte[] hash=board==null?ProfileData.digest(state):ProfileData.digest(board,state);
+                        byte[] state=rows.getBytes(1);
+                        if(state==null||state.length>16777216 || (replay!=null && rows.getInt(4)!=result.size()+1))
+                            throw new SQLException("Missing or oversized team frame");
+                        byte[] hash=ProfileData.digest(state);
                         if(!java.security.MessageDigest.isEqual(hash,rows.getBytes(2)))throw new SQLException("Damaged team frame");
                         Properties p=new Properties();
                         try{p.load(new java.io.ByteArrayInputStream(state));}
                         catch(java.io.IOException|IllegalArgumentException e){throw new SQLException(e);}
                         if(!"LUDO13/1".equals(p.getProperty("format")))throw new SQLException("Unsupported team replay");
+                        if(!rows.getString(3).equals(p.getProperty("id")) ||
+                           !Integer.toString(rows.getInt(4)).equals(p.getProperty("revision")))
+                            throw new SQLException("Mismatched team frame");
                         result.add(p);
                     }
+                }
+            }
+            if(replay!=null && (result.isEmpty() || !result.get(result.size()-1).containsKey("winner"))) {
+                try(var check=c.prepareStatement("SELECT revision FROM team_matches WHERE id=?")){
+                    check.setString(1,replay);
+                    try(var r=check.executeQuery()){if(!r.next()||r.getInt(1)!=result.size())throw new SQLException("Incomplete recording");}
                 }
             }
             return result;

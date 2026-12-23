@@ -92,6 +92,7 @@ public final class Theme {
             darkMode = true;
         }
         installSwingDefaults();
+        FamilySettings.load(preferences());
         Messages.install();
     }
 

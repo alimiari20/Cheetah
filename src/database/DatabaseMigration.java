@@ -61,12 +61,14 @@ final class DatabaseMigration {
     // The profile and course CSV contracts stay unchanged. Mode schemas evolve independently.
     static void teams(Statement s) throws SQLException {
         s.execute("CREATE TABLE IF NOT EXISTS mode_versions(mode TEXT PRIMARY KEY, version INTEGER NOT NULL)");
+        int version=0;
         try(var r=s.executeQuery("SELECT version FROM mode_versions WHERE mode='LUDO13'")){
             if(r.next()){
-                if(r.getInt(1)!=1)throw new SQLException("Unknown Ludo 13 version");
-                return;
+                version=r.getInt(1);
+                if(version<1 || version>2)throw new SQLException("Unknown Ludo 13 version");
             }
         }
+        if(version==0) {
         s.execute("""
           CREATE TABLE team_matches(
             id TEXT PRIMARY KEY, mode TEXT NOT NULL REFERENCES mode_versions(mode),
@@ -81,5 +83,17 @@ final class DatabaseMigration {
             PRIMARY KEY(match_id,revision))
           """);
         s.execute("INSERT INTO mode_versions VALUES('LUDO13',1)");
+        }
+        if(version<2){
+            s.execute("CREATE INDEX IF NOT EXISTS team_results ON team_matches(finished DESC) WHERE winner IS NOT NULL");
+            s.execute("""
+                CREATE VIEW IF NOT EXISTS completed_matches AS
+                  SELECT 'REGULAR' AS mode, CAST(id AS TEXT) AS match_id, seconds*1000 AS elapsed_ms
+                    FROM games
+                  UNION ALL
+                  SELECT mode, id, elapsed FROM team_matches WHERE winner IS NOT NULL
+                """);
+            s.execute("UPDATE mode_versions SET version=2 WHERE mode='LUDO13'");
+        }
     }
 }
