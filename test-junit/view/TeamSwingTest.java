@@ -10,6 +10,32 @@ import org.junit.*;
 
 public class TeamSwingTest {
   @Test
+  public void exportShowsTwoWinnersAndQuotesNames() {
+    var p = new Properties();
+    p.setProperty("id", "test");
+    p.setProperty("started", "2026-01-01T00:00:00Z");
+    p.setProperty("captured", "2026-01-01T00:01:00Z");
+    p.setProperty("elapsed", "60000");
+    p.setProperty("winner", "1");
+    for (var c : PlayerColor.values()) {
+      p.setProperty("team" + c, D13Game.defaultTeams().get(c).toString());
+      p.setProperty("name" + c, c.name());
+      p.setProperty("home" + c, "4");
+      p.setProperty("ai" + c, "HUMAN");
+    }
+    p.setProperty("nameRED", "Maya, Noa");
+    p.setProperty("nameBLUE", "=1+1");
+    String csv = TeamHistory.csv(List.of(p));
+    assertEquals(5, csv.lines().count());
+    assertEquals(2, csv.lines().filter(line -> line.contains(",Win,")).count());
+    assertEquals(2, csv.lines().filter(line -> line.contains(",Loss,")).count());
+    assertTrue(csv.contains("\"Maya, Noa\""));
+    assertTrue(csv.contains("'=1+1"));
+    assertTrue(TeamHistory.title(p).contains("Maya, Noa & YELLOW"));
+    assertFalse(csv.contains("1st_place"));
+  }
+
+  @Test
   public void practiceAndManualSeats() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
