@@ -27,6 +27,8 @@ public final class ReplayRecorder {
 
     public void record(Replay.Kind kind) { record(kind, game.dice(), null, null, null, 0); }
     public void roll(DiceRoll actual) { record(Replay.Kind.ROLL, actual, null, null, null, 0); }
+    /** Everything recorded so far, oldest first. */
+    public List<Replay.Frame> frames() { return Collections.unmodifiableList(frames); }
     public void note(String message) { messages.add(message); }
 
     public void record(Replay.Kind kind, CaptureMove capture, Replay.Answer answer,

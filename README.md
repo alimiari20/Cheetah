@@ -53,6 +53,7 @@ java -jar dist/CheetahLudo.jar
 | Easy / Medium / Hard Game | 15×15 / 17×17 / 19×19 board, player cards, dice, movement status, playable tokens, safe squares, captures, exact finish, blocked paths |
 | Question Square | Multiple-choice modal, answer feedback, explanation and forward/backward movement |
 | Surprise Square | Modal explaining the random effect; outcome applied in game engine |
+| Player replacement (bonus) | The AI plays for a human who steps away or does not react, and a summary tells them what happened: `docs/PLAYER_REPLACEMENT.md` |
 | Match Complete | Winner and final ranking dialogue, local history save |
 | Game History | Completed games table, individual ranking details and Export CSV |
 | Question Administration | Search questions, add/edit/delete, Unicode support, local persistence; enforces **at least 30 questions** and at least one question per difficulty |

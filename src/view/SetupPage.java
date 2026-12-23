@@ -22,6 +22,7 @@ public final class SetupPage extends UiKit.GradientPage {
     private final JLabel boardHint=UiKit.sub("★ Safe squares      ? Questions      ◈ Surprises");
     private final JTextField[] names=new JTextField[4];
     private final List<JComboBox<AiLevel>> controls = new ArrayList<>();
+
     private final JPanel[] playerRows=new JPanel[4];
     private final PlayerColor[] selectedColors=PlayerColor.values().clone();
     private final ColorDotButton[][] colorButtons=new ColorDotButton[4][4];
@@ -46,23 +47,25 @@ public final class SetupPage extends UiKit.GradientPage {
         GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.fill=GridBagConstraints.BOTH;c.weighty=1;c.insets=new Insets(3,5,3,5);
         c.gridx=0;c.weightx=.54;layout.add(form(),c);
         c.gridx=1;c.weightx=.46;layout.add(previewPane(),c);
-        JScrollPane scroll=new JScrollPane(layout);scroll.setOpaque(false);scroll.getViewport().setOpaque(false);
-        scroll.setBorder(BorderFactory.createEmptyBorder());scroll.getVerticalScrollBar().setUnitIncrement(18);
-        add(scroll,BorderLayout.CENTER);
+        add(FitWidthPanel.scroll(layout),BorderLayout.CENTER);   // the full width in Hebrew too
         chooseCount(4);chooseDifficulty(Difficulty.MEDIUM);updateColorButtons();
     }
     public void setPreviewProvider(BiFunction<Difficulty,List<PlayerColor>,GameSession> fn){previewProvider=fn;updatePreview();}
     private JPanel form(){
-        JPanel root=UiKit.transparent(new BorderLayout(0,7));root.setPreferredSize(new Dimension(430,490));
+        JPanel root=new JPanel(new BorderLayout(0,7)){
+            // bigger text (accessibility) needs more height: the page then scrolls and no choice is cut off
+            @Override public Dimension getPreferredSize(){return new Dimension(430,Math.max(490,super.getPreferredSize().height));}
+        };
+        root.setOpaque(false);
         JPanel stack=UiKit.transparent();stack.setLayout(new BoxLayout(stack,BoxLayout.Y_AXIS));
-        JPanel counts=new UiKit.GlassCard(new BorderLayout(0,5));counts.setBorder(new EmptyBorder(9,12,9,12));
+        JPanel counts=new FormCard(78);counts.setBorder(new EmptyBorder(9,12,9,12));
         counts.add(UiKit.goldLabel("♙  NUMBER OF PLAYERS (2–4)"),BorderLayout.NORTH);
         JPanel countRow=UiKit.transparent(new GridLayout(1,3,6,0));
         for(int i=0;i<3;i++){final int number=i+2;countButtons[i]=Theme.button(number+" Players",false);
             countButtons[i].addActionListener(e->chooseCount(number));countRow.add(countButtons[i]);}
-        counts.add(countRow,BorderLayout.CENTER);counts.setMaximumSize(new Dimension(Integer.MAX_VALUE,78));
+        counts.add(countRow,BorderLayout.CENTER);
         stack.add(counts);stack.add(Box.createVerticalStrut(7));
-        JPanel people=new UiKit.GlassCard(new BorderLayout(0,5));people.setBorder(new EmptyBorder(9,12,9,12));
+        JPanel people=new FormCard(225);people.setBorder(new EmptyBorder(9,12,9,12));
         people.add(UiKit.goldLabel("PLAYER DETAILS & COLORS"),BorderLayout.NORTH);
         JPanel rows=UiKit.transparent(new GridLayout(4,1,0,4));
         PlayerColor[] colors=PlayerColor.values();
@@ -90,9 +93,9 @@ public final class SetupPage extends UiKit.GradientPage {
             row.add(options,BorderLayout.LINE_END);
             playerRows[i]=row;rows.add(row);
         }
-        people.add(rows,BorderLayout.CENTER);people.setMaximumSize(new Dimension(Integer.MAX_VALUE,225));
+        people.add(rows,BorderLayout.CENTER);
         stack.add(people);stack.add(Box.createVerticalStrut(7));
-        JPanel mode=new UiKit.GlassCard(new BorderLayout(0,5));mode.setBorder(new EmptyBorder(9,12,9,12));
+        JPanel mode=new FormCard(75);mode.setBorder(new EmptyBorder(9,12,9,12));
         mode.add(UiKit.goldLabel("CHOOSE BOARD & DIFFICULTY"),BorderLayout.NORTH);
         JPanel modes=UiKit.transparent(new GridLayout(1,3,8,0));
         String[] texts={"EASY  •  15×15", "MEDIUM  •  17×17", "HARD  •  19×19"};
@@ -100,13 +103,21 @@ public final class SetupPage extends UiKit.GradientPage {
             modeButtons[i]=Theme.button(texts[i],false);
             modeButtons[i].setFont(Theme.font(11,Font.BOLD));
             modeButtons[i].addActionListener(e->chooseDifficulty(diff));modes.add(modeButtons[i]);}
-        mode.add(modes,BorderLayout.CENTER);mode.setMaximumSize(new Dimension(Integer.MAX_VALUE,75));
-        stack.add(mode);root.add(stack,BorderLayout.CENTER);
+        mode.add(modes,BorderLayout.CENTER);
+        stack.add(mode);
+        root.add(stack,BorderLayout.CENTER);
         JButton proceed=Theme.button("PROCEED TO FIRST PLAYER ROLL   →",true);
         proceed.setPreferredSize(new Dimension(380,40));
         proceed.addActionListener(e->submit());
         root.add(proceed,BorderLayout.SOUTH);return root;
     }
+    /** A card of the form: as low as it was designed, higher only when bigger text needs it. */
+    private static final class FormCard extends UiKit.GlassCard {
+        private final int height;
+        FormCard(int height){super(new BorderLayout(0,5));this.height=height;}
+        @Override public Dimension getMaximumSize(){return new Dimension(Integer.MAX_VALUE,Math.max(height,getPreferredSize().height));}
+    }
+
     private JPanel previewPane(){
         JPanel card=new UiKit.GlassCard(new BorderLayout(0,6));card.setBorder(new EmptyBorder(10,10,10,10));
         JPanel intro=UiKit.transparent(new GridLayout(2,1,0,3));previewTitle.setHorizontalAlignment(SwingConstants.CENTER);

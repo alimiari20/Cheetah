@@ -75,7 +75,26 @@ public final class GameFrame extends JFrame implements GameObserver {
         default void suggestQuestionDifficulty(String editId,String prompt,List<String> choices,int correct) {}
         void deleteQuestion(String questionId);
         default void gameAvailabilityChanged() {}
+        /** The computer may play for this player now: they are here, still playing, and another human stays. */
+        default boolean canStepAway(PlayerColor color) { return false; }
+        default void stepAway(PlayerColor color,AiLevel substitute) {}
+        default void comeBack(PlayerColor color) {}
     }
+    /** Humans the computer plays for at the moment; {@link #playerControls} has the substitute's level for them. */
+    private Set<PlayerColor> awayPlayers=Set.of();
+    private boolean seatsOpen;                   // a match is running in which players may leave and come back
+    private IdleWatch idle;
+    private record IdleTurn(GameSession session,Player player,int turn,int depth,GameSession.Phase phase,boolean choosingOpponent){}
+    private IdleTurn idleTurn;
+    private long idleTick;
+    private final Timer idleTimer=new Timer(250,e->tickIdle());
+    private Runnable stopListening=()->{};
+    private final AwayPrompt awayPrompt=new AwayPrompt(this::waitForPlayer,this::leaveFromPrompt);
+    private final Timer seatRetry=new Timer(100,null);   // a leave button pressed during a capture waits for its end
+    /** Own turns in a row that a human let run out without doing anything; only then the game asks whether they are there. */
+    private final java.util.Map<PlayerColor,Integer> missedTurns=new java.util.EnumMap<>(PlayerColor.class);
+    private final java.util.Map<PlayerColor,Integer> lastMissedTurn=new java.util.EnumMap<>(PlayerColor.class);
+    static final int MISSED_BEFORE_ASKING=2;
     private Actions actions;
     private String previewPieceId;
     private String blockedPieceId;   // a hero of the current player under the mouse that cannot move
@@ -149,6 +168,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final AdminDashboardPage dashboard;
     private JMenuItem homeMenuItem;
     private JMenuItem newGameMenuItem;
+    private JMenuItem playersMenuItem;
     private boolean adminMode;
     private String currentScreen="MENU";
 
@@ -196,11 +216,13 @@ public final class GameFrame extends JFrame implements GameObserver {
             blockedPieceId = id;
             Messages.refresh(instruction);
         });
-        boardPanel.setOnSelect(id->{timeoutsInRow=0;if(actions!=null)actions.selectPiece(id);});
-        rollButton.addActionListener(e->{timeoutsInRow=0;if(actions!=null)actions.roll();});
-        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused){timeoutsInRow=0;actions.roll();}});
+        boardPanel.setOnSelect(id->{playerActed();if(actions!=null)actions.selectPiece(id);});
+        rollButton.addActionListener(e->{playerActed();if(actions!=null)actions.roll();});
+        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused){playerActed();actions.roll();}});
         bindShortcut(KeyEvent.VK_ESCAPE,"pause",()->{if(isGameVisible())setPaused(!paused);});
         setGlassPane(pauseOverlay);
+        getLayeredPane().add(awayPrompt,JLayeredPane.PALETTE_LAYER);
+        seatRetry.setRepeats(false);
         buildMenu();
         Messages.refresh(this);
     }
@@ -216,6 +238,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         stopObservingSession();
         currentScreen = "MENU";
         stopTurnTimer();
+        syncIdleTimer();
         replayPage.close();
         boardPanel.cancelCapture();
         boardPanel.cancelHop();
@@ -241,6 +264,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             updatePlayers(clockSession);
             if(!paused && clockSession.phase()!=GameSession.Phase.FINISHED)clock.start();
         }
+        syncIdleTimer();
         newGameMenuItem.setEnabled(!adminMode && !"REPLAY".equals(key));
         header.lendControls(isGameVisible()?gameTopRight:null);
         if(isGameVisible()){Messages.refresh(gameTopLeft);Messages.refresh(gameTopRight);}
@@ -503,9 +527,11 @@ public final class GameFrame extends JFrame implements GameObserver {
     private static String esc(String t){return t.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");}
     private static String hex(Color c){return String.format("#%02x%02x%02x",c.getRed(),c.getGreen(),c.getBlue());}
     /** Whose turn it is: the player symbol (or a dot) in the team colour, then the name. */
-    private static String turnText(Player player){
+    private String turnText(Player player){
+        String name=player.name();
+        if(awayPlayers.contains(player.color()))name=Messages.get(playerControls.get(player.color()).standIn(name));
         String mark=Accessibility.symbols()?PlayerSymbols.letter(player.color()):"●";
-        return "<html><span style='color:"+hex(onDark(Theme.player(player.color())))+"'>"+mark+"</span> "+esc(player.name())+"</html>";
+        return "<html><span style='color:"+hex(onDark(Theme.player(player.color())))+"'>"+mark+"</span> "+esc(name)+"</html>";
     }
     /** A team colour light enough to read on the dark dice card (the greyscale profile has a very dark team). */
     static Color onDark(Color c){
@@ -652,6 +678,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         clockSession=session;updateClock();
         if(!isGameVisible() || paused || session.phase()==GameSession.Phase.FINISHED)clock.stop();
         else if(!clock.isRunning())clock.start();
+        followIdleTurn();
         arenaRepaint();
     }
     /** Lets a centred label wrap onto two lines instead of being cut with "...". */
@@ -677,31 +704,177 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(pause)clock.stop();
         else{if(isGameVisible() && clockSession!=null && clockSession.phase()!=GameSession.Phase.FINISHED)clock.start();}
         updateClock();
+        followIdleTurn();
+        pauseOverlay.explain("The timer is stopped. Continue the game or leave it.");
         pauseOverlay.setVisible(pause);
         if(pause)pauseOverlay.focusResume();
         if(actions!=null)actions.gameAvailabilityChanged();
     }
+    /** The last human at the computer leaves: a match needs a human, so it waits instead of playing on alone. */
+    public void pauseForLastPlayer(){
+        setPaused(true);
+        if(paused)pauseOverlay.explain("You are the only player here, so the game waits until you come back.");
+    }
+
+    /** A match starts (true) or is left (false): players may leave and come back, and silence is noticed. */
+    public void setSeatsOpen(boolean open){
+        seatsOpen=open;
+        idle=null;
+        syncIdleTimer();                         // stops the watch of the match before
+        idle=open?new IdleWatch(2_000,15_000):null;   // two seconds: who is back and rolls at once is not asked
+        missedTurns.clear();
+        lastMissedTurn.clear();
+        awayPlayers=Set.of();
+        seatRetry.stop();
+        playersMenuItem.setEnabled(open);
+        syncIdleTimer();
+    }
+    /** The silent-player watch runs only while a match is on the screen. */
+    private void syncIdleTimer(){
+        boolean watch=idle!=null && isGameVisible();
+        if(watch==idleTimer.isRunning())return;
+        stopListening.run();
+        stopListening=()->{};
+        if(watch){
+            idleTick=Activity.now();
+            stopListening=Activity.listen(idle::activity);
+            idleTimer.start();
+        }else{
+            idleTimer.stop();
+            idleTurn=null;
+            awayPrompt.close();
+        }
+    }
+    /** Starts again when somebody else must act or the same player must do something else. False: nobody to watch. */
+    private boolean followIdleTurn(){
+        if(idle==null)return false;
+        GameSession s=clockSession;
+        IdleTurn now=s==null || !isGameVisible() || paused || renderedAutomated || s.phase()==GameSession.Phase.FINISHED ? null
+                : new IdleTurn(s,s.current(),s.turn(),s.temporaryEffectDepth(),s.phase(),selectingOpponent);
+        if(!Objects.equals(now,idleTurn)){
+            idleTurn=now;
+            idle.reset();
+            awayPrompt.close();
+        }
+        return now!=null;
+    }
+    private void tickIdle(){
+        long now=Activity.now(),passed=now-idleTick;idleTick=now;
+        if(!followIdleTurn())return;
+        awayPrompt.place();
+        // like the turn time: another window over the game is not silence
+        if(!isActive() || isCapturePlaying() || actions==null)return;
+        PlayerColor silent=idleTurn.player().color();
+        // Thinking is not silence: the turn time is never interrupted before two missed turns in a row. The last
+        // human is not asked either, because nobody may replace them; the pause after missed turns is for them.
+        if(missedTurns.getOrDefault(silent,0)<MISSED_BEFORE_ASKING || !actions.canStepAway(silent)){
+            idle.reset();
+            awayPrompt.close();
+            return;
+        }
+        switch(idle.tick(passed)){
+            case ASK->awayPrompt.ask(idleTurn.player().name(),idle.secondsLeft());
+            case TAKE_OVER->handOverSilentPlayer(AiLevel.SUBSTITUTE);
+            case NONE->{if(idle.asking())awayPrompt.count(idle.secondsLeft());}
+        }
+    }
+    /** The player whose turn it is did something, so they are there. */
+    private void playerActed(){
+        timeoutsInRow=0;
+        if(clockSession!=null)missedTurns.remove(clockSession.current().color());
+    }
+    /** This human answered a question in its own window. */
+    public void playerActed(PlayerColor color){timeoutsInRow=0;missedTurns.remove(color);}
+    /** The time ran out. A turn with several rolls or moves counts once. */
+    private void turnMissed(PlayerColor color,int turn){
+        if(!Objects.equals(lastMissedTurn.put(color,turn),turn))missedTurns.merge(color,1,Integer::sum);
+    }
+    /** So many missed turns in a row mean that nobody is playing: all the humans who still play, and at least three. */
+    private int timeoutsBeforePause(){
+        if(!seatsOpen || clockSession==null)return IDLE_TIMEOUTS;
+        return Math.max(IDLE_TIMEOUTS,(int)clockSession.players().stream().filter(p->!p.hasFinished()
+                && !playerControls.getOrDefault(p.color(),AiLevel.HUMAN).automated()).count());
+    }
+    private void handOverSilentPlayer(AiLevel substitute){
+        timeoutsInRow=0;
+        PlayerColor silent=idleTurn.player().color();
+        missedTurns.remove(silent);
+        awayPrompt.close();
+        actions.stepAway(silent,substitute);
+    }
+    /** I'M HERE, WAIT: the turn time starts again, and the player is not asked before two more missed turns. */
+    private void waitForPlayer(){
+        playerActed();
+        if(timerSession!=null){turnElapsed=0;showCountdown();}
+        idle.reset();
+        awayPrompt.close();
+    }
+    private void leaveFromPrompt(AiLevel substitute){
+        if(!isCapturePlaying() && idleTurn!=null)handOverSilentPlayer(substitute);
+    }
+    /** The Players window. The game stands still behind it, so no turn is played while somebody chooses. */
+    private void showPlayers(){
+        if(!seatsOpen || clockSession==null || !isGameVisible() || isCapturePlaying()
+                || clockSession.phase()==GameSession.Phase.FINISHED)return;
+        boolean wasPaused=paused;
+        setPaused(true);
+        PlayerColor chosen;
+        try{chosen=SeatsDialog.choose(this,clockSession,playerControls,awayPlayers,actions::canStepAway);}
+        finally{if(!wasPaused)setPaused(false);}
+        if(chosen!=null)changeSeat(chosen);
+    }
+    /** Comes back at once; leaving first asks which computer plays, and the game stands still meanwhile. */
+    private void changeSeat(PlayerColor color){
+        playerActed(color);
+        if(!seatsOpen || !isGameVisible())return;
+        if(awayPlayers.contains(color)){actions.comeBack(color);return;}
+        if(!actions.canStepAway(color)){actions.stepAway(color,AiLevel.SUBSTITUTE);return;}   // the last player: explains and pauses
+        if(isCapturePlaying() || modalOpen()){
+            for(var old:seatRetry.getActionListeners())seatRetry.removeActionListener(old);
+            seatRetry.addActionListener(e->{if(!awayPlayers.contains(color))changeSeat(color);});
+            seatRetry.restart();
+            return;
+        }
+        boolean wasPaused=paused;
+        setPaused(true);
+        AiLevel substitute;
+        try{substitute=SubstituteChoice.choose(this,clockSession.findPlayer(color).name());}
+        finally{if(!wasPaused)setPaused(false);}
+        if(substitute!=null)actions.stepAway(color,substitute);
+    }
+    private static boolean modalOpen(){
+        for(Window w:Window.getWindows())if(w instanceof JDialog d && d.isModal() && d.isShowing())return true;
+        return false;
+    }
+    public void showReturnSummary(List<ReturnSummary> summaries){ReturnSummaryDialog.show(this,summaries);}
     public boolean isPaused(){return paused;}
     /** Dark layer over the whole window with a "PAUSED" card and three choices: EXIT GAME, ACCESSIBILITY or CONTINUE. It swallows all clicks. */
     private final class PauseOverlay extends JPanel {
         private final JButton resume=Theme.button("▶  CONTINUE",true);
+        private final JButton players=Theme.button("PLAYERS",false);           // step away or come back
+        private final JLabel reason=UiKit.sub("The timer is stopped. Continue the game or leave it.");
         PauseOverlay(){
             super(new GridBagLayout());setOpaque(false);
             addMouseListener(new MouseAdapter(){});addMouseMotionListener(new MouseMotionAdapter(){});  // block the game underneath
-            JPanel card=new UiKit.GlassCard(new GridLayout(3,1,0,12),22);
+            JPanel card=new UiKit.GlassCard(new BorderLayout(0,18),22);
             card.setBorder(new EmptyBorder(26,40,26,40));
-            card.add(UiKit.title("GAME PAUSED",30));
-            card.add(UiKit.sub("The timer is stopped. Continue the game or leave it."));
+            JPanel heading=UiKit.transparent(new GridLayout(2,1,0,8));
+            heading.add(UiKit.title("GAME PAUSED",30));
+            heading.add(reason);
+            card.add(heading,BorderLayout.NORTH);
             JButton leave=Theme.button("EXIT GAME",false);
             leave.addActionListener(e->{setPaused(false);if(actions!=null)actions.showMenu();});
             resume.addActionListener(e->setPaused(false));
             JButton access=Theme.button("♿  ACCESSIBILITY",false);   // the accessibility sidebar can be changed while paused
             access.addActionListener(e->AccessibilityPanel.show(accessButton!=null&&accessButton.isShowing()?accessButton:access));
-            for(JButton b:new JButton[]{leave,access,resume})b.setPreferredSize(new Dimension(190,48));
-            JPanel buttons=UiKit.transparent(new FlowLayout(FlowLayout.CENTER,14,0));buttons.add(leave);buttons.add(access);buttons.add(resume);
-            card.add(buttons);
+            players.addActionListener(e->showPlayers());
+            for(JButton b:new JButton[]{leave,access,players,resume})b.setPreferredSize(new Dimension(190,48));
+            JPanel buttons=UiKit.transparent(new GridLayout(2,2,14,12));
+            buttons.add(leave);buttons.add(access);buttons.add(players);buttons.add(resume);
+            card.add(buttons,BorderLayout.CENTER);
             add(card);
         }
+        void explain(String text){Messages.set(reason,text);players.setEnabled(seatsOpen);}
         void focusResume(){SwingUtilities.invokeLater(resume::requestFocusInWindow);}
         // the whole window goes dark, the top row too: the pause card has its own ACCESSIBILITY button
         @Override protected void paintComponent(Graphics g){
@@ -822,7 +995,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             boolean active=p==session.current()&&running;
             JPanel target=cardSlot(session.board(),p.color(),i);
             PlayerCard card=new PlayerCard(p,active,running&&!active,
-                    playerControls.getOrDefault(p.color(),AiLevel.HUMAN));
+                    playerControls.getOrDefault(p.color(),AiLevel.HUMAN),seatButton(p,running));
             if(active && timerSession==session){
                 card.remaining=turnRemaining();
                 activeCard=card;
@@ -833,6 +1006,14 @@ public final class GameFrame extends JFrame implements GameObserver {
             target.add(card);
         }
         for(JPanel slot:slots){slot.revalidate();slot.repaint();}
+    }
+    /** The step away / I'M BACK button of a human's card; null for a computer player and for a human who has finished. */
+    private SeatButton seatButton(Player player,boolean running){
+        if(!seatsOpen || !running)return null;
+        boolean away=awayPlayers.contains(player.color());
+        if(!away && (player.hasFinished()
+                || playerControls.getOrDefault(player.color(),AiLevel.HUMAN).automated()))return null;
+        return new SeatButton(player.name(),away,()->{if(!paused)changeSeat(player.color());});
     }
     /**
      * The card of a player stands beside its castle: on the castle's side of the board (left or right on the
@@ -856,6 +1037,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(!sameTimedTurn(session) || (session.phase()==GameSession.Phase.ROLL && timerPhase!=GameSession.Phase.ROLL)){
             turnElapsed=0;
             noMoveElapsed=0;
+
             lastTick=monotonicMillis();
         }
         if(timerPhase!=session.phase()){
@@ -919,10 +1101,15 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(activeCard!=null){activeCard.remaining=turnRemaining();activeCard.repaint();}
         showCountdown();
         if(turnElapsed>=TURN_SECONDS*1000L){
+            // "are you still here?" is open: its countdown decides, so a silent player gets the computer, not a lost turn
+            if(idle!=null && followIdleTurn() && idle.asking() && actions.canStepAway(timerPlayer.color()))return;
             turnElapsed=0;
             noMoveElapsed=0;
+            turnMissed(timerPlayer.color(),timerTurn);
             actions.timeOut();
-            if(++timeoutsInRow>=IDLE_TIMEOUTS){timeoutsInRow=0;setPaused(true);}   // nobody is playing: wait for the players
+            if(++timeoutsInRow>=timeoutsBeforePause()){   // nobody is playing: wait for the players, and start counting again
+                timeoutsInRow=0;missedTurns.clear();setPaused(true);
+            }
         }else if(timerPhase==GameSession.Phase.SELECT_PIECE && timerSession.legalPieceIds().isEmpty()){
             noMoveElapsed+=passed;
             if(noMoveElapsed>=AUTO_PASS_MILLIS){
@@ -943,14 +1130,24 @@ public final class GameFrame extends JFrame implements GameObserver {
         private final Player player;
         private final boolean active,dimmed;
         private final AiLevel control;
+        private final SeatButton seat;     // may be null
         private double remaining=-1; // No countdown on inactive cards or automated turns.
 
-        PlayerCard(Player player,boolean active,boolean dimmed,AiLevel control){
+        PlayerCard(Player player,boolean active,boolean dimmed,AiLevel control,SeatButton seat){
+            this.seat=seat;
+            if(seat!=null)add(seat);
             this.player=player;
             this.active=active;
             this.dimmed=dimmed;
             this.control=control;
-            setPreferredSize(new Dimension(234,96));setMaximumSize(new Dimension(236,96));setAlignmentX(LEFT_ALIGNMENT);
+            int height=seat==null?96:100;                                 // the button needs its own row below the heroes
+            setPreferredSize(new Dimension(234,height));setMaximumSize(new Dimension(236,height));setAlignmentX(LEFT_ALIGNMENT);
+        }
+        private boolean away(){return seat!=null && control.automated();}
+        /** The button stands at the foot of the card, so the name and YOUR TURN keep the whole ribbon. */
+        private int seatRoom(){return seat==null?0:seat.chipWidth()+8;}
+        @Override public void doLayout(){
+            if(seat!=null)seat.setBounds(getWidth()-4-8-seat.chipWidth(),getHeight()-6-SeatButton.HEIGHT,seat.chipWidth(),SeatButton.HEIGHT);
         }
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();
@@ -974,28 +1171,37 @@ public final class GameFrame extends JFrame implements GameObserver {
                 d.draw(new RoundRectangle2D.Double(1,top+1,w-2,h-4,16,16));
             }
             // name ribbon
-            d.setColor(team);d.fill(new RoundRectangle2D.Double(10,top+8,w-20,24,10,10));
+            int ribbon=seat==null?top:top-3;
+            d.setColor(team);d.fill(new RoundRectangle2D.Double(10,ribbon+8,w-20,24,10,10));
             d.setColor(Theme.teamInk(team));d.setFont(cardFont(13,Font.BOLD));
             String name=player.name();FontMetrics fm=d.getFontMetrics();
-            int maxName=active?w-110:w-40;
+            String title=away()?" · "+Messages.get(control.title()):"";                   // whoever plays for them keeps their name
+            int maxName=active && !away()?w-110:w-40;
             int nameX=20;
             if(Accessibility.symbols()){                                                  // accessibility: the player symbol before the name
-                PlayerSymbols.paint(d,player.color(),27,top+20,15,Color.WHITE);
+                PlayerSymbols.paint(d,player.color(),27,ribbon+20,15,Color.WHITE);
                 nameX=40;maxName-=20;
                 d.setColor(Theme.teamInk(team));d.setFont(cardFont(13,Font.BOLD));
             }
-            while(fm.stringWidth(name)>maxName && name.length()>3) name=name.substring(0,name.length()-2)+"…";
-            d.drawString(name,nameX,top+25);
-            if(active){                                                                   // "YOUR TURN" tag on the ribbon
+            if(away()){                                                                   // and is clearly a computer
+                d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,Math.max(light,.85f)));   // readable on a dimmed card too
+                SeatButton.paintComputer(d,nameX+6,ribbon+10,Theme.teamInk(team),team);
+                nameX+=20;maxName-=20;
+                d.setColor(Theme.teamInk(team));
+            }
+            while(fm.stringWidth(name+title)>maxName && name.length()>3) name=name.substring(0,name.length()-2)+"…";
+            d.drawString(name+title,nameX,ribbon+25);
+            d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,light));
+            if(active && !away()){                                                        // "YOUR TURN" tag on the ribbon
                 d.setFont(cardFont(10,Font.BOLD));
                 int tw=d.getFontMetrics().stringWidth(Messages.get("YOUR TURN"))+14, tx=w-14-tw;
-                d.setColor(Color.WHITE);d.fill(new RoundRectangle2D.Double(tx,top+11,tw,18,9,9));
-                d.setColor(team);d.drawString(Messages.get("YOUR TURN"),tx+7,top+24);
+                d.setColor(Color.WHITE);d.fill(new RoundRectangle2D.Double(tx,ribbon+11,tw,18,9,9));
+                d.setColor(team);d.drawString(Messages.get("YOUR TURN"),tx+7,ribbon+24);
             }
             // the four heroes
             double slot=(w-20)/4.0;
             for(Piece piece:player.pieces()){
-                double cx=10+slot*(piece.number()+.5), cy=top+52;
+                double cx=10+slot*(piece.number()+.5), cy=seat==null?top+52:top+50;            // room for the button below
                 boolean home=piece.state()==Piece.State.FINISHED, out=piece.state()!=Piece.State.CASTLE;
                 // draw the hero on its own small image first, so a pale hero fades evenly
                 java.awt.image.BufferedImage img=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -1012,9 +1218,10 @@ public final class GameFrame extends JFrame implements GameObserver {
             d.setFont(cardFont(10,Font.BOLD));d.setColor(MUTED.color());
             String counts=player.finishedCount()+"/4 HOME   •   "+player.castleCount()+" IN CASTLE";
             counts=Messages.get(counts);
-            counts=Messages.get(control.toString())+"  ·  "+counts;
-            for(float size=10;d.getFontMetrics().stringWidth(counts)>w-12 && size>7;size-=.5f) d.setFont(cardFont(size,Font.BOLD));   // bigger text: still one line
-            d.drawString(counts,(w-d.getFontMetrics().stringWidth(counts))/2,top+h-9);
+            if(seat==null)counts=Messages.get(control.toString())+"  ·  "+counts;           // the button already says who is human
+            int room=w-seatRoom();
+            for(float size=10;d.getFontMetrics().stringWidth(counts)>room-12 && size>7;size-=.5f) d.setFont(cardFont(size,Font.BOLD));   // bigger text: still one line
+            d.drawString(counts,(room-d.getFontMetrics().stringWidth(counts))/2,top+h-9);
             d.dispose();
         }
         /** The time line: starts full around the card at the top centre and shrinks clockwise; red in the last 10 seconds. */
@@ -1043,7 +1250,9 @@ public final class GameFrame extends JFrame implements GameObserver {
             d.draw(edge);
         }
     }
-    public void showMatchEnd(GameSession session,String persistenceMessage){
+    public void showMatchEnd(GameSession session,String persistenceMessage){showMatchEnd(session,persistenceMessage,List.of());}
+    /** @param absences what happened to the players who had not come back when the match ended */
+    public void showMatchEnd(GameSession session,String persistenceMessage,List<ReturnSummary> absences){
         JDialog dialog=new JDialog(this,"CHEETAH LUDO  •  FINAL RANKINGS",true);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,16));
         root.setBorder(new EmptyBorder(25,30,25,30));
@@ -1069,8 +1278,16 @@ public final class GameFrame extends JFrame implements GameObserver {
         JButton menu=Theme.button("⌂  MAIN MENU",false);
         again.addActionListener(e->{dialog.dispose();if(actions!=null)actions.newGame();});
         menu.addActionListener(e->{dialog.dispose();if(actions!=null)actions.showMenu();});
-        controls.add(again);controls.add(menu);root.add(controls,BorderLayout.SOUTH);
-        GlobalHeader.install(dialog,root);dialog.setSize(570,540);dialog.setLocationRelativeTo(this);
+        controls.add(again);controls.add(menu);
+        if(absences.isEmpty())root.add(controls,BorderLayout.SOUTH);
+        else{
+            JButton absence=Theme.button("WHILE YOU WERE AWAY",false);
+            absence.addActionListener(e->showReturnSummary(absences));
+            JPanel foot=UiKit.transparent(new BorderLayout(0,10));
+            foot.add(absence,BorderLayout.NORTH);foot.add(controls,BorderLayout.CENTER);
+            root.add(foot,BorderLayout.SOUTH);
+        }
+        GlobalHeader.install(dialog,root);dialog.setSize(570,absences.isEmpty()?540:595);dialog.setLocationRelativeTo(this);
         dialog.setVisible(true);
     }
     public void showInfo(String heading,String message){
@@ -1079,14 +1296,21 @@ public final class GameFrame extends JFrame implements GameObserver {
         Dialogs.showMessageDialog(this,s,heading,JOptionPane.INFORMATION_MESSAGE);
     }
     public void showSurprise(String message){
-        UiKit.notice(this,"SURPRISE EFFECT","✦  SURPRISE SQUARE  ✦",message,"APPLY SURPRISE EFFECT  →");
+        // The effect already happened, so a message nobody reads does not hold the match.
+        UiKit.notice(this,"SURPRISE EFFECT","✦  SURPRISE SQUARE  ✦",message,"APPLY SURPRISE EFFECT  →",0,seatsOpen?UNREAD_MILLIS:0);
     }
+    /** How long a message that only needs a click may stay without any sign of life. */
+    static final int UNREAD_MILLIS=45_000;
     public void showSurprise(String message, boolean automated){
         if (!automated) { showSurprise(message); return; }
         UiKit.notice(this,"SURPRISE EFFECT","✦  SURPRISE SQUARE  ✦",message,"APPLY SURPRISE EFFECT  →",1250);
     }
     public void setPlayerControls(java.util.Map<PlayerColor,AiLevel> controls) {
+        setPlayerControls(controls,Set.of());
+    }
+    public void setPlayerControls(java.util.Map<PlayerColor,AiLevel> controls,Set<PlayerColor> away) {
         playerControls=java.util.Map.copyOf(controls);
+        awayPlayers=Set.copyOf(away);
     }
     public void showError(Exception ex){Dialogs.showMessageDialog(this,ex.getMessage(),"CHEETAH LUDO  •  ERROR",JOptionPane.ERROR_MESSAGE);}
     private static <T extends AbstractButton> T localizedMenu(T item, String text) {
@@ -1105,6 +1329,12 @@ public final class GameFrame extends JFrame implements GameObserver {
             if (actions != null && !adminMode) actions.newGame();
         });
         game.add(newGameMenuItem);
+        playersMenuItem = localizedMenu(new JMenuItem(),"Players (step away / come back)");
+        playersMenuItem.setAccelerator(KeyStroke.getKeyStroke(
+                KeyEvent.VK_P, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+        playersMenuItem.setEnabled(false);
+        playersMenuItem.addActionListener(e -> showPlayers());
+        game.add(playersMenuItem);
         JMenuItem hist=localizedMenu(new JMenuItem(),"History");hist.addActionListener(e->{if(actions!=null)actions.history();});game.add(hist);
         JMenuItem exp=localizedMenu(new JMenuItem(),"Export History");exp.addActionListener(e->{if(actions!=null)actions.exportHistory();});game.add(exp);
         JMenuItem exit=localizedMenu(new JMenuItem(),"Exit");exit.addActionListener(e->{if(confirmQuestionExit(this::dispose))dispose();});game.add(exit);

@@ -42,7 +42,13 @@ public final class GameController
 
     private void storeCheckpoint() {
         if (checkpoint==null || session==null || session.phase()==GameSession.Phase.FINISHED) return;
-        var state = session.checkpoint(playerControls, Map.of());
+        var seats = new EnumMap<>(playerControls);
+        var delegated = new TreeMap<Integer, AiLevel>();
+        for (PlayerColor color : awaySince.keySet()) {
+            seats.put(color, AiLevel.HUMAN);
+            delegated.put(session.players().indexOf(session.findPlayer(color)), control(color));
+        }
+        var state = session.checkpoint(seats, delegated);
         questions.checkpoint(state);
         view.checkpointClock(state);
         checkpoint.save(state);
@@ -57,7 +63,15 @@ public final class GameController
     private final Random random;
     private final Random aiRandom = new Random();
     private final Random questionChoiceRandom = new Random();
+    /** Who decides for each colour now. A human who stepped away has their substitute's level here. */
     private final Map<PlayerColor, AiLevel> playerControls = new EnumMap<>(PlayerColor.class);
+    /** The humans who are away, each with the number of match frames recorded when they left. */
+    private final Map<PlayerColor, Integer> awaySince = new EnumMap<>(PlayerColor.class);
+    /** Summaries of players who came back during a move; shown as soon as the move is complete. */
+    private final Deque<ReturnSummary> returned = new ArrayDeque<>();
+
+    /** A question has no time limit, so a silent player is asked later than on the board. */
+    private static final int QUESTION_ASK_AFTER = 60_000, QUESTION_TAKE_OVER_AFTER = 30_000;
     private final javax.swing.Timer aiDelay = new javax.swing.Timer(550, event -> runAiTurn());
     private int actionDepth;
 
@@ -156,6 +170,9 @@ public final class GameController
         for (int i = 0; i < config.colors().size(); i++) {
             playerControls.put(config.colors().get(i), config.controls().get(i));
         }
+        awaySince.clear();
+        returned.clear();
+        view.setSeatsOpen(true);
         view.setPlayerControls(playerControls);
         recorder = new ReplayRecorder(session, playerControls, openingRolls);
         
@@ -321,7 +338,77 @@ view.setOpponentSelectionIds(Set.of());
         recorder = null;
         questions = null;
         playerControls.clear();
+        awaySince.clear();
+        returned.clear();
+        view.setSeatsOpen(false);
         view.setOpponentSelectionIds(Set.of());
+    }
+
+    /**
+     * A human may leave while another human stays: a match always has at least one human player. Someone who already
+     * brought every piece Home has no more turns, so there is nothing to hand over.
+     */
+    @Override public boolean canStepAway(PlayerColor color) {
+        return isPresentHuman(color) && !session.findPlayer(color).hasFinished()
+                && session.players().stream().map(Player::color).anyMatch(c -> c != color && isPresentHuman(c));
+    }
+
+    private boolean isPresentHuman(PlayerColor color) {
+        return session != null && session.phase() != GameSession.Phase.FINISHED
+                && session.findPlayer(color) != null && !control(color).automated();
+    }
+
+    /** The computer plays for this human from the exact state they left, until they come back. */
+    @Override public void stepAway(PlayerColor color, AiLevel substitute) {
+        if (!substitute.automated()) throw new IllegalArgumentException("A substitute must be a computer player");
+        if (resolvingDialog || !view.isGameVisible() || !isPresentHuman(color)) return;
+        if (!canStepAway(color)) {
+            if (!session.findPlayer(color).hasFinished()) view.pauseForLastPlayer();
+            return;
+        }
+        // During a capture animation the move in progress continues with the new control and draws the screen itself.
+        if (actionDepth > 0) handOver(color, substitute);
+        else tryAction(() -> { handOver(color, substitute); refresh(); });
+    }
+
+    private void handOver(PlayerColor color, AiLevel substitute) {
+        awaySince.put(color, recorder.frames().size());
+        playerControls.put(color, substitute);
+        String name = session.findPlayer(color).name();
+        session.note(name + " stepped away. " + substitute.standIn(name) + " plays for them.");
+        view.setPlayerControls(playerControls, awaySince.keySet());
+    }
+
+    /** The human takes their pieces back in the state the computer left them, and reads what happened. */
+    @Override public void comeBack(PlayerColor color) {
+        if (resolvingDialog || !view.isGameVisible() || session == null || !awaySince.containsKey(color)
+                || session.phase() == GameSession.Phase.FINISHED) return;
+        Runnable takeBack = () -> {
+            aiDelay.stop();
+            ReturnSummary summary = summaryFor(color);
+            awaySince.remove(color);
+            playerControls.put(color, AiLevel.HUMAN);
+            session.note(session.findPlayer(color).name() + " is back.");
+            view.setPlayerControls(playerControls, awaySince.keySet());
+            returned.add(summary);                 // also when nothing happened: the button always answers
+        };
+        if (actionDepth > 0) takeBack.run();
+        else tryAction(() -> { takeBack.run(); refresh(); });
+    }
+
+    private ReturnSummary summaryFor(PlayerColor color) {
+        return ReturnSummary.of(session, color, control(color), recorder.frames(), awaySince.get(color));
+    }
+
+    private void showReturnSummaries() {
+        while (!returned.isEmpty() && view.isGameVisible()) {
+            resolvingDialog = true;
+            try {
+                view.showReturnSummary(List.of(returned.poll()));
+            } finally {
+                resolvingDialog = false;
+            }
+        }
     }
 
     private boolean confirmLeave(String prompt) {
@@ -1156,15 +1243,26 @@ private void resolveSpecial(
                 QuestionDialog.Result result;
                 resolvingDialog = true;
                 try {
-                    AiLevel level = control(piece.color());
-                    int displayedAnswer = -1;
-                    if (level.automated()) {
+                    PlayerColor owner = piece.color();
+                    java.util.function.IntSupplier computerAnswer = () -> {
                         Question original = presentation.original();
-                        int answer = AiMoveStrategy.answer(level, original.difficulty(), original.text(),
+                        int answer = AiMoveStrategy.answer(control(owner), original.difficulty(), original.text(),
                                 original.choices(), aiRandom);
-                        displayedAnswer = presentation.displayIndex(answer);
+                        return presentation.displayIndex(answer);
+                    };
+                    if (control(owner).automated()) {
+                        result = QuestionDialog.askRecorded(view, session, pending, computerAnswer.getAsInt());
+                    } else {
+                        // The player may leave while the question is open: the computer then answers this same question.
+                        var absence = new QuestionDialog.Absence(session.findPlayer(owner).name(),
+                                new IdleWatch(QUESTION_ASK_AFTER, QUESTION_TAKE_OVER_AFTER),
+                                () -> canStepAway(owner), substitute -> {
+                                    handOver(owner, substitute);
+                                    return computerAnswer.getAsInt();
+                                });
+                        result = QuestionDialog.askRecorded(view, session, pending, absence);
+                        if (!control(owner).automated()) view.playerActed(owner);
                     }
-                    result = QuestionDialog.askRecorded(view, session, pending, displayedAnswer);
                 } finally {
                     resolvingDialog = false;
                 }
@@ -1269,7 +1367,8 @@ private void resolveSpecial(
             }
         }
         view.stopObservingSession();
-        view.showMatchEnd(session, info);
+        view.showMatchEnd(session, info, awaySince.keySet().stream().map(this::summaryFor)
+                .filter(ReturnSummary::hasNews).toList());
 
     }
 
@@ -1475,6 +1574,7 @@ private void resolveSpecial(
 
         } finally {
             if (--actionDepth == 0 && finished) {
+                showReturnSummaries();
                 gameAvailabilityChanged();
                 if (view.isGameVisible()) storeCheckpoint();
             }

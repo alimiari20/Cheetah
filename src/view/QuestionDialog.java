@@ -7,6 +7,7 @@ import javax.swing.border.EmptyBorder;
 
 import model.GameEvent;
 import model.GameSession;
+import model.IdleWatch;
 import model.Question;
 
 import java.awt.*;
@@ -16,6 +17,12 @@ import java.util.function.Consumer;
 /** Neon question modal: choose, submit, see outcome, then apply movement. */
 public final class QuestionDialog {
     public record Result(int selected, boolean correct) {}
+    /**
+     * For a human's question: how to notice that they left, and how the computer answers instead.
+     * {@code takeOver} hands their pieces to a computer of this level and returns the answer it chooses.
+     */
+    public record Absence(String player, IdleWatch watch, java.util.function.BooleanSupplier canLeave,
+                          java.util.function.ToIntFunction<model.AiLevel> takeOver) {}
     private QuestionDialog(){}
     public static boolean ask(JFrame owner,Question question){
         return ask(owner,question,-1);
@@ -24,14 +31,19 @@ public final class QuestionDialog {
         return askRecorded(owner,question,automaticAnswer).correct();
     }
     public static Result askRecorded(JFrame owner,Question question,int automaticAnswer){
-        return askRecorded(owner, question, automaticAnswer, null, null);
+        return askRecorded(owner, question, automaticAnswer, null, null, null);
     }
     public static Result askRecorded(GameFrame owner, GameSession session,
                                      GameSession.PendingQuestion pending, int automaticAnswer) {
-        return askRecorded(owner, pending.question(), automaticAnswer, session, pending);
+        return askRecorded(owner, pending.question(), automaticAnswer, session, pending, null);
     }
-    private static Result askRecorded(JFrame owner, Question question, int automaticAnswer,
-                                      GameSession session, GameSession.PendingQuestion pending) {
+    /** A human's question that the computer can take over while it is open. */
+    public static Result askRecorded(GameFrame owner, GameSession session,
+                                     GameSession.PendingQuestion pending, Absence absence) {
+        return askRecorded(owner, pending.question(), -1, session, pending, absence);
+    }
+    private static Result askRecorded(JFrame owner, Question question, int givenAnswer,
+                                      GameSession session, GameSession.PendingQuestion pending, Absence absence) {
         JDialog dialog=new JDialog(owner,"QUESTION SQUARE",true);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,8));
@@ -77,10 +89,15 @@ public final class QuestionDialog {
         JPanel bottom=UiKit.transparent(new BorderLayout(0,8));
         bottom.add(feedback,BorderLayout.NORTH);bottom.add(explanation,BorderLayout.CENTER);
         JButton apply=Theme.button("CHECK ANSWER",true);
-        bottom.add(apply,BorderLayout.SOUTH);center.add(bottom,BorderLayout.SOUTH);
+        if(absence!=null) feedback.putClientProperty("html.disable",true);   // it can start with a player's name
+        JButton leave=Theme.button("LET AI ANSWER",false);
+        JPanel buttons=UiKit.transparent(new BorderLayout(10,0));
+        if(absence!=null && absence.canLeave().getAsBoolean()) buttons.add(leave,BorderLayout.LINE_END);
+        buttons.add(apply,BorderLayout.CENTER);          // the main button stays the last one of the window
+        bottom.add(buttons,BorderLayout.SOUTH);center.add(bottom,BorderLayout.SOUTH);
         root.add(center,BorderLayout.CENTER);
         AtomicBoolean correct=new AtomicBoolean(false),answered=new AtomicBoolean(false),submitting=new AtomicBoolean(false);
-        int[] choice = {-1};
+        int[] choice = {-1}, automaticAnswer = {givenAnswer};
         Consumer<GameEvent.QuestionAnswered> showFeedback=result->{
             int selected=result.selected();
             choice[0]=selected;
@@ -93,6 +110,7 @@ public final class QuestionDialog {
             Theme.foreground(feedback,success?SUCCESS:DANGER);
             Messages.set(feedback,success?"✓  CORRECT!  MOVE "+question.movementReward()+" SQUARES FORWARD":
                  "✕  INCORRECT. MOVE "+question.movementReward()+" SQUARES BACK.");
+            leave.setVisible(false);      // the answer stays the player's own
             explanation.setVisible(true);
             Messages.set(apply,"APPLY MOVEMENT & CONTINUE  →");
             fitToContent(dialog,owner);   // the explanation is now shown: grow to fit it, within the screen
@@ -128,26 +146,84 @@ public final class QuestionDialog {
         Timer finish=new Timer(1450,event -> dialog.dispose());
         finish.setRepeats(false);
         Timer think=new Timer(850,event -> {
-            radio[automaticAnswer].setSelected(true);
+            radio[automaticAnswer[0]].setSelected(true);
             submit.run();
             if (answered.get()) finish.start();
         });
         think.setRepeats(false);
-        if (automaticAnswer>=0) {
+        Runnable answerByComputer=()->{
             for (JRadioButton option:radio) option.setEnabled(false);
             apply.setEnabled(false);
+            leave.setVisible(false);
+            Theme.foreground(feedback,MUTED);
             Messages.set(feedback,"AI is thinking…");
             think.start();
-        }
+        };
+        if (givenAnswer>=0) answerByComputer.run();
+        Consumer<model.AiLevel> takeOver=level->{
+            if (automaticAnswer[0]>=0 || answered.get() || submitting.get() || !absence.canLeave().getAsBoolean()) return;
+            automaticAnswer[0]=absence.takeOver().applyAsInt(level);
+            answerByComputer.run();
+        };
+        leave.addActionListener(e->{
+            var level=SubstituteChoice.choose(dialog,absence.player());
+            if(level!=null)takeOver.accept(level);
+        });
+        AbsenceWatch watch=absence==null?null:new AbsenceWatch(dialog,absence,feedback,takeOver,
+                ()->automaticAnswer[0]>=0,answered::get);
         dialog.setLocationRelativeTo(owner);
         GameFrame observer=session==null?null:(GameFrame)owner;
         if(observer!=null) observer.setQuestionFeedback(showFeedback);
         try { dialog.setVisible(true); } finally {
             think.stop();
             finish.stop();
+            if(watch!=null) watch.stop();
             if(observer!=null) observer.clearQuestionFeedback(showFeedback);
         }
         return new Result(choice[0],correct.get());
+    }
+
+    /** Asks a silent player whether they are still here, in the line above the buttons. A question has no time limit. */
+    private static final class AbsenceWatch {
+        private final IdleWatch watch;
+        private final Timer timer;
+        private final Runnable stopListening;
+        private long last=Activity.now();
+
+        AbsenceWatch(JDialog dialog,Absence absence,JLabel line,Consumer<model.AiLevel> takeOver,
+                     java.util.function.BooleanSupplier computer,java.util.function.BooleanSupplier answered){
+            watch=absence.watch();
+            boolean[] wasAnswered={false};
+            timer=new Timer(250,null);
+            timer.addActionListener(e->{
+                long now=Activity.now(),passed=now-last;last=now;
+                if(computer.getAsBoolean()){timer.stop();return;}
+                if(answered.getAsBoolean()!=wasAnswered[0]){wasAnswered[0]=true;watch.reset();}   // time to read the explanation
+                if(!dialog.isActive())return;
+                var signal=watch.tick(passed);
+                if(wasAnswered[0]){
+                    // already answered: nobody has to decide anything, so the match simply goes on
+                    if(signal!=IdleWatch.Signal.NONE)dialog.dispose();
+                    return;
+                }
+                if(signal==IdleWatch.Signal.TAKE_OVER)takeOver.accept(model.AiLevel.SUBSTITUTE);
+                else if(watch.asking()){
+                    Theme.foreground(line,ACCENT);
+                    Messages.set(line,absence.player()+", are you still here?"
+                            +(absence.canLeave().getAsBoolean()?" The AI answers in "+watch.secondsLeft()+" seconds.":""));
+                }
+            });
+            stopListening=Activity.listen(()->{
+                // unlike the board, any sign of life here is an answer: the LET AI ANSWER button is always there
+                if(watch.asking() && !answered.getAsBoolean() && !computer.getAsBoolean()){
+                    Theme.foreground(line,MUTED);
+                    Messages.set(line,"Select one answer to continue.");
+                }
+                watch.reset();
+            });
+            timer.start();
+        }
+        void stop(){timer.stop();stopListening.run();}
     }
 
     /**
