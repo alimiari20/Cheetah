@@ -56,7 +56,7 @@ public final class D13Game {
   private final Random rng;
   private boolean quizzes;
 
-  public void enableStarQuestions() {
+  void enableStarQuestions() {
     quizzes = true;
   }
 
@@ -70,11 +70,11 @@ public final class D13Game {
   private boolean resolving, bonus, skipOwn;
   private int sixes;
 
-  public D13Game(List<String> names, Random rng) {
+  D13Game(List<String> names, Random rng) {
     this(names, rng, false);
   }
 
-  public D13Game(List<String> names, Random rng, boolean teams) {
+  D13Game(List<String> names, Random rng, boolean teams) {
     this(names, rng, defaultColors(names), teams ? defaultTeams() : Map.of());
   }
 
@@ -84,13 +84,17 @@ public final class D13Game {
     return Arrays.asList(PlayerColor.values()).subList(0, names.size());
   }
 
+  public static D13Game practice(Random random) {
+    return new D13Game(List.of("You", "Other team", "Your teammate", "Other team"), random, true);
+  }
+
   public static Map<PlayerColor, Integer> defaultTeams() {
     return Map.of(
         PlayerColor.RED, 1, PlayerColor.YELLOW, 1, PlayerColor.GREEN, 2, PlayerColor.BLUE, 2);
   }
 
   /** Each seat owns a unique color. Teams are immutable for the match. */
-  public D13Game(
+  D13Game(
       List<String> names,
       Random rng,
       List<PlayerColor> colors,

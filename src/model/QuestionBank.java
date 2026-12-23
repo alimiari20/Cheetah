@@ -83,6 +83,17 @@ public final class QuestionBank {
         });
     }
 
+    void restoreRotation(Properties fields, Difficulty level) {
+        String key="remaining."+level.name()+".";
+        int count=Integer.parseInt(fields.getProperty(key+"count","0"));
+        if(count<0||count>100000) throw new IllegalArgumentException("Invalid question count");
+        Set<String> ids=new HashSet<>();
+        for(int i=0;i<count;i++) ids.add(fields.getProperty(key+i));
+        var available=remaining.get(level);
+        available.clear();
+        for(Question question:bank.get(level)) if(ids.contains(question.id())) available.add(question);
+    }
+
     public int total() { return bank.values().stream().mapToInt(List::size).sum(); }
 
     private static List<Question> bundledQuestions() {
