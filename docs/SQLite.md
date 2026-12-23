@@ -125,3 +125,7 @@ database and all its journal files elsewhere before calling
 and a filesystem supporting hard links (APFS or NTFS). It checks integrity, foreign keys,
 schema version, the signed checkpoint, normalized questions and any existing workbook copies.
 A conflicting authenticated workbook or missing key prevents that snapshot from being restored. The next launch reconciles the CSV.
+
+## Team matches
+
+DatabaseInitializer calls DatabaseMigration.teams inside the existing profile transaction. The LUDO13 entry in mode_versions tracks this additive schema independently of the base profile. See the [migration SQL](ludo13/V1.sql) and the [team ERD and state format](ludo13/README.md#storage). Opening the application performs the upgrade automatically.

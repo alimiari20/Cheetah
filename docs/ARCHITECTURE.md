@@ -23,3 +23,7 @@ Rendering methods never decide if a move is legal. GameEngine never draws the bo
 ## Running
 
 Java 17+, import into Eclipse and run `src/com/cheetahludo/Main.java`. Running `--check` intentionally prints diagnostics instead of showing the GUI. See root README.
+
+## Ludo 13
+
+The [team mode guide](ludo13/README.md) describes the additional GameFrame card, turn lifecycle, storage, replay, and verification. GameController and GameEngine continue to run Regular Ludo. D13Mode coordinates team play using the same board renderer and question dialog. TeamMatch owns persistence metadata and D13Game computes legal actions.
