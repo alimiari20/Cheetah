@@ -218,8 +218,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         });
         boardPanel.setOnSelect(id->{playerActed();if(actions!=null)actions.selectPiece(id);});
         rollButton.addActionListener(e->{playerActed();if(actions!=null)actions.roll();});
-        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused){playerActed();actions.roll();}});
-        bindShortcut(KeyEvent.VK_ESCAPE,"pause",()->{if(isGameVisible())setPaused(!paused);});
+        bindShortcut(KeyEvent.VK_R,"roll",()->{if(tactical!=null){tactical.roll();return;}if(actions!=null && isGameVisible() && !paused){playerActed();actions.roll();}});
+        bindShortcut(KeyEvent.VK_ESCAPE,"pause",()->{if(tactical!=null){tactical.pause();return;}if(isGameVisible())setPaused(!paused);});
         setGlassPane(pauseOverlay);
         getLayeredPane().add(awayPrompt,JLayeredPane.PALETTE_LAYER);
         seatRetry.setRepeats(false);
@@ -234,7 +234,21 @@ public final class GameFrame extends JFrame implements GameObserver {
         Messages.refresh(this);
         setVisible(true);
     }
+    private D13Mode tactical;
+    void openTeams(D13Mode mode,TeamBoard page) {
+        tactical=mode;
+        screens.add(page,"LUDO13");
+        if(getJMenuBar()!=null)getJMenuBar().setVisible(false);
+        show("LUDO13");
+    }
+    void leaveTeams(TeamBoard page) {
+        tactical=null;
+        screens.remove(page);
+        if(getJMenuBar()!=null)getJMenuBar().setVisible(true);
+        showMainMenu();
+    }
     @Override public void dispose() {
+        if(tactical!=null)tactical.close();
         stopObservingSession();
         currentScreen = "MENU";
         stopTurnTimer();
@@ -265,7 +279,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             if(!paused && clockSession.phase()!=GameSession.Phase.FINISHED)clock.start();
         }
         syncIdleTimer();
-        newGameMenuItem.setEnabled(!adminMode && !"REPLAY".equals(key));
+        newGameMenuItem.setEnabled(!adminMode && !"REPLAY".equals(key) && tactical==null);
         header.lendControls(isGameVisible()?gameTopRight:null);
         if(isGameVisible()){Messages.refresh(gameTopLeft);Messages.refresh(gameTopRight);}
         screenLayout.show(screens,key);
@@ -319,6 +333,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
 
     @Override protected void processWindowEvent(java.awt.event.WindowEvent event) {
+        if(event.getID()==WindowEvent.WINDOW_CLOSING && tactical!=null){tactical.leave();return;}
         if (event.getID() == java.awt.event.WindowEvent.WINDOW_CLOSING && !confirmQuestionExit(() -> dispatchEvent(event))) return;
         super.processWindowEvent(event);
     }

@@ -188,6 +188,8 @@ public final class BoardPanel extends JPanel {
 
     public void setOnSelect(Consumer<String> callback) { onSelect=Objects.requireNonNull(callback); }
 
+    void setTacticalHighlights(List<String> squares){ tutorialHighlights=List.copyOf(squares); repaint(); }
+
     void setTutorialMotion(Piece actor, Piece victim, List<String> route, List<String> highlights) {
         tutorialActor = actor;
         tutorialVictim = victim;

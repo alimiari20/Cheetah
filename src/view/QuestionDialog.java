@@ -44,6 +44,18 @@ public final class QuestionDialog {
     }
     private static Result askRecorded(JFrame owner, Question question, int givenAnswer,
                                       GameSession session, GameSession.PendingQuestion pending, Absence absence) {
+        return askRecorded(owner,question,givenAnswer,session,pending,absence,null);
+    }
+    @FunctionalInterface
+    interface AnswerCommit {
+        void submit(int selected, Runnable saved, Runnable failed);
+    }
+    static Result askTeam(JFrame owner, Question question, AnswerCommit commit) {
+        return askRecorded(owner,question,-1,null,null,null,commit);
+    }
+    private static Result askRecorded(JFrame owner, Question question, int givenAnswer,
+                                      GameSession session, GameSession.PendingQuestion pending, Absence absence,
+                                      AnswerCommit commit) {
         JDialog dialog=new JDialog(owner,"QUESTION SQUARE",true);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,8));
@@ -138,6 +150,16 @@ public final class QuestionDialog {
                     Messages.set(apply, "APPLY MOVEMENT & CONTINUE  →");
                     answered.set(true);
                 }
+            } else if(commit!=null) {
+                submitting.set(true);
+                apply.setEnabled(false);
+                for(var option:radio)option.setEnabled(false);
+                var answer=new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex());
+                commit.submit(selected,()->{
+                    showFeedback.accept(answer);
+                    Messages.set(apply,"OK");
+                    apply.setEnabled(true);
+                },dialog::dispose);
             } else showFeedback.accept(new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex()));
         };
         apply.addActionListener(e->submit.run());

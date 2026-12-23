@@ -26,6 +26,10 @@ final class PlayerMenuPage extends MenuStyle.Page {
         JButton start = MenuStyle.button("NEW GAME", "Choose a board and set up your match", true, play);
         start.setMaximumSize(start.getPreferredSize());
         MenuStyle.addLine(copy, start, 26);
+        JButton teams=MenuStyle.button("LUDO 13  •  2 vs 2",false,
+                () -> D13Mode.open((GameFrame)SwingUtilities.getWindowAncestor(this)));
+        teams.setMaximumSize(teams.getPreferredSize());
+        MenuStyle.addLine(copy, teams, 9);
         JButton matches = MenuStyle.button("GAME HISTORY", "Review past matches", false, history);
         matches.setMaximumSize(matches.getPreferredSize());
         MenuStyle.addLine(copy, matches, 9);
