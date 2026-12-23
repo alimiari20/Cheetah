@@ -51,6 +51,8 @@ public final class D13Game {
 
   public record Landing(String piece, String square, String type) {}
 
+  // Board is immutable. Share the parsed template across matches and replay projections.
+  private static final BoardRepository BOARDS = new BoardRepository();
   private final GameSession session;
   private final List<Piece> pieces;
   private final Random rng;
@@ -123,7 +125,7 @@ public final class D13Game {
       order = List.of(own.get(0), other.get(0), own.get(1), other.get(1));
     }
     session =
-        new GameEngine(new BoardRepository())
+        new GameEngine(BOARDS)
             .start(
                 Difficulty.EASY,
                 order.stream().map(names::get).toList(),
@@ -675,21 +677,56 @@ public final class D13Game {
   }
 
   public Action bestAction() {
-    return legal.stream()
-        .max(
-            Comparator.comparingInt(
-                a ->
-                    a.captures().stream().mapToInt(id -> friendlyToTurn(index(id)) ? -45 : 35).sum()
-                        + a.legs().stream()
-                            .mapToInt(
-                                l -> {
-                                  int i = index(l.piece());
-                                  return (friendlyToTurn(i) ? 1 : -1)
-                                      * ((l.to() == route(i).size() - 1 ? 100 : 0)
-                                          + (l.from() < 0 ? 20 : l.to() - l.from()));
-                                })
-                            .sum()))
-        .orElse(null);
+    return ranked(true);
+  }
+
+  /** All levels choose from the exact same plans as humans. Never consume gameplay RNG. */
+  public Action choose(AiLevel level, Random decisions) {
+    if (level == AiLevel.HUMAN || legal.isEmpty())
+      throw new IllegalStateException("No computer action");
+    if (level == AiLevel.EASY && decisions.nextInt(4) != 0)
+      return legal.get(decisions.nextInt(legal.size()));
+    return ranked(level == AiLevel.HARD);
+  }
+
+  private Action ranked(boolean tactical) {
+    Action best = null;
+    int highest = Integer.MIN_VALUE;
+    for (Action a : legal) {
+      int score = a.skip() == null ? 0 : 5;
+      for (String id : a.captures()) score += friendlyToTurn(index(id)) ? -55 : 35;
+      for (var leg : a.legs()) {
+        int i = index(leg.piece());
+        var path = route(i);
+        int left = path.size() - 1 - leg.to();
+        int gain = leg.from() < 0 ? 20 : leg.to() - leg.from();
+        if (left == 0) gain += 130;
+        else if (tactical) {
+          String dest = path.get(leg.to());
+          boolean safe = session.board().isSafe(dest);
+          if (safe) gain += 7;
+          if (left <= 13) gain += Math.min(9, 14 - left);
+          if (!safe && track(i, leg.to())) {
+            for (var opponent : pieces) {
+              if (allied(opponent.color(), pieces.get(i).color())
+                  || opponent.state() != Piece.State.TRACK
+                  || a.captures().contains(opponent.id())) continue;
+              int ahead = opponent.route(session.board()).indexOf(dest) - opponent.pathIndex();
+              if (ahead > 0 && ahead <= 13 && ahead != 4) {
+                gain -= 6;
+                break;
+              }
+            }
+          }
+        }
+        score += friendlyToTurn(i) ? gain : -gain;
+      }
+      if (score > highest) {
+        highest = score;
+        best = a;
+      }
+    }
+    return best;
   }
 
   public String destination(Action a) {

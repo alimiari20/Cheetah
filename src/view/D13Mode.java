@@ -626,12 +626,8 @@ final class D13Mode {
     if (automated()) {
       if (game.session().phase() == GameSession.Phase.ROLL) beginRoll();
       else {
-        var legal = game.legal();
         AiLevel level = controls.getOrDefault(game.session().current().color(), AiLevel.HARD);
-        commit(
-            level == AiLevel.EASY || (level == AiLevel.MEDIUM && random.nextInt(3) == 0)
-                ? legal.get(random.nextInt(legal.size()))
-                : game.bestAction());
+        commit(game.choose(level,random));
       }
     }
   }
