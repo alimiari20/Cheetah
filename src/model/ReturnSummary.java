@@ -20,7 +20,7 @@ public record ReturnSummary(String player, PlayerColor color, AiLevel substitute
                 ? new EnumMap<>(SurpriseOutcome.class) : new EnumMap<>(surprises));
     }
 
-    /** False when the player came back before anything touched them: there is nothing to tell. */
+    /** False when the player came back before anything touched them: the summary then says that nothing changed. */
     public boolean hasNews() {
         return turns + moves + correctAnswers + wrongAnswers + piecesLost + pushedBack + piecesCaptured
                 + opponentsPushed + reachedHome > 0

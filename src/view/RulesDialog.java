@@ -12,7 +12,7 @@ final class RulesDialog {
     static final String AWAY_RULE = "Leaving for a moment? Press SWAP on your player card, or choose "
             + "Players in the Game menu. The AI plays your pieces from the same position until you press I'M BACK, "
             + "and then you see what happened. At least one human player must stay. You choose how strong it plays: Beginner, Regular or Pro. "
-            + "If a player does not react, the game asks, and after 15 more seconds Regular takes over.";
+            + "If a player misses two turns in a row, the game asks at the next turn, and without an answer Regular takes over.";
 
     static void show(GameFrame owner, String rules) {
         var dialog = new JDialog(owner, Dialog.ModalityType.APPLICATION_MODAL);

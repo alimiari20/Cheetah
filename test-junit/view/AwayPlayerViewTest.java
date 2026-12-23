@@ -30,24 +30,35 @@ class AwayPlayerViewTest {
 
     // ------------------------------------------------------------------------------------------ silence on the board
 
+    /** The whole point: 30 seconds belong to the player, whether they move the mouse or only think. */
     @Test
-    void aSilentPlayerIsAskedAfterFifteenSeconds() throws Exception {
+    void nothingInterruptsTheThirtySecondsOfAPlayerWhoThinks() throws Exception {
         table(t -> {
-            t.silent(14);
+            t.silent(300);
             assertFalse(t.prompt().isVisible());
-            t.silent(1);
-            assertTrue(t.prompt().isVisible());
-            assertTrue(t.texts().contains("Red, are you still here?"), t.texts().toString());
-            assertEquals(List.of(), t.calls);
-            var names = all(t.prompt(), JButton.class).stream().map(AbstractButton::getText).toList();
-            assertEquals(List.of("I'M HERE, WAIT", "Red · Beginner", "Red · Regular", "Red · Pro"), names);
+            t.missTurn();
+            assertEquals(G, t.game.current().color(), "the turn passes as always");
+            t.silent(300);
+            assertFalse(t.prompt().isVisible());
+            t.act();
+            assertEquals(R, t.game.current().color());
+            t.silent(300);
+            assertFalse(t.prompt().isVisible(), "one missed turn is not absence");
         });
     }
 
     @Test
-    void takeOverCountsDownAndHandsOverOnce() throws Exception {
+    void afterTwoMissedTurnsInARowTheNextTurnAsksAndThenTheRegularComputerPlays() throws Exception {
         table(t -> {
-            t.silent(16);
+            t.redMissesTwoTurns();
+            t.silent(1);
+            assertFalse(t.prompt().isVisible(), "who is back and rolls at once is not asked");
+            t.silent(1);
+            assertTrue(t.prompt().isVisible());
+            assertTrue(t.texts().contains("Red, are you still here?"), t.texts().toString());
+            assertEquals(List.of("I'M HERE, WAIT", "Red · Beginner", "Red · Regular", "Red · Pro"),
+                    all(t.prompt(), JButton.class).stream().map(AbstractButton::getText).toList());
+            t.silent(1);
             assertTrue(t.texts().contains("No answer? Red · Regular takes over in 14 seconds."), t.texts().toString());
             t.silent(13);
             assertEquals(List.of(), t.calls);
@@ -57,41 +68,56 @@ class AwayPlayerViewTest {
         });
     }
 
-
     @Test
-    void movingTheMouseShowsThatThePlayerIsHere() throws Exception {
+    void anyActionBetweenTheMissedTurnsStartsTheCountAgain() throws Exception {
         table(t -> {
-            t.silent(14);
-            t.mouse();
-            t.silent(14);
-            assertFalse(t.prompt().isVisible());
-            t.silent(1);
-            assertTrue(t.prompt().isVisible());
-            t.mouse();
-            assertTrue(t.prompt().isVisible(), "on the way to the button the question stays");
+            t.missTurn();
+            t.act();
+            t.act();                                         // red plays this one
+            t.act();
+            t.missTurn();
+            t.act();
+            assertEquals(R, t.game.current().color());
+            t.silent(300);
+            assertFalse(t.prompt().isVisible(), "missed, played, missed: not two in a row");
         });
     }
 
     @Test
-    void waitGivesTheFullTurnTimeButOnlyOnceInATurn() throws Exception {
+    void anAnsweredQuestionIsAlsoASignOfThePlayer() throws Exception {
         table(t -> {
-            t.silent(15);
+            t.missTurn();
+            t.act();
+            t.frame.playerActed(R);
+            t.missTurn();
+            t.act();
+            t.silent(300);
+            assertFalse(t.prompt().isVisible());
+        });
+    }
+
+    /** A six gives another roll in the same turn, and a forced move can also run out: still one missed turn. */
+    @Test
+    void severalTimeoutsInOneTurnCountOnce() throws Exception {
+        table(t -> {
+            t.turnTimeRunsOut();
+            t.turnTimeRunsOut();
+            assertEquals(Map.of(R, 1), field(t.frame, "missedTurns").get(t.frame));
+        });
+    }
+
+    @Test
+    void waitGivesTheFullTimeAndThePlayerIsNotAskedAgainInThisTurn() throws Exception {
+        table(t -> {
+            t.redMissesTwoTurns();
+            t.silent(2);
             field(t.frame, "turnElapsed").setLong(t.frame, 20_000);
             t.press("I'M HERE, WAIT");
             assertFalse(t.prompt().isVisible());
             assertEquals(0L, field(t.frame, "turnElapsed").get(t.frame));
-            t.silent(15);
-            assertTrue(t.prompt().isVisible(), "still silent: asked again");
-            field(t.frame, "turnElapsed").setLong(t.frame, 20_000);
-            t.press("I'M HERE, WAIT");
-            assertEquals(20_000L, field(t.frame, "turnElapsed").get(t.frame), "waiting cannot hold the game for ever");
-            engine.roll(t.game, die(1));
-            engine.pass(t.game);
-            t.frame.render(t.game, false);
-            t.silent(15);
-            field(t.frame, "turnElapsed").setLong(t.frame, 9_000);
-            t.press("I'M HERE, WAIT");
-            assertEquals(0L, field(t.frame, "turnElapsed").get(t.frame), "the next player may also wait once");
+            t.silent(300);
+            assertFalse(t.prompt().isVisible());
+            assertEquals(List.of(), t.calls);
         });
     }
 
@@ -99,7 +125,8 @@ class AwayPlayerViewTest {
     void theLevelChosenInTheQuestionPlaysForThePlayerWhoseTurnItIs() throws Exception {
         for (var choice : Map.of("Red · Beginner", "EASY", "Red · Regular", "MEDIUM", "Red · Pro", "HARD").entrySet()) {
             table(t -> {
-                t.silent(15);
+                t.redMissesTwoTurns();
+                t.silent(2);
                 t.press(choice.getKey());
                 assertEquals(List.of("stepAway RED " + choice.getValue()), t.calls);
                 assertFalse(t.prompt().isVisible());
@@ -108,47 +135,73 @@ class AwayPlayerViewTest {
     }
 
     @Test
-    void theQuestionChangesWhenTheOtherHumanLeavesMeanwhile() throws Exception {
+    void theLastHumanIsNeverAskedOrReplaced() throws Exception {
         table(t -> {
-            t.silent(15);
-            t.mayLeave.clear();
+            t.redMissesTwoTurns();
+            t.silent(2);
+            assertTrue(t.prompt().isVisible());
+            t.mayLeave.clear();                              // the other human left meanwhile
             t.silent(1);
-            assertTrue(t.texts().contains("Nobody else is here, so the game waits for you."), t.texts().toString());
-            t.silent(60);
+            assertFalse(t.prompt().isVisible());
+            t.silent(300);
             assertEquals(List.of(), t.calls);
         });
     }
 
+    /** Two pauses must not fight: with everybody away the game stops, and nobody is replaced before or after it. */
     @Test
-    void theLastPlayerIsOfferedAPauseAndNeverReplaced() throws Exception {
+    void whenEverybodyIsAwayTheGamePausesInsteadOfAsking() throws Exception {
+        for (int humans : new int[]{2, 3, 4}) {
+            table(t -> {
+                t.seats(humans);
+                int turns = Math.max(3, humans);
+                for (int i = 0; i < turns; i++) {
+                    assertFalse(t.frame.isPaused(), humans + " humans, after " + i);
+                    t.silent(20);
+                    assertFalse(t.prompt().isVisible());
+                    t.missTurn();
+                }
+                assertTrue(t.frame.isPaused(), humans + " humans");
+                assertEquals(List.of(), t.calls);
+                t.frame.setPaused(false);
+                t.silent(300);
+                assertFalse(t.prompt().isVisible(), "somebody pressed CONTINUE: the count starts again");
+            });
+        }
+    }
+
+    /** Three of four are away and one plays: the player who is there is not stopped, and the others are replaced. */
+    @Test
+    void onePresentPlayerIsNotPausedByThreeAbsentOnes() throws Exception {
         table(t -> {
-            t.mayLeave.clear();
-            t.silent(400);
-            assertEquals(List.of(), t.calls);
-            assertTrue(t.texts().contains("Nobody else is here, so the game waits for you."), t.texts().toString());
-            t.press("PAUSE");
-            assertTrue(t.frame.isPaused());
-            assertFalse(t.prompt().isVisible());
+            t.seats(4);
+            for (int round = 0; round < 2; round++) {
+                for (int absent = 0; absent < 3; absent++) t.missTurn();
+                assertFalse(t.frame.isPaused());
+                t.act();
+            }
+            t.silent(17);
+            assertEquals(List.of("stepAway RED MEDIUM"), t.calls);
         });
     }
 
     @Test
     void thePromptClosesWhenThePlayerActsPausesOrTheTurnChanges() throws Exception {
         table(t -> {
-            t.silent(15);
-            engine.roll(t.game, die(6));
-            t.frame.render(t.game, false);
-            assertFalse(t.prompt().isVisible(), "rolling is an answer");
-            t.silent(15);
+            t.redMissesTwoTurns();
+            t.silent(2);
             t.frame.setPaused(true);
             assertFalse(t.prompt().isVisible());
             t.silent(100);
             assertFalse(t.prompt().isVisible(), "a paused game is not a silent player");
             t.frame.setPaused(false);
-            t.silent(15);
+            t.silent(2);
             assertTrue(t.prompt().isVisible());
-            t.frame.showMainMenu();
+            t.roll(6);
+            assertFalse(t.prompt().isVisible(), "rolling is an answer");
+            t.silent(100);
             assertFalse(t.prompt().isVisible());
+            t.frame.showMainMenu();
             assertFalse(((Timer) field(t.frame, "idleTimer").get(t.frame)).isRunning());
         });
     }
@@ -156,6 +209,7 @@ class AwayPlayerViewTest {
     @Test
     void theComputersTurnAndAnotherWindowAreNotSilence() throws Exception {
         table(t -> {
+            t.redMissesTwoTurns();
             t.frame.render(t.game, true);
             t.silent(100);
             t.frame.render(t.game, false);
@@ -169,22 +223,17 @@ class AwayPlayerViewTest {
     @Test
     void theTurnTimeDoesNotEndWhileTheComputerIsAboutToTakeOver() throws Exception {
         table(t -> {
-            t.silent(15);
+            t.redMissesTwoTurns();
+            t.silent(2);
             t.turnTimeRunsOut();
-            assertEquals(List.of(), t.calls, "the countdown on the screen decides, not the turn time");
+            assertEquals(R, t.game.current().color(), "the countdown on the screen decides, not the turn time");
             t.silent(15);
-            assertEquals(List.of("stepAway RED MEDIUM"), t.calls, "the computer plays, the turn is not lost");
-        });
-        table(t -> {
-            t.mayLeave.clear();
-            t.silent(15);
-            t.turnTimeRunsOut();
-            assertEquals(List.of("timeOut"), t.calls);
+            assertEquals(List.of("stepAway RED MEDIUM"), t.calls);
         });
     }
 
     @Test
-    void aScreenThatWasLeftListensToNothingAndAGameWithoutRulesShowsNothing() throws Exception {
+    void aScreenThatWasLeftListensToNothingAndAClosedMatchShowsNothing() throws Exception {
         table(t -> {
             int with = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
             for (int i = 0; i < 5; i++) { t.frame.showMainMenu(); t.frame.showGame(); }
@@ -194,6 +243,7 @@ class AwayPlayerViewTest {
             t.frame.setSeatsOpen(false);
             t.frame.showGame();
             t.frame.render(t.game, false);
+            t.redMissesTwoTurns();
             t.silent(100);
             assertFalse(t.prompt().isVisible());
             assertEquals(0, all(t.frame, SeatButton.class).size());
@@ -299,10 +349,32 @@ class AwayPlayerViewTest {
     }
 
     /** Somebody presses SWAP and is already gone: the choice does not hold the match. */
+    /** The window opened under the mouse: the second click of a double click must not choose, and time does not either. */
     @Test
-    void anUnansweredChoiceIsTheRegularComputer() throws Exception {
+    void theChoiceWaitsForAPressAndIgnoresADoubleClick() throws Exception {
         table(t -> {
-            assertEquals(AiLevel.MEDIUM, SubstituteChoice.choose(t.frame, "Red", 400));
+            boolean[] seen = {false, false};
+            int[] looks = {0};
+            Timer look = new Timer(100, null);
+            look.addActionListener(e -> {
+                for (Window w : Window.getWindows()) {
+                    if (!(w instanceof JDialog dialog) || !dialog.isShowing()) continue;
+                    if (looks[0]++ == 0) seen[0] = dialog.getGlassPane().isVisible();
+                    if (looks[0] < 25) return;
+                    seen[1] = !dialog.getGlassPane().isVisible();
+                    dialog.dispose();
+                }
+            });
+            look.start();
+            try { assertNull(SubstituteChoice.choose(t.frame, "Red")); } finally { look.stop(); }
+            assertTrue(seen[0], "a click right after opening is taken by the glass pane");
+            assertTrue(seen[1], "and then the window works and is still open");
+        });
+    }
+
+    @Test
+    void theChoiceCanBeLeftWithoutChoosing() throws Exception {
+        table(t -> {
             t.whenDialogOpens(dialog -> all(dialog, JButton.class).stream()
                     .filter(b -> b.getText().equals("STAY IN THE GAME")).findFirst().orElseThrow().doClick(0));
             assertNull(SubstituteChoice.choose(t.frame, "Red"));
@@ -426,15 +498,16 @@ class AwayPlayerViewTest {
             "The same pieces and the same place. They are yours again when you press I'M BACK.", "OR LET THE AI PLAY FOR YOU:",
             "Easy level: moves at random", "Medium level: captures and looks for safe squares",
             "Hard level: also protects the pieces", "Beginner", "Regular", "Pro", "Dana · Beginner", "Dana · Regular", "Dana · Pro",
-            "No choice within 15 seconds: Dana · Regular plays.", "Dana, are you still here?","Dana, are you still here? The AI answers in 7 seconds.",
+            "Dana, are you still here?","Dana, are you still here? The AI answers in 7 seconds.",
             "No answer? Dana · Regular takes over in 7 seconds.",
-            "Nobody else is here, so the game waits for you.", "I'M HERE, WAIT", "LET AI ANSWER", "I'M HERE", "I'M BACK",
-            "PAUSE", "PLAYERS", "CLOSE", "STEP AWAY", "Dana: take your pieces back", "Dana: step away, the AI plays for you",
+            "I'M HERE, WAIT", "LET AI ANSWER", "I'M BACK",
+            "PLAYERS", "CLOSE", "STEP AWAY", "Dana: take your pieces back", "Dana: step away, the AI plays for you",
             "The AI is playing", "WHO IS PLAYING?", "Players (step away / come back)",
             "The AI can play for a player who steps away. At least one player must stay.",
             "You are the only player here, so the game waits until you come back.",
             "Dana stepped away. Dana · Pro plays for them.", "#07  Dana stepped away. Dana · Beginner plays for them.", "Dana is back.",
             "#12  Dana is back.", "WHILE YOU WERE AWAY", "Welcome back, Dana!", "Played for you: Dana · Pro", "CONTINUE THE GAME",
+            "Nothing changed yet: the AI had no turn.", "Your pieces are where you left them.",
             "Turns played", "Moves", "Questions answered correctly", "Surprise: direct finish", "Surprise: opponent moves back",
             "Surprise: return to the castle", "Surprise: three squares back", "Surprise: lose the next turn",
             "Surprise: UltraBoost roll", "Your pieces that were captured", "Your pieces pushed back by opponents",
@@ -497,7 +570,7 @@ class AwayPlayerViewTest {
 
     private final class Table {
         final GameFrame frame = new GameFrame();
-        final GameSession game = engine.start(Difficulty.EASY, List.of("Red", "Green"));
+        GameSession game = engine.start(Difficulty.EASY, List.of("Red", "Green"));
         final List<String> calls = new ArrayList<>();
         final Set<PlayerColor> mayLeave = EnumSet.of(R, G);
         boolean active = true, answersDialogsAsActive;
@@ -517,7 +590,8 @@ class AwayPlayerViewTest {
                         case "canStepAway" -> mayLeave.contains((PlayerColor) args[0]);
                         case "stepAway" -> { calls.add("stepAway " + ((PlayerColor) args[0]).name() + " " + ((AiLevel) args[1]).name()); yield null; }
                         case "comeBack" -> { calls.add(method.getName() + " " + ((PlayerColor) args[0]).name()); yield null; }
-                        case "timeOut" -> { calls.add("timeOut"); yield null; }
+                        case "timeOut" -> { if (passOnTimeOut) { engine.timeOut(game); frame.render(game, false); } yield null; }
+                        case "roll" -> { engine.roll(game, die(face)); frame.render(game, false); yield null; }
                         default -> null;
                     }));
             assertEquals(R, game.current().color());
@@ -525,6 +599,43 @@ class AwayPlayerViewTest {
             frame.setSeatsOpen(true);
             frame.showGame();
             frame.render(game, false);
+        }
+
+        private boolean passOnTimeOut;
+        private int face = 1;
+
+        /** Another match with so many humans. */
+        void seats(int humans) {
+            game = engine.start(Difficulty.EASY, List.of("Red", "Green", "Yellow", "Blue").subList(0, humans));
+            var controls = new java.util.EnumMap<PlayerColor, AiLevel>(PlayerColor.class);
+            game.players().forEach(p -> controls.put(p.color(), AiLevel.HUMAN));
+            frame.setPlayerControls(controls);
+            frame.setSeatsOpen(true);
+            frame.render(game, false);
+        }
+
+        /** The time of this turn runs out and the next player is on turn. */
+        void missTurn() throws Exception {
+            passOnTimeOut = true;
+            try { turnTimeRunsOut(); } finally { passOnTimeOut = false; }
+        }
+
+        /** The roll button, as the player presses it. */
+        void roll(int shown) throws Exception {
+            face = shown;
+            ((JButton) field(frame, "rollButton").get(frame)).doClick(0);
+        }
+
+        /** The player on turn rolls a number that moves nothing out of the castle, and the turn passes. */
+        void act() throws Exception {
+            roll(1);
+            engine.pass(game);
+            frame.render(game, false);
+        }
+
+        void redMissesTwoTurns() throws Exception {
+            for (int i = 0; i < 2; i++) { missTurn(); act(); }
+            assertEquals(R, game.current().color());
         }
 
         AwayPrompt prompt() throws Exception { return (AwayPrompt) field(frame, "awayPrompt").get(frame); }

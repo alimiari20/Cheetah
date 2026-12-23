@@ -89,9 +89,12 @@ public final class GameFrame extends JFrame implements GameObserver {
     private long idleTick;
     private final Timer idleTimer=new Timer(250,e->tickIdle());
     private Runnable stopListening=()->{};
-    private final AwayPrompt awayPrompt=new AwayPrompt(this::waitForPlayer,this::pauseFromPrompt,this::leaveFromPrompt);
+    private final AwayPrompt awayPrompt=new AwayPrompt(this::waitForPlayer,this::leaveFromPrompt);
     private final Timer seatRetry=new Timer(100,null);   // a leave button pressed during a capture waits for its end
-    private boolean turnExtended;                // WAIT gives the full turn time once in a turn
+    /** Own turns in a row that a human let run out without doing anything; only then the game asks whether they are there. */
+    private final java.util.Map<PlayerColor,Integer> missedTurns=new java.util.EnumMap<>(PlayerColor.class);
+    private final java.util.Map<PlayerColor,Integer> lastMissedTurn=new java.util.EnumMap<>(PlayerColor.class);
+    static final int MISSED_BEFORE_ASKING=2;
     private Actions actions;
     private String previewPieceId;
     private String blockedPieceId;   // a hero of the current player under the mouse that cannot move
@@ -213,9 +216,9 @@ public final class GameFrame extends JFrame implements GameObserver {
             blockedPieceId = id;
             Messages.refresh(instruction);
         });
-        boardPanel.setOnSelect(id->{timeoutsInRow=0;if(actions!=null)actions.selectPiece(id);});
-        rollButton.addActionListener(e->{timeoutsInRow=0;if(actions!=null)actions.roll();});
-        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused){timeoutsInRow=0;actions.roll();}});
+        boardPanel.setOnSelect(id->{playerActed();if(actions!=null)actions.selectPiece(id);});
+        rollButton.addActionListener(e->{playerActed();if(actions!=null)actions.roll();});
+        bindShortcut(KeyEvent.VK_R,"roll",()->{if(actions!=null && isGameVisible() && !paused){playerActed();actions.roll();}});
         bindShortcut(KeyEvent.VK_ESCAPE,"pause",()->{if(isGameVisible())setPaused(!paused);});
         setGlassPane(pauseOverlay);
         getLayeredPane().add(awayPrompt,JLayeredPane.PALETTE_LAYER);
@@ -718,7 +721,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         seatsOpen=open;
         idle=null;
         syncIdleTimer();                         // stops the watch of the match before
-        idle=open?new IdleWatch(15_000,15_000):null;
+        idle=open?new IdleWatch(2_000,15_000):null;   // two seconds: who is back and rolls at once is not asked
+        missedTurns.clear();
+        lastMissedTurn.clear();
         awayPlayers=Set.of();
         seatRetry.stop();
         playersMenuItem.setEnabled(open);
@@ -760,28 +765,50 @@ public final class GameFrame extends JFrame implements GameObserver {
         // like the turn time: another window over the game is not silence
         if(!isActive() || isCapturePlaying() || actions==null)return;
         PlayerColor silent=idleTurn.player().color();
-        boolean canLeave=actions.canStepAway(silent);
-        var signal=idle.tick(passed);
-        if(!idle.asking())return;
-        if(signal==IdleWatch.Signal.TAKE_OVER && canLeave)handOverSilentPlayer(AiLevel.SUBSTITUTE);
-        else if(signal==IdleWatch.Signal.ASK || canLeave!=awayPrompt.offersHandOver())   // the other human may have left meanwhile
-            awayPrompt.ask(idleTurn.player().name(),canLeave,idle.secondsLeft());
-        else awayPrompt.count(idle.secondsLeft());
+        // Thinking is not silence: the turn time is never interrupted before two missed turns in a row. The last
+        // human is not asked either, because nobody may replace them; the pause after missed turns is for them.
+        if(missedTurns.getOrDefault(silent,0)<MISSED_BEFORE_ASKING || !actions.canStepAway(silent)){
+            idle.reset();
+            awayPrompt.close();
+            return;
+        }
+        switch(idle.tick(passed)){
+            case ASK->awayPrompt.ask(idleTurn.player().name(),idle.secondsLeft());
+            case TAKE_OVER->handOverSilentPlayer(AiLevel.SUBSTITUTE);
+            case NONE->{if(idle.asking())awayPrompt.count(idle.secondsLeft());}
+        }
+    }
+    /** The player whose turn it is did something, so they are there. */
+    private void playerActed(){
+        timeoutsInRow=0;
+        if(clockSession!=null)missedTurns.remove(clockSession.current().color());
+    }
+    /** This human answered a question in its own window. */
+    public void playerActed(PlayerColor color){timeoutsInRow=0;missedTurns.remove(color);}
+    /** The time ran out. A turn with several rolls or moves counts once. */
+    private void turnMissed(PlayerColor color,int turn){
+        if(!Objects.equals(lastMissedTurn.put(color,turn),turn))missedTurns.merge(color,1,Integer::sum);
+    }
+    /** So many missed turns in a row mean that nobody is playing: all the humans who still play, and at least three. */
+    private int timeoutsBeforePause(){
+        if(!seatsOpen || clockSession==null)return IDLE_TIMEOUTS;
+        return Math.max(IDLE_TIMEOUTS,(int)clockSession.players().stream().filter(p->!p.hasFinished()
+                && !playerControls.getOrDefault(p.color(),AiLevel.HUMAN).automated()).count());
     }
     private void handOverSilentPlayer(AiLevel substitute){
         timeoutsInRow=0;
         PlayerColor silent=idleTurn.player().color();
+        missedTurns.remove(silent);
         awayPrompt.close();
         actions.stepAway(silent,substitute);
     }
-    /** WAIT (or I'M HERE): somebody answered. The turn time starts again, once in a turn, so waiting is not endless. */
+    /** I'M HERE, WAIT: the turn time starts again, and the player is not asked before two more missed turns. */
     private void waitForPlayer(){
-        timeoutsInRow=0;
-        if(!turnExtended && timerSession!=null){turnExtended=true;turnElapsed=0;showCountdown();}
+        playerActed();
+        if(timerSession!=null){turnElapsed=0;showCountdown();}
         idle.reset();
         awayPrompt.close();
     }
-    private void pauseFromPrompt(){awayPrompt.close();setPaused(true);}
     private void leaveFromPrompt(AiLevel substitute){
         if(!isCapturePlaying() && idleTurn!=null)handOverSilentPlayer(substitute);
     }
@@ -798,7 +825,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     /** Comes back at once; leaving first asks which computer plays, and the game stands still meanwhile. */
     private void changeSeat(PlayerColor color){
-        timeoutsInRow=0;
+        playerActed(color);
         if(!seatsOpen || !isGameVisible())return;
         if(awayPlayers.contains(color)){actions.comeBack(color);return;}
         if(!actions.canStepAway(color)){actions.stepAway(color,AiLevel.SUBSTITUTE);return;}   // the last player: explains and pauses
@@ -1010,7 +1037,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(!sameTimedTurn(session) || (session.phase()==GameSession.Phase.ROLL && timerPhase!=GameSession.Phase.ROLL)){
             turnElapsed=0;
             noMoveElapsed=0;
-            turnExtended=false;
+
             lastTick=monotonicMillis();
         }
         if(timerPhase!=session.phase()){
@@ -1078,8 +1105,11 @@ public final class GameFrame extends JFrame implements GameObserver {
             if(idle!=null && followIdleTurn() && idle.asking() && actions.canStepAway(timerPlayer.color()))return;
             turnElapsed=0;
             noMoveElapsed=0;
+            turnMissed(timerPlayer.color(),timerTurn);
             actions.timeOut();
-            if(++timeoutsInRow>=IDLE_TIMEOUTS){timeoutsInRow=0;setPaused(true);}   // nobody is playing: wait for the players
+            if(++timeoutsInRow>=timeoutsBeforePause()){   // nobody is playing: wait for the players, and start counting again
+                timeoutsInRow=0;missedTurns.clear();setPaused(true);
+            }
         }else if(timerPhase==GameSession.Phase.SELECT_PIECE && timerSession.legalPieceIds().isEmpty()){
             noMoveElapsed+=passed;
             if(noMoveElapsed>=AUTO_PASS_MILLIS){

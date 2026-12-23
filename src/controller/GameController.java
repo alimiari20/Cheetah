@@ -71,7 +71,7 @@ public final class GameController
     private final Deque<ReturnSummary> returned = new ArrayDeque<>();
 
     /** A question has no time limit, so a silent player is asked later than on the board. */
-    private static final int QUESTION_ASK_AFTER = 45_000, QUESTION_TAKE_OVER_AFTER = 15_000;
+    private static final int QUESTION_ASK_AFTER = 60_000, QUESTION_TAKE_OVER_AFTER = 30_000;
     private final javax.swing.Timer aiDelay = new javax.swing.Timer(550, event -> runAiTurn());
     private int actionDepth;
 
@@ -390,7 +390,7 @@ view.setOpponentSelectionIds(Set.of());
             playerControls.put(color, AiLevel.HUMAN);
             session.note(session.findPlayer(color).name() + " is back.");
             view.setPlayerControls(playerControls, awaySince.keySet());
-            if (summary.hasNews()) returned.add(summary);
+            returned.add(summary);                 // also when nothing happened: the button always answers
         };
         if (actionDepth > 0) takeBack.run();
         else tryAction(() -> { takeBack.run(); refresh(); });
@@ -1261,6 +1261,7 @@ private void resolveSpecial(
                                     return computerAnswer.getAsInt();
                                 });
                         result = QuestionDialog.askRecorded(view, session, pending, absence);
+                        if (!control(owner).automated()) view.playerActed(owner);
                     }
                 } finally {
                     resolvingDialog = false;

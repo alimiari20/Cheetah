@@ -19,8 +19,6 @@ import java.util.function.Consumer;
  * when somebody presses SWAP on a player card.
  */
 final class SubstituteChoice extends JPanel {
-    /** How long the window waits for somebody who asked for a computer player and is already gone. */
-    static final int UNANSWERED_MILLIS = 15_000;
 
     private String player = "";
 
@@ -119,12 +117,10 @@ final class SubstituteChoice extends JPanel {
     }
 
     /**
-     * Asks who plays for this player. Null: the player stays after all. Without an answer the standard computer
-     * plays, because somebody who asked for it and left cannot choose any more.
+     * Asks who plays for this player. Null: the player stays after all. The window waits until somebody presses a
+     * button: they asked for it, so there is time to read it.
      */
-    static AiLevel choose(Window owner, String player) { return choose(owner, player, UNANSWERED_MILLIS); }
-
-    static AiLevel choose(Window owner, String player, int unansweredMillis) {
+    static AiLevel choose(Window owner, String player) {
         AiLevel[] chosen = {null};
         JDialog dialog = new JDialog(owner, "LEAVING FOR A MOMENT", Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
@@ -140,9 +136,7 @@ final class SubstituteChoice extends JPanel {
         var card = new UiKit.GlassCard(new BorderLayout(0, 12));
         card.setBorder(new EmptyBorder(14, 18, 14, 18));
         card.add(new SubstituteChoice(level -> { chosen[0] = level; dialog.dispose(); }).forPlayer(player), BorderLayout.CENTER);
-        JLabel otherwise = UiKit.sub("No choice within 15 seconds: " + AiLevel.SUBSTITUTE.standIn(player) + " plays.");
-        otherwise.putClientProperty("html.disable", true);
-        card.add(otherwise, BorderLayout.SOUTH);
+
         root.add(card, BorderLayout.CENTER);
         JButton stay = Theme.button("STAY IN THE GAME", false);
         stay.addActionListener(e -> dialog.dispose());
@@ -154,11 +148,22 @@ final class SubstituteChoice extends JPanel {
         TextScale.apply(dialog);                                           // bigger text first, then the size it needs
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
-        Timer unanswered = new Timer(unansweredMillis, e -> { chosen[0] = AiLevel.SUBSTITUTE; dialog.dispose(); });
-        unanswered.setRepeats(false);
-        unanswered.start();
-        Runnable stopListening = Activity.listen(() -> { if (dialog.isShowing()) unanswered.restart(); });
-        try { dialog.setVisible(true); } finally { unanswered.stop(); stopListening.run(); }
+        ignoreDoubleClick(dialog);
+        dialog.setVisible(true);
         return chosen[0];
+    }
+
+    /** The second click of a double click on the button that opened a window must not press something inside it. */
+    static void ignoreDoubleClick(JDialog dialog) {
+        Component glass = dialog.getGlassPane();
+        glass.addMouseListener(new java.awt.event.MouseAdapter() {});      // takes the clicks while it is visible
+        glass.setVisible(true);
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowOpened(java.awt.event.WindowEvent e) {
+                Timer ready = new Timer(600, done -> glass.setVisible(false));
+                ready.setRepeats(false);
+                ready.start();
+            }
+        });
     }
 }

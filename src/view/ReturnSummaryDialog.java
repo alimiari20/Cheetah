@@ -50,6 +50,7 @@ final class ReturnSummaryDialog {
         Rectangle screen = owner.getGraphicsConfiguration().getBounds();
         dialog.setSize(Math.max(470, dialog.getWidth() + 20), Math.min(dialog.getHeight() + 10, screen.height - 90));
         dialog.setLocationRelativeTo(owner);
+        SubstituteChoice.ignoreDoubleClick(dialog);
         dialog.setVisible(true);
     }
 
@@ -61,6 +62,10 @@ final class ReturnSummaryDialog {
         Messages.set(who, "Played for you: " + s.substitute().standIn(s.player()));
         card.add(who, BorderLayout.NORTH);
         JPanel rows = UiKit.transparent(new GridLayout(0, 1, 0, 6));
+        if (!s.hasNews()) {
+            rows.add(Theme.label("Nothing changed yet: the AI had no turn.", 13, Font.PLAIN, TEXT));
+            rows.add(Theme.label("Your pieces are where you left them.", 13, Font.PLAIN, TEXT));
+        }
         for (Row row : rows(s)) rows.add(line(row));
         card.add(rows, BorderLayout.CENTER);
         return card;
@@ -68,11 +73,13 @@ final class ReturnSummaryDialog {
 
     record Row(String label, String value, Theme.Tone tone) {}
 
-    /** Turns and moves are always told; the rest only when it happened. The last line is how things stand now. */
+    /** Turns and moves are told when there is news; the rest only when it happened. The last line is how things stand now. */
     static List<Row> rows(ReturnSummary s) {
         var rows = new ArrayList<Row>();
-        rows.add(new Row("Turns played", "" + s.turns(), TEXT));
-        rows.add(new Row("Moves", "" + s.moves(), TEXT));
+        if (s.hasNews()) {
+            rows.add(new Row("Turns played", "" + s.turns(), TEXT));
+            rows.add(new Row("Moves", "" + s.moves(), TEXT));
+        }
         int answers = s.correctAnswers() + s.wrongAnswers();
         if (answers > 0) rows.add(new Row("Questions answered correctly", s.correctAnswers() + " / " + answers,
                 s.wrongAnswers() == 0 ? SUCCESS : TEXT));

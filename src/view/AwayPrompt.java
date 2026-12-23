@@ -21,16 +21,13 @@ final class AwayPrompt extends UiKit.GlassCard {
     private final JLabel title = UiKit.title("", 18);
     private final JLabel detail = Theme.label("", 13, Font.PLAIN, TEXT);
     private final JButton stay = Theme.button("", true);
-    private final JButton pause = Theme.button("PAUSE", false);
-    private final JPanel choice = UiKit.transparent(new BorderLayout(0, 8));
-    private final JPanel south = UiKit.transparent(new BorderLayout(0, 12));
-    private final JPanel buttons = UiKit.transparent(new GridLayout(1, 0, 12, 0));
+
     private Component focusBefore;
     private final SubstituteChoice levels;
     private String player = "";
-    private boolean handOver;
 
-    AwayPrompt(Runnable onStay, Runnable onPause, Consumer<AiLevel> onLeave) {
+
+    AwayPrompt(Runnable onStay, Consumer<AiLevel> onLeave) {
         super(new BorderLayout(0, 12), 22);
         setBorder(new EmptyBorder(16, 22, 18, 22));
         title.putClientProperty("html.disable", true);            // it starts with the player's name
@@ -40,45 +37,36 @@ final class AwayPrompt extends UiKit.GlassCard {
         text.add(title);
         text.add(detail);
         add(text, BorderLayout.NORTH);
-        add(buttons, BorderLayout.CENTER);
+        add(stay, BorderLayout.CENTER);
+        JPanel choice = UiKit.transparent(new BorderLayout(0, 8));
         choice.add(UiKit.goldLabel("OR LET THE AI PLAY FOR YOU:"), BorderLayout.NORTH);
         levels = new SubstituteChoice(onLeave);
         choice.add(levels, BorderLayout.CENTER);
-        south.add(choice, BorderLayout.CENTER);
-        add(south, BorderLayout.SOUTH);
+        add(choice, BorderLayout.SOUTH);
         stay.addActionListener(e -> onStay.run());
-        pause.addActionListener(e -> onPause.run());
         addMouseListener(new java.awt.event.MouseAdapter() {});   // a click beside the buttons does not reach the board
         setVisible(false);
     }
 
     /**
-     * @param canLeave false when this is the last player at the computer: nobody can play for them
-     * @param seconds  seconds until the computer takes over by itself
+     * @param seconds seconds until the computer takes over by itself
      */
-    void ask(String player, boolean canLeave, int seconds) {
-        handOver = canLeave;
+    void ask(String player, int seconds) {
         this.player = player;
         levels.forPlayer(player);
         Messages.set(title, player + ", are you still here?");
-        Messages.set(stay, handOver ? "I'M HERE, WAIT" : "I'M HERE");
-        buttons.removeAll();
-        buttons.add(stay);
-        if (!handOver) buttons.add(pause);
-        south.setVisible(handOver);
+        Messages.set(stay, "I'M HERE, WAIT");
         count(seconds);
-        if (!isVisible()) focusBefore = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        focusBefore = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
         setVisible(true);
         place();
         stay.requestFocusInWindow();
     }
 
     void count(int seconds) {
-        Messages.set(detail, !handOver ? "Nobody else is here, so the game waits for you."
-                : "No answer? " + AiLevel.SUBSTITUTE.standIn(player) + " takes over in " + seconds + " seconds.");
+        Messages.set(detail, "No answer? " + AiLevel.SUBSTITUTE.standIn(player) + " takes over in " + seconds + " seconds.");
     }
 
-    boolean offersHandOver() { return handOver; }
 
     void close() {
         if (!isVisible()) return;

@@ -110,11 +110,13 @@ class PlayerReplacementTest {
     }
 
     @Test
-    void leavingAndReturningAtOnceShowsNoSummary(@TempDir Path dir) throws Exception {
+    void leavingAndReturningAtOnceSaysThatNothingChanged(@TempDir Path dir) throws Exception {
         match(dir, Difficulty.EASY, List.of(H, H), m -> {}, t -> {
             t.c.stepAway(B, AiLevel.SUBSTITUTE);
             t.c.comeBack(B);
-            assertEquals(List.of(), t.summaries);
+            assertEquals(1, t.summaries.size(), "the button always answers");
+            assertTrue(t.summaries.get(0).contains("Nothing changed yet"), t.summaries.get(0));
+            assertFalse(t.summaries.get(0).contains("Turns played"), t.summaries.get(0));
             assertEquals(Map.of(R, H, B, H), t.controls());
         });
     }

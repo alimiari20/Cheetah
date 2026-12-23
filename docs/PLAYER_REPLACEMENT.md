@@ -11,11 +11,13 @@ every choice is made in the game, when it is needed.
 |---|---|
 | A player leaves | They press **SWAP** on their player card, or **Game > Players** (Ctrl+P), and choose who plays: see below. It works in every phase: before the roll, after it, during an opponent choice, and in an open question (**LET AI ANSWER**). The game stands still while they choose. |
 | They come back | **I'M BACK** on the same card gives them their pieces in the state the AI left, also in the middle of a turn. |
-| Nobody reacts for 15 seconds | "Dana, are you still here?" with **I'M HERE, WAIT** and the three levels. Any game action answers it too. Waiting restarts the 30 second turn time once per turn. |
-| Nobody answers that either | After 15 more seconds the Regular level plays, so the match goes on and no turn is lost. |
-| Nobody reacts in a question | The same after 45 seconds, because questions have no time limit. |
+| A player thinks | Nothing interrupts the 30 seconds of a turn. When they run out, the turn passes as always. |
+| A player misses two of their own turns in a row | At their next turn: "Dana, are you still here?" with **I'M HERE, WAIT** and the three levels. Any action of the player starts the count again; **I'M HERE, WAIT** also gives the full 30 seconds. |
+| Nobody answers that | After 15 seconds the Regular level plays, so the match goes on. |
+| Nobody touches a question | After 60 seconds a line in the question asks, and 30 seconds later the AI answers, because questions have no time limit. A mouse movement is enough to go on thinking. |
+| Everybody is away | The game pauses after three missed turns in a row, or four when four humans play. Then nobody is replaced. |
 | The last human leaves | The game pauses. A match always has at least one human at the computer. |
-| After coming back | A summary: turns, moves, answers, surprises, pieces lost, pushed back, captured and brought Home. Nothing happened: no window. |
+| After coming back | A summary: turns, moves, answers, surprises, pieces lost, pushed back, captured and brought Home. If the AI had no turn yet, it says that nothing changed. |
 | The match ends while a player is away | **WHILE YOU WERE AWAY** in the final ranking opens the same summary. |
 
 The substitute keeps the name of the player, with the level as a title and a computer face:

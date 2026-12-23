@@ -693,18 +693,14 @@ public final class HebrewMessages extends ListResourceBundle {
         Medium level: captures and looks for safe squares=>רמה בינונית: לוכד יריבים ומחפש משבצות מוגנות
         Hard level: also protects the pieces=>רמה קשה: גם שומר שהכלים לא יילכדו
         SWAP=>החלפה
-        No choice within 15 seconds: {0} plays.=>בלי בחירה תוך 15 שניות: במקומך {0t}.
         STAY IN THE GAME=>להישאר במשחק
         OR LET THE AI PLAY FOR YOU:=>או שהמחשב ישחק במקומך:
         {0}, are you still here?=>{0}, עדיין כאן?
         {0}, are you still here? The AI answers in {1} seconds.=>{0}, עדיין כאן? המחשב יענה בעוד {1} שניות.
         No answer? {0} takes over in {1} seconds.=>אין תשובה? בעוד {1} שניות במקומך: {0t}.
-        Nobody else is here, so the game waits for you.=>אין כאן שחקן נוסף, ולכן המשחק מחכה לכם.
         I'M HERE, WAIT=>אני כאן, להמתין
         LET AI ANSWER=>שהמחשב יענה
-        I'M HERE=>אני כאן
         I'M BACK=>חזרתי
-        PAUSE=>השהיה
         STEP AWAY=>יציאה לרגע
         {0}: take your pieces back=>{0}: קבלת הכלים בחזרה
         {0}: step away, the AI plays for you=>{0}: יציאה לרגע, המחשב ישחק במקומך
@@ -718,6 +714,8 @@ public final class HebrewMessages extends ListResourceBundle {
         WHILE YOU WERE AWAY=>מה קרה כשלא הייתם
         Welcome back, {0}!=>טוב שחזרת, {0}!
         Played for you: {0}=>במקומך: {0t}
+        Nothing changed yet: the AI had no turn.=>עדיין לא קרה כלום: למחשב לא היה תור.
+        Your pieces are where you left them.=>הכלים שלך בדיוק איפה שהיו.
         CONTINUE THE GAME=>המשך המשחק
         Turns played=>תורות ששוחקו
         Moves=>מהלכים
@@ -736,7 +734,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Now at Home=>עכשיו בבית
         Now in the castle=>עכשיו בטירה
         Finished in place=>סיום במקום
-        Leaving for a moment? Press SWAP on your player card, or choose Players in the Game menu. The AI plays your pieces from the same position until you press I'M BACK, and then you see what happened. At least one human player must stay. You choose how strong it plays: Beginner, Regular or Pro. If a player does not react, the game asks, and after 15 more seconds Regular takes over.=>יוצאים לרגע? לחצו „החלפה” בכרטיס השחקן שלכם, או בחרו „שחקנים” בתפריט המשחק. המחשב ישחק בכלים שלכם מאותו מצב עד שתלחצו „חזרתי”, ואז תראו מה קרה. לפחות שחקן אנושי אחד חייב להישאר. אתם בוחרים כמה חזק ישחק: מתחיל, רגיל או מקצועי. אם שחקן לא מגיב, המשחק שואל, ואחרי עוד 15 שניות המחשב משחק במקומו ברמה „רגיל”.
+        Leaving for a moment? Press SWAP on your player card, or choose Players in the Game menu. The AI plays your pieces from the same position until you press I'M BACK, and then you see what happened. At least one human player must stay. You choose how strong it plays: Beginner, Regular or Pro. If a player misses two turns in a row, the game asks at the next turn, and without an answer Regular takes over.=>יוצאים לרגע? לחצו „החלפה” בכרטיס השחקן שלכם, או בחרו „שחקנים” בתפריט המשחק. המחשב ישחק בכלים שלכם מאותו מצב עד שתלחצו „חזרתי”, ואז תראו מה קרה. לפחות שחקן אנושי אחד חייב להישאר. אתם בוחרים כמה חזק ישחק: מתחיל, רגיל או מקצועי. אם שחקן מפספס שני תורות ברצף, המשחק שואל בתור הבא שלו, ובלי תשובה המחשב משחק במקומו ברמה „רגיל”.
         A damaged saved-game snapshot was set aside. Automatic backups continue. A copy was kept for diagnosis: {0}=>תמונת מצב פגומה של משחק שמור הוצאה מהשימוש. הגיבויים האוטומטיים ממשיכים. עותק נשמר לאבחון: {0}
         Automatic backups of the game data are not working ({0}). Games and questions are still saved, and the backup will be tried again.=>הגיבויים האוטומטיים של נתוני המשחק אינם פועלים ({0}). המשחקים והשאלות עדיין נשמרים, והגיבוי ינוסה שוב.
         """;
