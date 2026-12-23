@@ -21,6 +21,10 @@ public final class ReplayRepository {
     private static final System.Logger LOG = System.getLogger(ReplayRepository.class.getName());
     private final Path directory;
 
+    public static List<Properties> teamReplay(HistoryRepository history,String id) throws IOException {
+        return database.MatchStore.teams(history.teamDatabase(),true,Objects.requireNonNull(id));
+    }
+
     public ReplayRepository(HistoryRepository history) { directory = history.replayDirectory(); }
 
     public Set<Integer> available(List<HistoryRepository.Entry> entries) {

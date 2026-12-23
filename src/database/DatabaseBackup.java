@@ -229,6 +229,14 @@ public final class DatabaseBackup {
                     // Preparing this statement checks the extension columns even in an empty profile.
                 }
                 ProfileData.verify(s);
+                boolean teams;
+                try(var tables=s.executeQuery("SELECT 1 FROM sqlite_master WHERE name='mode_versions'")){
+                    teams=tables.next();
+                }
+                if(teams)try(var frames=s.executeQuery("SELECT state,digest FROM team_frames")){
+                    while(frames.next())if(!java.security.MessageDigest.isEqual(ProfileData.digest(frames.getBytes(1)),frames.getBytes(2)))
+                        throw new SQLException("Damaged team replay");
+                }
             }
             byte[] sealed;
             try (var r = s.executeQuery("SELECT sealed FROM question_checkpoint WHERE id=1")) {

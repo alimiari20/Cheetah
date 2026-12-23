@@ -210,4 +210,59 @@ public final class MatchStore {
         db.recordings.add(e.gameId());
         db.highestGame.accumulateAndGet(e.gameId(), Math::max);
     }
+
+    public static void appendTeam(DatabaseManager db, Properties frame, byte[] board) throws java.io.IOException {
+        var stream=new java.io.ByteArrayOutputStream();
+        frame.store(stream,null);
+        byte[] state=stream.toByteArray();
+        String id=frame.getProperty("id"), started=frame.getProperty("started"), now=frame.getProperty("captured");
+        int revision=Integer.parseInt(frame.getProperty("revision"));
+        long elapsed=Long.parseLong(frame.getProperty("elapsed"));
+        String winner=frame.getProperty("winner");
+        db.transaction(c->{
+            if(revision==1)update(c,"INSERT INTO team_matches VALUES(?,'LUDO13',?,NULL,?,1,NULL)",id,started,elapsed);
+            else try(var s=c.prepareStatement("""
+                 UPDATE team_matches SET revision=?,elapsed=?,winner=?,finished=?
+                 WHERE id=? AND revision=? AND winner IS NULL""")){
+                s.setInt(1,revision);s.setLong(2,elapsed);s.setString(3,winner);
+                s.setString(4,winner==null?null:now);s.setString(5,id);s.setInt(6,revision-1);
+                if(s.executeUpdate()!=1)throw new SQLException("Stale or completed match");
+            }
+            update(c,"INSERT INTO team_frames VALUES(?,?,?,?)",id,revision,state,ProfileData.digest(state));
+            if(winner==null)update(c,"""
+                INSERT INTO match_checkpoints VALUES(?,?,?,?,'LUDO13',?,?,?)
+                ON CONFLICT(match_id) DO UPDATE SET revision=excluded.revision,captured=excluded.captured,
+                state=excluded.state,digest=excluded.digest""",id,revision,started,now,board,state,ProfileData.digest(board,state));
+            else update(c,"DELETE FROM match_checkpoints WHERE match_id=? AND difficulty='LUDO13'",id);
+            return null;
+        });
+        if(winner!=null)ProfileSync.snapshot(db);
+    }
+
+    public static List<Properties> teams(DatabaseManager db, boolean completed, String replay) throws DatabaseException {
+        return db.read(c->{
+            String query=replay!=null?"SELECT state,digest,NULL FROM team_frames WHERE match_id=? ORDER BY revision":
+              completed?"""
+              SELECT f.state,f.digest,NULL FROM team_matches m JOIN team_frames f
+              ON m.id=f.match_id AND m.revision=f.revision WHERE m.winner IS NOT NULL ORDER BY m.finished DESC""":
+              "SELECT state,digest,board FROM match_checkpoints WHERE difficulty='LUDO13' ORDER BY captured DESC";
+            List<Properties> result=new ArrayList<>();
+            try(var s=c.prepareStatement(query)){
+                if(replay!=null)s.setString(1,replay);
+                try(var rows=s.executeQuery()){
+                    while(rows.next()){
+                        byte[] state=rows.getBytes(1), board=rows.getBytes(3);
+                        byte[] hash=board==null?ProfileData.digest(state):ProfileData.digest(board,state);
+                        if(!java.security.MessageDigest.isEqual(hash,rows.getBytes(2)))throw new SQLException("Damaged team frame");
+                        Properties p=new Properties();
+                        try{p.load(new java.io.ByteArrayInputStream(state));}
+                        catch(java.io.IOException|IllegalArgumentException e){throw new SQLException(e);}
+                        if(!"LUDO13/1".equals(p.getProperty("format")))throw new SQLException("Unsupported team replay");
+                        result.add(p);
+                    }
+                }
+            }
+            return result;
+        });
+    }
 }

@@ -43,6 +43,15 @@ public final class HistoryRepository {
         this.atomicReplace = atomicReplace;
     }
 
+    public database.DatabaseManager teamDatabase() throws IOException {
+        var db=database.DatabaseManager.forFile(historyFile);
+        if(db==null)throw new IOException("The profile database is unavailable.");
+        return db;
+    }
+    public List<Properties> teamEntries(boolean completed) throws IOException {
+        return database.MatchStore.teams(teamDatabase(),completed,null);
+    }
+
     Path replayDirectory() { return historyFile.toAbsolutePath().resolveSibling(historyFile.getFileName() + ".replays"); }
 
     public database.ProfileData.Checkpoint checkpoint(GameSession session) {
