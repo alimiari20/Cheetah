@@ -13,6 +13,10 @@ import model.*;
 final class TeamHistory {
   static <T> void work(GameFrame owner, Callable<T> task, Consumer<T> show) {
 
+    work(owner, task, show, () -> {});
+  }
+
+  static <T> void work(GameFrame owner, Callable<T> task, Consumer<T> show, Runnable failed) {
     // A modal progress window keeps Swing processing events and prevents a second launch.
     JDialog wait = new JDialog(owner, "Ludo 13", true);
     wait.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -31,11 +35,12 @@ final class TeamHistory {
         try {
           show.accept(get());
         } catch (Exception e) {
+          failed.run();
           System.getLogger("Ludo13")
               .log(System.Logger.Level.WARNING, "Team match operation failed", e);
           JOptionPane.showMessageDialog(
               owner,
-              "Cannot open or save match data. Check the profile and try again.",
+              Messages.get("Cannot open or save match data. Check the profile and try again."),
               "Ludo 13",
               0);
         }
@@ -44,18 +49,37 @@ final class TeamHistory {
     wait.setVisible(true);
   }
 
-  static void open(GameFrame owner, boolean completed) {
-    var history = new HistoryRepository();
+  static void play(GameFrame owner, Properties row) {
     work(
         owner,
-        () -> history.teamEntries(completed),
+        () -> ReplayRepository.teamReplay(new HistoryRepository(), row.getProperty("id")),
+        frames -> replay(owner, frames));
+  }
+
+  static void export(GameFrame owner, List<Properties> rows) {
+    JFileChooser chooser = new JFileChooser();
+    chooser.setSelectedFile(new java.io.File("ludo13.csv"));
+    if (chooser.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) return;
+    Path file = chooser.getSelectedFile().toPath();
+    if (Files.exists(file)) {
+      JOptionPane.showMessageDialog(
+          owner, Messages.get("Save to a new file. Existing files are preserved."));
+      return;
+    }
+    work(
+        owner,
+        () -> Files.writeString(file, csv(rows), StandardOpenOption.CREATE_NEW),
+        path -> JOptionPane.showMessageDialog(owner, path.toString()));
+  }
+
+  static void resume(GameFrame owner) {
+    work(
+        owner,
+        () -> new HistoryRepository().teamEntries(false),
         rows -> {
           if (rows.isEmpty()) {
             JOptionPane.showMessageDialog(
-                owner,
-                completed
-                    ? TeamBoard.t("No completed Ludo 13 matches.", "אין משחקים שהסתיימו.")
-                    : TeamBoard.t("No saved matches.", "אין משחקים שמורים."));
+                owner, TeamBoard.t("No saved matches.", "אין משחקים שמורים."));
             return;
           }
           var list = new JList<>(rows.stream().map(TeamHistory::title).toArray(String[]::new));
@@ -73,50 +97,33 @@ final class TeamHistory {
           panel.add(new JScrollPane(list));
           panel.add(new JScrollPane(details), BorderLayout.SOUTH);
           panel.setPreferredSize(new Dimension(720, 400));
-          String[] buttons =
-              completed
-                  ? new String[] {
-                    Messages.get("Replay"), Messages.get("Team CSV"), Messages.get("Regular Ludo")
-                  }
-                  : new String[] {Messages.get("Resume"), Messages.get("Cancel")};
-          int option =
-              JOptionPane.showOptionDialog(
-                  owner,
-                  panel,
-                  "LUDO 13",
-                  JOptionPane.DEFAULT_OPTION,
-                  JOptionPane.PLAIN_MESSAGE,
-                  null,
-                  buttons,
-                  buttons[0]);
-          if (list.getSelectedIndex() < 0) return;
-          var row = rows.get(list.getSelectedIndex());
-          if (option == 0) {
-            if (completed)
-              work(
-                  owner,
-                  () -> ReplayRepository.teamReplay(history, row.getProperty("id")),
-                  frames -> replay(owner, frames));
-            else D13Mode.launch(owner, TeamMatch.restore(row), true);
-          }
-          if (option == 1 && completed) {
-            JFileChooser chooser = new JFileChooser();
-            chooser.setSelectedFile(new java.io.File("ludo13.csv"));
-            if (chooser.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) return;
-            Path file = chooser.getSelectedFile().toPath();
-            work(
-                owner,
-                () -> Files.writeString(file, csv(rows), StandardOpenOption.CREATE_NEW),
-                path -> JOptionPane.showMessageDialog(owner, path.toString()));
-          }
+          panel.applyComponentOrientation(Messages.orientation());
+          String[] buttons = {Messages.get("Resume"), Messages.get("Cancel")};
+          if (JOptionPane.showOptionDialog(
+                      owner,
+                      panel,
+                      "LUDO 13",
+                      JOptionPane.DEFAULT_OPTION,
+                      JOptionPane.PLAIN_MESSAGE,
+                      null,
+                      buttons,
+                      buttons[0])
+                  == 0
+              && list.getSelectedIndex() >= 0)
+            D13Mode.launch(owner, TeamMatch.restore(rows.get(list.getSelectedIndex())), true);
         });
   }
 
-  static String title(Properties p) {
-    StringJoiner who = new StringJoiner(" & ");
+  static String winners(Properties p) {
+    StringJoiner names = new StringJoiner(" & ");
     for (PlayerColor c : PlayerColor.values())
       if (p.getProperty("team" + c).equals(p.getProperty("winner")))
-        who.add(p.getProperty("name" + c));
+        names.add(p.getProperty("name" + c));
+    return names.toString();
+  }
+
+  static String title(Properties p) {
+    String who = winners(p);
     return Instant.parse(p.getProperty("started"))
             .atZone(ZoneId.systemDefault())
             .toLocalDateTime()
@@ -147,9 +154,9 @@ final class TeamHistory {
               "\n    "
                   + p.getProperty("name" + c)
                   + " · "
-                  + c
+                  + Messages.get(c.label())
                   + " · "
-                  + p.getProperty("ai" + c)
+                  + Messages.get(AiLevel.valueOf(p.getProperty("ai" + c)).toString())
                   + TeamBoard.t("    Home ", "    בבית ")
                   + p.getProperty("home" + c)
                   + TeamBoard.t("/4    Moves ", "/4    מהלכים ")
@@ -204,6 +211,48 @@ final class TeamHistory {
     return out.toString();
   }
 
+  static String describe(List<Properties> frames, int index) {
+    Properties p = frames.get(index), prev = frames.get(Math.max(0, index - 1));
+    String actor = prev.getProperty("name" + prev.getProperty("current"), "") + " · ";
+    if (index == 0) return TeamBoard.t("Start", "התחלה");
+    if (p.stringPropertyNames().stream().anyMatch(k -> k.startsWith("replacement.")))
+      return TeamBoard.t("Seat controls changed", "השליטה בשחקנים השתנתה");
+    String captures = p.getProperty("action.captures", p.getProperty("answer.captures", ""));
+    String suffix = captures.isEmpty() ? "" : TeamBoard.t(" · Captured ", " · נתפסו ") + captures;
+    if (p.containsKey("answer.id")) {
+      String selected = p.getProperty("answer.selected");
+      return actor
+          + Messages.get(selected.equals(p.getProperty("answer.correct")) ? "Correct" : "Incorrect")
+          + " · "
+          + prev.getProperty(
+              (Messages.isHebrew() ? "he" : "choice") + selected,
+              prev.getProperty("choice" + selected, selected))
+          + " · "
+          + p.getProperty("answer.piece")
+          + " ("
+          + p.getProperty("answer.distance")
+          + ")"
+          + suffix;
+    }
+    if (p.containsKey("action.skip"))
+      return actor
+          + TeamBoard.t("Skip ", "דילוג על ")
+          + p.getProperty("name" + p.getProperty("action.skip"));
+    if (p.containsKey("action.leg.0")) {
+      var moves = new StringJoiner(" · ");
+      for (int i = 0; p.containsKey("action.leg." + i); i++) {
+        var leg = p.getProperty("action.leg." + i).split(",");
+        moves.add(
+            leg[0] + " " + (leg[1].equals("-1") ? Messages.get("Base") : leg[1]) + " → " + leg[2]);
+      }
+      return actor + moves + suffix;
+    }
+    if (p.getProperty("event", "").endsWith(" · Pass")) return actor + TeamBoard.t("Pass", "מעבר");
+    if (!p.getProperty("face", "").isBlank())
+      return actor + D13Game.Face.valueOf(p.getProperty("face")).symbol();
+    return p.getProperty("event", "");
+  }
+
   static void replay(GameFrame owner, List<Properties> frames) {
     var board = new BoardPanel();
     var slider = new JSlider(0, frames.size() - 1, 0);
@@ -218,7 +267,7 @@ final class TeamHistory {
               TeamBoard.t("Turn ", "תור ")
                   + g.session().turn()
                   + "  ·  "
-                  + p.getProperty("event")
+                  + describe(frames, slider.getValue())
                   + (g.finished()
                       ? "\n" + title(p)
                       : g.resolving()
@@ -236,15 +285,45 @@ final class TeamHistory {
               if (slider.getValue() < slider.getMaximum()) slider.setValue(slider.getValue() + 1);
               else ((javax.swing.Timer) e.getSource()).stop();
             });
-    var row = new JPanel(new BorderLayout());
+    var row = new JPanel(new BorderLayout(5, 4));
+    var nav = UiKit.transparent(new GridLayout(1, 4, 6, 0));
+    var previous = Theme.button("PREVIOUS EVENT", false);
     var toggle = Theme.button("Play / Pause", false);
+    var next = Theme.button("NEXT EVENT", false);
+    var speed = new JComboBox<>(new String[] {"0.5×", "1×", "2×", "4×"});
+    speed.setSelectedIndex(1);
+    speed.getAccessibleContext().setAccessibleName(Messages.get("Playback speed"));
+    speed.addActionListener(
+        e -> {
+          int delay = new int[] {1300, 650, 325, 163}[speed.getSelectedIndex()];
+          timer.setDelay(delay);
+          timer.setInitialDelay(delay);
+        });
+    previous.addActionListener(
+        e -> {
+          timer.stop();
+          slider.setValue(slider.getValue() - 1);
+        });
+    next.addActionListener(
+        e -> {
+          timer.stop();
+          slider.setValue(slider.getValue() + 1);
+        });
     toggle.addActionListener(
         e -> {
           if (timer.isRunning()) timer.stop();
-          else timer.start();
+          else {
+            if (slider.getValue() == slider.getMaximum()) slider.setValue(0);
+            timer.start();
+          }
         });
-    row.add(toggle, BorderLayout.WEST);
-    row.add(slider);
+    slider.addChangeListener(
+        e -> {
+          if (slider.getValueIsAdjusting()) timer.stop();
+        });
+    for (var c : new JComponent[] {previous, toggle, next, speed}) nav.add(c);
+    row.add(nav);
+    row.add(slider, BorderLayout.NORTH);
     var panel = new JPanel(new BorderLayout());
     panel.add(new JScrollPane(label), BorderLayout.NORTH);
     panel.add(board);
@@ -252,9 +331,12 @@ final class TeamHistory {
     panel.setPreferredSize(
         new Dimension(
             Math.min(780, owner.getWidth() - 100), Math.min(720, owner.getHeight() - 130)));
+    panel.applyComponentOrientation(Messages.orientation());
+    board.setComponentOrientation(ComponentOrientation.LEFT_TO_RIGHT);
     timer.start();
     try {
-      JOptionPane.showMessageDialog(owner, panel, "LUDO 13 · Replay", JOptionPane.PLAIN_MESSAGE);
+      JOptionPane.showMessageDialog(
+          owner, panel, "LUDO 13 · " + Messages.get("Replay"), JOptionPane.PLAIN_MESSAGE);
     } finally {
       timer.stop();
     }

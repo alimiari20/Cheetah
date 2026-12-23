@@ -74,7 +74,7 @@ final class D13Mode {
       return;
     }
     if (option == 2) {
-      TeamHistory.open(parent, false);
+      TeamHistory.resume(parent);
       return;
     }
     if (option != 1) return;
@@ -378,7 +378,7 @@ final class D13Mode {
   }
 
   JComponent teammateLabel() {
-    teammate.setToolTipText("Your teammate's name and hero color");
+    teammate.setToolTipText(Messages.get("Your teammate's name and hero color"));
     return teammate;
   }
 
@@ -841,7 +841,7 @@ final class D13Mode {
     TacticalDie() {
       setPreferredSize(new Dimension(106, 106));
       setMinimumSize(new Dimension(70, 70));
-      setToolTipText("D13 dice result");
+      setToolTipText(Messages.get("D13 dice result"));
     }
 
     @Override

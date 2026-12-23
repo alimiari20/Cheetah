@@ -82,6 +82,8 @@
     </target>
 
     <target name="test" depends="compile">
+        <!-- Rebuild every test: constants inlined from src would otherwise go stale. -->
+        <delete dir="${test.build.dir}"/>
         <mkdir dir="${test.build.dir}"/>
         <javac srcdir="test"
                destdir="${test.build.dir}"

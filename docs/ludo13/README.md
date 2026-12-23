@@ -11,7 +11,7 @@ Run `java -jar dist/CheetahLudo.jar` with Java 17 or newer. For Eclipse, import 
 3. Press **R** to roll. Choose a highlighted piece or use the move list. Arrow keys change the selection. Enter confirms the selected action. If no move is legal, use **End turn**. **Help me choose** only selects a suggestion.
 4. Press **Esc** to pause. **Save & exit** returns to the original menu. Reopen **Ludo 13 → Resume** to select an unfinished match. Restart creates a new match and leaves the earlier save available.
 5. Bring all eight team heroes home. After finishing your own four, use your turns to help your partner. Both teammates share the result.
-6. Open **Game history → Ludo 13 history**. Choose a match to see the players and team totals. **Replay** starts playback with a seek slider. **Team CSV** exports all completed team matches to a new file. **Regular Ludo** returns to the regular results. The original **New Game** opens regular setup.
+6. Open **Game history**. The mode filter shows **Regular Ludo**, **All games** or **Ludo 13**. Choose a Ludo 13 row to see both teammates and team totals, then **Watch replay** for playback with play/pause, previous/next event, speed (0.5×–4×) and a seek slider. **Statistics** summarizes the selected filter: games, wins, losses, win rate, team wins, captures, heroes home, correct and incorrect answers, accuracy and average duration. **Export CSV** writes the regular template, the team CSV, or asks which one under **All games**. Ludo 13 saves are resumed from **Ludo 13 → Resume**.
 
 ![Legal move and team progress](0071-choice.png)
 
@@ -101,6 +101,8 @@ Paths in the table are relative to the repository root. Java names omit the .jav
 | src/view/BeginnerGuide, FirstPlayPractice, FamilySettings, D13Soundscape | Legal move guidance, practice, accessibility choices and synthesized sound |
 | src/view/QuestionDialog, HebrewMessages | Commit before feedback and translated interface text |
 | src/view/HistoryPage, TeamHistory | Mode selection, results, playback and Excel-compatible UTF-8 team CSV |
+| src/model/MatchStatistics, src/view/StatisticsDialog | Unified per-seat statistics for both modes, computed from persisted matches and replays |
+| test-junit/model/MatchStatisticsTest | Statistics agree with saved frames; same names in two matches stay separate |
 | pom.xml | JUnit Vintage enables JUnit 4 alongside existing Jupiter tests |
 | test-junit/model/D13GameTests, D13ManualTeamTests, D13TeamTests, TacticalRulesTest | Adapted rule fixtures and JUnit 4 coverage |
 | test-junit/model/TeamPersistenceTest, test-junit/view/TeamSwingTest | Upgrade, duplicate writes, backup, play, export, practice and resize checks |
@@ -111,7 +113,7 @@ The existing DatabaseManager, ProfileSync, QuestionStore, QuestionRepository, ad
 
 ## Limitations
 
-- The shared history screen opens team results in a separate mode dialog. Team statistics are per match. The team CSV has one row per player with the same result for both teammates.
+- Statistics identify a player as one seat in one match (`R<gameId>` or `T<matchId>` plus seat number). Display names are never used to merge players, so there is no cross-match per-person total. Team victories count once per winning team and are shared by both teammates; no individual ranking is derived from them. Regular matches recorded without a replay report wins only; their captures, homes and answers are shown as “—” and excluded from totals. The team CSV has one row per player with the same result for both teammates.
 - Replay uses discrete states and the fixed Easy template. The recording keeps every action but does not reproduce audio or original animation timing. Long recordings consume space proportional to their frame count.
 - Hebrew support covers questions, gameplay instructions, practice and key controls. Some settings, error messages, player descriptions and replay event text remain in English.
 - The match reads the shared question bank at launch and resume. The current question remains frozen across an admin edit.

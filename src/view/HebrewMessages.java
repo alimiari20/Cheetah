@@ -114,6 +114,10 @@ public final class HebrewMessages extends ListResourceBundle {
         Slow animations=>הנפשה איטית
         Dark, high-contrast palette=>ערכת צבעים כהה בניגודיות גבוהה
         Learn LUDO 13=>לימוד לודו 13
+        Ludo 13=>לודו 13
+        Base=>בסיס
+        Your teammate's name and hero color=>השם וצבע הגיבור של השותף שלך
+        D13 dice result=>תוצאת קוביית 13
         Change seats=>החלפת שליטה
         Your turn is saved.=>התור נשמר. אפשר להחליף בין אדם למחשב.
         Enter four different names, up to 24 characters each.=>הזינו ארבעה שמות שונים, עד 24 תווים לכל שם.
@@ -718,7 +722,6 @@ public final class HebrewMessages extends ListResourceBundle {
         RESTART REPLAY=>מההתחלה
         PREVIOUS EVENT=>האירוע הקודם
         NEXT EVENT=>האירוע הבא
-        Playback speed=>מהירות ניגון
         Replay timeline=>ציר זמן לשידור החוזר
         Event {0} of {1} · Turn {2}=>אירוע {0} מתוך {1} · תור {2}
         Match setup=>הגדרת המשחק
