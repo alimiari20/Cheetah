@@ -188,18 +188,25 @@ final class FirstPlayPractice extends JPanel {
   }
 
   private void draw() {
+    board.setReducedMotion(FamilySettings.reduced);
     board.setSession(game.session());
     board.setTacticalHighlights(List.of());
-    progress.setText(
-        complete ? "Practice complete" : "Learn by playing  ·  " + (lesson + 1) + " of 3");
-    turn.setText(
-        complete
-            ? "Ready for a real match"
-            : "Team 1  ·  "
-                + game.session().current().name()
-                + " ("
-                + game.session().current().color().label()
-                + ")");
+    if (Messages.isHebrew()) {
+      progress.setText(complete ? "התרגול הושלם" : "תרגול · " + (lesson + 1) + " מתוך 3");
+      turn.setText(
+          complete ? "מוכנים למשחק" : "קבוצה 1 · " + (lesson == 1 ? "השותף הצהוב" : "אתם באדום"));
+    } else {
+      progress.setText(
+          complete ? "Practice complete" : "Learn by playing  ·  " + (lesson + 1) + " of 3");
+      turn.setText(
+          complete
+              ? "Ready for a real match"
+              : "Team 1  ·  "
+                  + game.session().current().name()
+                  + " ("
+                  + game.session().current().color().label()
+                  + ")");
+    }
     face.setText(rolled ? game.face().symbol() : "–");
     again.setVisible(complete);
     scroll.setVisible(rolled && !complete);
@@ -254,7 +261,7 @@ final class FirstPlayPractice extends JPanel {
           lesson == 2
               ? "You rolled 7. Share seven steps between Red and Yellow. Pick any listed split."
               : "You rolled A! Pick a glowing hero on the board, or choose its name from the"
-                    + " list.");
+                  + " list.");
       updateChoices();
     }
   }

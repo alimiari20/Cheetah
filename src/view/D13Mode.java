@@ -18,7 +18,7 @@ final class D13Mode {
   private final List<String> names;
   private final List<PlayerColor> colors;
   private final Map<PlayerColor, Integer> membership;
-  private final Map<PlayerColor, AiLevel> controls;
+  private Map<PlayerColor, AiLevel> controls;
   private D13Game game;
   private final TacticalDie die = new TacticalDie();
   private final D13Soundscape audio = new D13Soundscape();
@@ -79,13 +79,21 @@ final class D13Mode {
     }
     if (option != 1) return;
     var setup = new D13MatchSetup();
-    if (JOptionPane.showConfirmDialog(
+    Messages.refresh(setup);
+    while (JOptionPane.showConfirmDialog(
             parent, setup, "LUDO 13", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-        == 0)
+        == 0) {
+      if (!setup.validNames()) {
+        JOptionPane.showMessageDialog(
+            parent, Messages.get("Enter four different names, up to 24 characters each."));
+        continue;
+      }
       launch(
           parent,
           new TeamMatch(setup.names(), setup.colors(), setup.membership(), setup.controls()),
           false);
+      break;
+    }
   }
 
   static void launch(GameFrame parent, TeamMatch match, boolean resume) {
@@ -237,6 +245,8 @@ final class D13Mode {
     next.stop();
     frame.tacticalPreview(List.of());
     match = new TeamMatch(names, colors, membership, controls);
+    controls = match.controls;
+    frame.last.setText("");
     game = match.game;
     persist("Start");
   }
@@ -266,7 +276,7 @@ final class D13Mode {
               .log(System.Logger.Level.WARNING, "Team checkpoint failed", failure);
           JOptionPane.showMessageDialog(
               parent,
-              "Could not save. Reopen the last saved turn from Resume.",
+              Messages.get("Could not save. Reopen the last saved turn from Resume."),
               "LUDO 13",
               JOptionPane.ERROR_MESSAGE);
           closeAndReturn();
@@ -281,14 +291,68 @@ final class D13Mode {
     if (closed || busy || choosing) return;
     frame.paused = true;
     game.session().pauseClock(java.time.Instant.now());
-    modal(
-        () ->
-            JOptionPane.showMessageDialog(
-                parent,
-                TeamBoard.t("Paused. Press OK to continue.", "המשחק מושהה. לחצו אישור להמשך.")));
-    frame.paused = false;
-    game.session().resumeClock(java.time.Instant.now());
-    availabilityChanged();
+    next.stop();
+    choosing = true;
+    String[] options = {
+      Messages.get("Resume"),
+      Messages.get("Change seats"),
+      Messages.get("Restart"),
+      Messages.get("Save & exit")
+    };
+    int choice;
+    Map<PlayerColor, AiLevel> change = null;
+    try {
+      choice =
+          JOptionPane.showOptionDialog(
+              parent,
+              Messages.get("Your turn is saved."),
+              Messages.get("GAME PAUSED"),
+              JOptionPane.DEFAULT_OPTION,
+              JOptionPane.PLAIN_MESSAGE,
+              null,
+              options,
+              options[0]);
+      if (choice == 1) change = seatChoices();
+    } finally {
+      frame.paused = false;
+      choosing = false;
+      game.session().resumeClock(java.time.Instant.now());
+    }
+    if (change != null && !controls.equals(change)) {
+      match.replace(change);
+      persist("Seats changed");
+    } else if (choice == 2) rematch();
+    else if (choice == 3) leave();
+    else availabilityChanged();
+  }
+
+  private Map<PlayerColor, AiLevel> seatChoices() {
+    var boxes = new EnumMap<PlayerColor, JComboBox<AiLevel>>(PlayerColor.class);
+    JPanel grid = new JPanel(new GridLayout(4, 2, 12, 10));
+    for (var c : colors) {
+      grid.add(
+          Theme.label(
+              PlayerSymbols.letter(c) + " " + names.get(colors.indexOf(c)),
+              16,
+              Font.BOLD,
+              Theme.Tone.TEXT));
+      var box = new JComboBox<>(AiLevel.values());
+      Messages.renderCombo(box);
+      box.setSelectedItem(controls.get(c));
+      boxes.put(c, box);
+      grid.add(box);
+    }
+    grid.applyComponentOrientation(Messages.orientation());
+    if (JOptionPane.showConfirmDialog(
+            parent,
+            grid,
+            Messages.get("Change seats"),
+            JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.PLAIN_MESSAGE)
+        != 0) return null;
+    var choices = new EnumMap<PlayerColor, AiLevel>(PlayerColor.class);
+    boxes.forEach((c, b) -> choices.put(c, (AiLevel) b.getSelectedItem()));
+    return choices;
   }
 
   private boolean automated() {
@@ -318,17 +382,15 @@ final class D13Mode {
     return teammate;
   }
 
-  JComponent teamSummary() {
-    JPanel box = UiKit.transparent(new GridLayout(0, 1, 0, 4));
-    for (int i = 0; i < 2; i++) {
-      box.add(teamLabels[i]);
-      progress[i].setStringPainted(true);
-      progress[i].setPreferredSize(new Dimension(165, 23));
-      progress[i].setFont(Theme.font(13, Font.BOLD));
-      progress[i].getAccessibleContext().setAccessibleName("Team " + (i + 1) + " heroes home");
-      box.add(progress[i]);
-    }
-    return box;
+  JLabel teamLabel(int i) {
+    return teamLabels[i];
+  }
+
+  JProgressBar progress(int i) {
+    progress[i].setStringPainted(true);
+    progress[i].setFont(Theme.font(13, Font.BOLD));
+    progress[i].getAccessibleContext().setAccessibleName(TeamBoard.t("Team ", "קבוצה ") + (i + 1));
+    return progress[i];
   }
 
   private void render(String message) {
@@ -337,21 +399,7 @@ final class D13Mode {
     boolean selecting = s.phase() == GameSession.Phase.SELECT_PIECE && !game.resolving();
     boolean canAct = !busy && !choosing && !automated() && !frame.isPaused() && selecting;
     frame.familyPrimary(selecting);
-    frame.roster.setText(
-        s.players().stream()
-            .map(
-                p ->
-                    "T"
-                        + teamOf(p.color())
-                        + "   "
-                        + p.name()
-                        + " · "
-                        + p.color().label()
-                        + " · "
-                        + p.finishedCount()
-                        + "/4 "
-                        + (controls.get(p.color()).automated() ? "CPU" : ""))
-            .collect(java.util.stream.Collectors.joining("\n")));
+    frame.roster(match);
     Messages.bind(
         teammate,
         () ->
@@ -362,6 +410,7 @@ final class D13Mode {
                     + BeginnerGuide.partner(game)));
     teammate.setToolTipText(teammate.getText());
     frame.renderTactical(
+        teamOf(s.current().color()),
         s,
         message,
         !busy
@@ -437,7 +486,7 @@ final class D13Mode {
       Messages.set(
           teamLabels[i], TeamBoard.t("Team ", "קבוצה ") + (i + 1) + " · " + teamColors(i + 1));
       progress[i].setValue(n);
-      progress[i].setString(n + " / 8 home");
+      progress[i].setString(n + TeamBoard.t(" / 8 home", " / 8 בבית"));
     }
     die.repaint();
   }
@@ -453,14 +502,15 @@ final class D13Mode {
           detail,
           a.captures().isEmpty()
               ? "The bright outline shows where your hero goes. Press the gold button."
-              : "This sends "
+              : TeamBoard.t("Heroes sent back: ", "גיבורים שיוחזרו לטירה: ")
                   + a.captures().size()
-                  + " opposing hero(s) back. Press the gold button to play.");
+                  + " · "
+                  + TeamBoard.t("Confirm to move", "אשרו לביצוע"));
     } else frame.tacticalPreview(List.of());
   }
 
   private void recommend() {
-    if (!available() || automated() || game.bestAction() == null) return;
+    if (!available() || automated() || game.legal().isEmpty()) return;
     filter = null;
     render(message());
     actionList.setSelectedValue(game.bestAction(), true);
@@ -479,7 +529,7 @@ final class D13Mode {
     ticks = 0;
     frame.tacticalPreview(List.of());
     render("Rolling the dice…");
-    if (FamilySettings.reduced) {
+    if (FamilySettings.reduced || Accessibility.on(Accessibility.Option.REDUCE_MOTION)) {
       ticks = 11;
       tickRoll();
     } else {
@@ -572,7 +622,12 @@ final class D13Mode {
     next.stop();
     filter = null;
     frame.tacticalPreview(List.of());
-    // Original attack animation only when all captured heroes were on the destination.
+    String feedback =
+        game.face().symbol() + " · " + BeginnerGuide.action(game, a).replace("\n", " ");
+    if (!a.captures().isEmpty())
+      feedback = TeamBoard.t("Captured ", "נתפסו ") + a.captures().size() + " · " + feedback;
+    frame.last.setText(feedback);
+    frame.last.setToolTipText(feedback);
     audio.cue(
         a.skip() != null
             ? D13Soundscape.Cue.SKIP
@@ -627,7 +682,7 @@ final class D13Mode {
       if (game.session().phase() == GameSession.Phase.ROLL) beginRoll();
       else {
         AiLevel level = controls.getOrDefault(game.session().current().color(), AiLevel.HARD);
-        commit(game.choose(level,random));
+        commit(game.choose(level, random));
       }
     }
   }
@@ -658,7 +713,7 @@ final class D13Mode {
         JOptionPane.showOptionDialog(
             frame,
             victoryContent(names),
-            "★ VICTORY ★",
+            Messages.get("★ VICTORY ★"),
             JOptionPane.DEFAULT_OPTION,
             JOptionPane.INFORMATION_MESSAGE,
             null,
@@ -676,7 +731,10 @@ final class D13Mode {
     p.add(crown, BorderLayout.NORTH);
     JTextArea result =
         UiKit.area(
-            names
+            TeamBoard.t("Team ", "קבוצה ")
+                + teamOf(game.winners().get(0))
+                + " · "
+                + names
                 + "\n"
                 + TeamBoard.t("All eight heroes made it Home!", "כל שמונת הגיבורים הגיעו הביתה!")
                 + TeamBoard.t("\n\nTurns played: ", "\n\nמספר תורות: ")
@@ -721,6 +779,8 @@ final class D13Mode {
   }
 
   private void applySettings() {
+    frame.board.setReducedMotion(FamilySettings.reduced);
+    next.setInitialDelay(FamilySettings.slow ? 1350 : 850);
     audio.setEnabled(FamilySettings.sound);
     audio.setMusic(FamilySettings.music);
     actionList.setFixedCellHeight(FamilySettings.large ? 86 : 72);
@@ -730,7 +790,7 @@ final class D13Mode {
 
   void rematch() {
     if (confirm(
-        "Rematch",
+        Messages.get("Rematch"),
         "START A NEW MATCH?",
         "The current match remains available under Resume.",
         "NEW MATCH")) newMatch();
@@ -751,7 +811,7 @@ final class D13Mode {
 
   void leave() {
     if (confirm(
-        "Leave",
+        Messages.get("Leave"),
         "RETURN TO MAIN MENU?",
         "Your match is saved. Choose Resume to continue.",
         "LEAVE MATCH")) closeAndReturn();

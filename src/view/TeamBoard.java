@@ -7,11 +7,41 @@ import model.*;
 
 final class TeamBoard extends UiKit.GradientPage {
   final BoardPanel board = new BoardPanel();
-  final JLabel turn = Theme.label("", 19, Font.BOLD, Theme.Tone.ACCENT),
+  final JLabel turn = Theme.label("", 22, Font.BOLD, Theme.Tone.ACCENT),
       guide = Theme.label("", 15, Font.BOLD, Theme.Tone.TEXT);
   final JButton roll = Theme.button("Roll [R]", true);
   final JPanel primary = UiKit.transparent(new CardLayout());
-  final JTextArea roster = UiKit.area("", 4);
+  final JLabel last = Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT);
+  private final JLabel[] players = new JLabel[4];
+
+  void roster(TeamMatch match) {
+    int index = 0;
+    for (int team = 1; team <= 2; team++)
+      for (var player : match.game.session().players()) {
+        var c = player.color();
+        if (match.game.teamOf(c) != team) continue;
+        var label = players[index++];
+        boolean current = player == match.game.session().current();
+        String name = player.name();
+        label.setText(
+            (current ? "▶ " : "")
+                + PlayerSymbols.letter(c)
+                + " "
+                + (name.length() > 13 ? name.substring(0, 12) + "…" : name)
+                + " · "
+                + player.finishedCount()
+                + "/4"
+                + (match.controls.get(c).automated() ? " " + t("AI", "מחשב") : ""));
+        label.setToolTipText(
+            name
+                + " · "
+                + Messages.get(c.label())
+                + " · "
+                + Messages.get(match.controls.get(c).toString()));
+        Theme.foreground(label, current ? Theme.Tone.ACCENT : Theme.Tone.TEXT);
+      }
+  }
+
   boolean paused;
 
   static String t(String en, String he) {
@@ -24,29 +54,32 @@ final class TeamBoard extends UiKit.GradientPage {
   }
 
   void installTactical(D13Mode mode, JComponent die, JComponent controls) {
-    JPanel bar = UiKit.transparent(new GridLayout(1, 6, 6, 0));
-    bar.add(UiKit.goldLabel("LUDO 13   /   2 × 2"));
-    button(bar, "Learn", mode::rules);
-    button(bar, "Settings", mode::settings);
-    button(bar, "Pause [Esc]", mode::pause);
-    button(bar, "Restart", mode::rematch);
-    button(bar, "Save & exit", mode::leave);
+    JPanel bar = UiKit.transparent(new BorderLayout(8, 0));
+    JPanel actions = UiKit.transparent(new GridLayout(1, 4, 5, 0));
+    button(actions, "Learn", mode::rules);
+    button(actions, "Settings", mode::settings);
+    button(actions, "Pause [Esc]", mode::pause);
+    button(actions, "Save & exit", mode::leave);
+    actions.setPreferredSize(new Dimension(482, 42));
+    bar.add(UiKit.goldLabel("LUDO 13   /   2 × 2"), BorderLayout.LINE_START);
+    bar.add(last);
+    bar.add(actions, BorderLayout.LINE_END);
     add(bar, BorderLayout.NORTH);
-    JPanel center = UiKit.transparent(new BorderLayout(0, 5));
+    JPanel center = UiKit.transparent(new BorderLayout(0, 4));
     center.add(board);
     JPanel scores = UiKit.transparent(new GridLayout(1, 2, 8, 0));
-    roster.setColumns(0);
-    roster.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
-    roster.setEditable(false);
-    roster.setLineWrap(false);
-    roster.setFont(Theme.font(15, Font.BOLD));
-    roster.setOpaque(false);
-    var seats = new JScrollPane(roster);
-    seats.setBorder(null);
-    seats.getViewport().setOpaque(false);
-    seats.setOpaque(false);
-    scores.add(seats);
-    scores.add(mode.teamSummary());
+    for (int team = 0; team < 2; team++) {
+      var card = new UiKit.GlassCard(new GridLayout(0, 1, 0, 3));
+      card.setBorder(BorderFactory.createEmptyBorder(6, 10, 7, 10));
+      card.add(mode.teamLabel(team));
+      for (int j = 0; j < 2; j++) {
+        int i = 2 * team + j;
+        players[i] = Theme.label("", 15, Font.BOLD, Theme.Tone.TEXT);
+        card.add(players[i]);
+      }
+      card.add(mode.progress(team));
+      scores.add(card);
+    }
     center.add(scores, BorderLayout.SOUTH);
     add(center);
     JPanel right = new UiKit.GlassCard(new BorderLayout(0, 7));
@@ -56,7 +89,7 @@ final class TeamBoard extends UiKit.GradientPage {
     title.add(turn);
     title.add(mode.teammateLabel());
     top.add(title, BorderLayout.NORTH);
-    die.setPreferredSize(new Dimension(88, 95));
+    die.setPreferredSize(new Dimension(91, 100));
     top.add(die, BorderLayout.WEST);
     top.add(mode.diceMeaning());
     right.add(top, BorderLayout.NORTH);
@@ -67,7 +100,7 @@ final class TeamBoard extends UiKit.GradientPage {
     JPanel column = UiKit.transparent(new BorderLayout(0, 6));
     column.add(FitWidthPanel.scroll(right));
     column.add(primary, BorderLayout.SOUTH);
-    column.setPreferredSize(new Dimension(370, 480));
+    column.setPreferredSize(new Dimension(350, 480));
     add(column, BorderLayout.EAST);
     add(guide, BorderLayout.SOUTH);
     roll.addActionListener(e -> mode.roll());
@@ -81,19 +114,22 @@ final class TeamBoard extends UiKit.GradientPage {
     p.add(b);
   }
 
-  void renderTactical(GameSession s, String text, boolean enabled) {
+  void renderTactical(int team, GameSession s, String text, boolean enabled) {
     board.setSession(s);
     if (FamilySettings.reduced) board.cancelHop();
     Messages.bind(
         turn,
-        () ->
-            turn.setText(
-                s.turn()
-                    + "   ·   "
-                    + s.current().name()
-                    + "   ·   "
-                    + Messages.get(s.current().color().label())));
-    Messages.set(guide, text);
+        () -> turn.setText(PlayerSymbols.letter(s.current().color()) + " " + s.current().name()));
+    String info =
+        t("Turn ", "תור ")
+            + s.turn()
+            + " · "
+            + t("Team ", "קבוצה ")
+            + team
+            + " · "
+            + Messages.get(s.current().color().label());
+    turn.setToolTipText(s.current().name() + " · " + info);
+    guide.setText(info + "    |    " + Messages.get(text));
     guide.setToolTipText(text);
     roll.setEnabled(enabled);
   }

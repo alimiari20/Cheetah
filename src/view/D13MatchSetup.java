@@ -44,7 +44,7 @@ final class D13MatchSetup extends JPanel {
       grid.add(Theme.label(title, 15, Font.BOLD, Theme.Tone.TEXT));
     for (int i = 0; i < 4; i++) {
       final int row = i;
-      fields[i] = new JTextField("Player " + (i + 1), 12);
+      fields[i] = new JTextField(TeamBoard.t("Player ", "שחקן ") + (i + 1), 12);
       fields[i].setFont(Theme.font(16, Font.PLAIN));
       fields[i].getAccessibleContext().setAccessibleName("Player " + (i + 1) + " name");
       grid.add(fields[i]);
@@ -182,6 +182,18 @@ final class D13MatchSetup extends JPanel {
     refresh();
   }
 
+  boolean validNames() {
+    var seen = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+    for (var field : fields) {
+      String n = field.getText().strip();
+      if (n.isEmpty()
+          || n.length() > 24
+          || n.codePoints().anyMatch(Character::isISOControl)
+          || !seen.add(n)) return false;
+    }
+    return true;
+  }
+
   private String seatName(int i) {
     String s = fields[i].getText().trim();
     return s.isEmpty() ? "Player " + (i + 1) : s.length() > 100 ? s.substring(0, 100) : s;
@@ -195,11 +207,11 @@ final class D13MatchSetup extends JPanel {
   private String pair(int a, int b) {
     return shortName(a)
         + " ("
-        + chosen[a].label()
+        + Messages.get(chosen[a].label())
         + ") + "
         + shortName(b)
         + " ("
-        + chosen[b].label()
+        + Messages.get(chosen[b].label())
         + ")";
   }
 

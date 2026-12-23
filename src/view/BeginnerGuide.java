@@ -83,7 +83,7 @@ final class BeginnerGuide {
     Player current = game.session().current();
     return game.session().players().stream()
         .filter(p -> p != current && game.allied(current.color(), p.color()))
-        .map(p -> p.name() + " (" + p.color().label() + ")")
+        .map(p -> p.name() + " (" + Messages.get(p.color().label()) + ")")
         .findFirst()
         .orElse("");
   }

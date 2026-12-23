@@ -42,7 +42,7 @@ public final class BoardPanel extends JPanel {
 
     @Override public void addNotify() {
         super.addNotify();
-        if (interactive) {
+        if (interactive && !quiet) {
             lifeTimer.start();
             glowTimer.start();
         }
@@ -56,6 +56,15 @@ public final class BoardPanel extends JPanel {
         super.removeNotify();
     }
 
+    private boolean quiet;
+    void setReducedMotion(boolean quiet) {
+        this.quiet=quiet;
+        if(quiet){cancelHop();lifeTimer.stop();glowTimer.stop();}
+        else if(interactive && isShowing()){lifeTimer.start();glowTimer.start();}
+        repaint();
+    }
+    private boolean reducedMotion(){return quiet || Accessibility.on(Accessibility.Option.REDUCE_MOTION);}
+
     private float glowPhase = 0f;
     private int lifeTick;                                  // drives the blinking and the bouncing "move me" arrow
     private final javax.swing.Timer lifeTimer = new javax.swing.Timer(150, e -> tickLife());
@@ -63,7 +72,7 @@ public final class BoardPanel extends JPanel {
     private String hoverPieceId;                           // movable hero under the mouse: its landing square is shown
     private final javax.swing.Timer glowTimer =
         new javax.swing.Timer(80, e -> {                   // 12 frames a second are enough for a slow pulse
-        	if (session != null && !Accessibility.on(Accessibility.Option.REDUCE_MOTION) &&
+        	if (session != null && !reducedMotion() &&
         	        (!session.legalPieceIds().isEmpty()
         	        || !opponentSelectionIds.isEmpty())) {
                 glowPhase += 0.24f;                        // twice the step, so the pulse keeps its speed
@@ -94,7 +103,7 @@ public final class BoardPanel extends JPanel {
 
     /** Idle animation: only the heroes that open or close their eyes are painted again, not the whole board. */
     private void tickLife() {
-        if (session == null || !isShowing() || Accessibility.on(Accessibility.Option.REDUCE_MOTION)) return;
+        if (session == null || !isShowing() || reducedMotion()) return;
         java.awt.Window window = javax.swing.SwingUtilities.getWindowAncestor(this);
         if (window != null && !window.isActive()) return;  // paused, behind a dialog or in the background
         lifeTick++;
@@ -287,7 +296,7 @@ public final class BoardPanel extends JPanel {
             List<String> squares=new ArrayList<>();
             if(before<0) { squares.add(board.castleSlot(piece.color(),piece.number())); squares.addAll(path.subList(0,now+1)); }
             else squares.addAll(path.subList(before,now+1));
-            if(Accessibility.on(Accessibility.Option.REDUCE_MOTION)) return;   // the hero is drawn at once in its new place
+            if(reducedMotion()) return;   // the hero is drawn at once in its new place
             hopPieceId=piece.id();hopSquares=squares;hopStartedAt=System.currentTimeMillis();
             // the same pace on every square (one clear step each); a long move goes faster, never longer than about 0.65 s
             hopStepMillis=Math.min(120,650.0/(squares.size()-1));
@@ -838,7 +847,7 @@ private void drawCastles(Graphics2D d, Board board,
     }
     /** 0..1 for the slow glow; a steady middle value when Reduce motion is on. */
     private float pulse() {
-        return Accessibility.on(Accessibility.Option.REDUCE_MOTION) ? .6f : (float)((Math.sin(glowPhase)+1)/2);
+        return reducedMotion() ? .6f : (float)((Math.sin(glowPhase)+1)/2);
     }
     /**
      * The square ("row,column" as on the board) where this hero lands if it is clicked now, or null
@@ -1368,7 +1377,7 @@ private void drawCastles(Graphics2D d, Board board,
         // a little life: the heroes blink now and then (each one at its own moment)
         int phase=Math.floorMod(p.id().hashCode(),40);
         paintHero(d,p.number(),Theme.player(p.color()),cx,cy,diameter,
-                (lifeTick+phase)%30==0 && !Accessibility.on(Accessibility.Option.REDUCE_MOTION),true,grow);
+                (lifeTick+phase)%30==0 && !reducedMotion(),true,grow);
     }
     /** Paints hero number {@code number} (0 knight, 1 wizard, 2 archer, 3 lancer) centred on (cx,cy); also used outside the board. */
     static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,boolean blink) {
@@ -1590,7 +1599,7 @@ private void drawCastles(Graphics2D d, Board board,
             PlayerSymbols.badge(d,p.color(),cx+diameter*.42,cy+diameter*.36,badge);
         }
         if (legal && !opponentTarget) {         // bouncing arrow: "move me!"
-            double bounce=Accessibility.on(Accessibility.Option.REDUCE_MOTION) ? 0 : Math.abs(Math.sin(lifeTick*.5));
+            double bounce=reducedMotion() ? 0 : Math.abs(Math.sin(lifeTick*.5));
             double a=diameter*.22, ay=cy-diameter*1.02-bounce*diameter*.12;
             Path2D arrow=new Path2D.Double();
             arrow.moveTo(cx-a,ay); arrow.lineTo(cx+a,ay); arrow.lineTo(cx,ay+a*1.1); arrow.closePath();
