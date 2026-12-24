@@ -160,6 +160,51 @@ public final class GameEngine {
         return new GameSession(board, players);
     }
 
+    /**
+     * Turns a new match into the team mode: nobody captures a teammate, a cheetah moved by the computer hunts
+     * everybody, and the players win or lose together. Every other rule of the board stays the same.
+     */
+    public static void releaseCheetah(GameSession session, Random random) {
+        if (session.turn() != 1 || session.dice() != null || session.cheetah() != null) {
+            throw new IllegalStateException("The cheetah joins only before a match begins");
+        }
+        session.cheetah(new CheetahHunt(session.board(), random));
+    }
+
+    /** The cheetah runs when every player has had a turn. Returns whether it has won the match. */
+    private static boolean cheetahWinsRound(GameSession session) {
+        CheetahHunt cheetah = session.cheetah();
+        List<String> caught = cheetah.run(session).caught();
+        for (String id : caught) {
+            Piece piece = session.findPiece(id);
+            session.record("The cheetah caught " + session.findPlayer(piece.color()).name() + "'s piece "
+                    + (piece.number() + 1) + ". Hearts left: " + cheetah.livesLeft() + ".");
+        }
+        if (cheetah.hasWon()) {
+            endMatch(session);
+            session.record("Game over! The cheetah won.");
+            return true;
+        }
+        cheetah.planNextRun(session);
+        return false;
+    }
+
+    /**
+     * "Opponent backward" in the team mode: the only opponent is the cheetah, so it goes back the way it came,
+     * the same number of squares as an opponent's piece would. Nobody has to choose a piece.
+     */
+    public SurpriseFeedback pushCheetahBack(GameSession session, String pieceId, Random random) {
+        Objects.requireNonNull(session.cheetah(), "cheetah");
+        session.consumeSurprise(session.findPiece(pieceId));
+        int steps = session.cheetah().goBack(session,
+                OpponentBackwardCommand.backwardDistance(random.nextInt(6) + 1));
+        String text = steps == 0 ? "Surprise: The cheetah stays where it is."
+                : steps == 1 ? "Surprise: The cheetah goes back one square!"
+                : "Surprise: The cheetah goes back " + steps + " squares!";
+        session.record(text);
+        return new SurpriseFeedback(SurpriseOutcome.OPPONENT_BACKWARD, text, null);
+    }
+
     public DiceRoll roll(GameSession session, Random random) {
         requirePhase(session, GameSession.Phase.ROLL);
         Objects.requireNonNull(random, "random");
@@ -935,8 +980,14 @@ public final class GameEngine {
 
         PlayerColor[] clockwise = PlayerColor.values();
         int currentColor = session.current().color().ordinal();
+        // A round ends when the turn comes back to the seat that opened the match, also if that player has finished.
+        boolean roundPending = session.cheetah() != null;
         for (int offset = 1; offset <= clockwise.length * 2; offset++) {
             Player player = session.findPlayer(clockwise[(currentColor + offset) % clockwise.length]);
+            if (roundPending && player == session.players().get(0)) {
+                roundPending = false;
+                if (cheetahWinsRound(session)) return;
+            }
             if (!isStillPlaying(player)) {
                 continue;
             }
@@ -1003,6 +1054,15 @@ public final class GameEngine {
 
         session.mutableRanking().add(player.color());
 
+        if (session.cheetah() != null) {       // one team, no places: the match goes on until every hero is Home
+            session.record(player.name() + " brought all four heroes Home!");
+            if (session.ranking().size() == session.players().size()) {
+                endMatch(session);
+                session.record("Game over! The team won.");
+            }
+            return;
+        }
+
         session.record(
             player.name()
             + " finished in place "
@@ -1020,11 +1080,7 @@ public final class GameEngine {
                 }
             }
 
-            session.phase(GameSession.Phase.FINISHED);
-            // The match is over: no extra roll, surprise UltraBoost roll or selectable piece is left waiting.
-            session.pendingExtraRolls(0);
-            session.ultraNextRoll(false);
-            session.mutableLegalMoves().clear();
+            endMatch(session);
 
             session.record(
                 "Game over! Winner: "
@@ -1034,6 +1090,14 @@ public final class GameEngine {
                 + "."
             );
         }
+    }
+
+    private static void endMatch(GameSession session) {
+        session.phase(GameSession.Phase.FINISHED);
+        // The match is over: no extra roll, surprise UltraBoost roll or selectable piece is left waiting.
+        session.pendingExtraRolls(0);
+        session.ultraNextRoll(false);
+        session.mutableLegalMoves().clear();
     }
 
     private static void requirePhase(
@@ -1124,7 +1188,7 @@ public final class GameEngine {
     private static List<Piece> captureTargets(GameSession session, Piece piece, String square) {
         List<Piece> captures = new ArrayList<>();
         Board board = session.board();
-        if (board.isSafe(square)) {
+        if (session.cheetah() != null || board.isSafe(square)) {   // teammates share a square
             return captures;
         }
 
