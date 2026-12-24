@@ -1,46 +1,77 @@
-# Verification on macOS · 23 December 2026
+# Release qualification · 24 December 2026
 
-[Per-class results](results.csv) · [Walkthrough](walkthrough.mp4) · [Match CSV](team-example.csv)
+**Recommendation — CONDITIONAL.** The candidate is suitable for acceptance testing on the verified configuration. Hold general release until the remaining desktop, language and accessibility checks below have been signed off.
 
-## Final result
+[Review, performance and security](REVIEW.md) · [Per-suite results](results.csv) · [Coverage by class](coverage.csv) · [Reproduction](verification/README.md) · [Walkthrough](walkthrough.mp4) · [Arabic guide](guide-ar.pdf) · [Team CSV](team-example.csv)
 
-The final two groups covered 2,103 tests. **2,098 passed, 5 Windows-only checks were skipped, and none failed.** All seven new JUnit 4 tests passed.
+## Build provenance
 
-| Final group | Tests | Passed | Failed | Skipped |
-| --- | ---: | ---: | ---: | ---: |
-| Maven Surefire, three forks, excluding the two window-activation classes | 2,086 | 2,081 | 0 | 5 |
-| JUnit Platform with desktop foreground requests, both window-activation classes | 17 | 17 | 0 | 0 |
+| Item | Evidence |
+| --- | --- |
+| Fetched test baseline | `146e7b36b26680a598833b2b3d7b29a62d541d2e` |
+| Tested source | `92c1f8257edbb169174790a4c1e2909fe990c164` |
+| Binary commit | `c5526c9426ce0c6bcade3b2a07dbeaf075d0c00b` |
+| JAR SHA-256 | `f63a2d50d29033d63e12be85c79946e9aa61792b1918de874abb4ddbbed86dff` |
+| Build | Clean single-branch local clone, JDK 23.0.2 with release 17, Ant 1.10.12, Maven 3.9.12 |
+| Runtime | Temurin Java 17, Intel macOS, graphical desktop |
 
-The five Windows checks were one each in BusySecurityFileTest, BusyGameFileTest and GameScreenLayoutTest and two file lock checks in QuestionEditWorkflowTest. The final Ant test target also passed. It covered the standalone game, AI, replay, rendering, tutorial, language, storage, and administration suites, including 1,152 capture scenarios and 2,198 AI decisions.
+The baseline passed the Java 17 diagnostic and 11 targeted tests before migration. The same 11 passed after conversion. The final totals below come from one later Surefire run. No earlier attempts, manual probes, Ant programs or simulated games are added to those totals.
 
-The class CSV uses baseline for the unmodified desktop suite, integrated for the first desktop run and final for the combined two groups. Empty fields indicate a class absent from that build. The smaller targeted reruns are excluded from the combined counts.
+All 324 Ant-compiled application classes matched their JAR entries byte for byte. The manifest selects com.cheetahludo.Main. The JAR includes SQLite JDBC and the compressed factory workbook. It loaded the three original boards and 40 questions without sibling libraries on clean-profile startup. The optional offline model tests used the matching distribution libraries and model. No network-disconnection simulation was performed.
 
-## Build and regression
+## Automated results
 
-The starting point was `92207ed` on `test`. Java 23.0.2 compiled the project for release 17. The Eclipse project retained its original m2e and JRE configuration. A clean Git export built successfully with `mvn -o -DskipTests package`. The distributed JAR came from Ant's `assemble-jar` target, using the repository's existing asset layout and local runtime dependencies.
+| Final Jupiter run | Count |
+| --- | ---: |
+| Discovered | 2,110 |
+| Passed | 2,105 |
+| Failed | 0 |
+| Errors | 0 |
+| Windows-only skips | 5 |
 
-The first restricted desktop fork exited with status 134. A headless baseline found one HeadlessException in VisualAccessibilityTest and skipped 491 tests. The desktop runs below supersede those partial runs. VisualAccessibilityTest passed all ten tests on the desktop.
+Surefire reported 134 suites in 3 min 14 s using three forks. A foreground agent requested real macOS window activation for Swing. No tests or assertions were disabled. The project declares only JUnit Jupiter 5.11.4. Seven classes were converted, including assertion message order, assumptions and temporary directories. The standalone Ant checks keep their original main methods.
 
-| Desktop run | Tests | Failures | Errors | Skips |
-| --- | ---: | ---: | ---: | ---: |
-| Original project | 2,096 | 16 | 0 | 5 |
-| Integrated project before the last adjustments and additional CSV test | 2,102 | 16 | 0 | 5 |
-| Final focused regression covering team play, database, dialog, accessibility and layout | 57 | 0 | 0 | 1 |
+The five skips were the Windows-guarded open-file checks in BusyGameFileTest and BusySecurityFileTest, the Windows-only smallest-window dice layout in GameScreenLayoutTest and the Windows-only lockedSql and lockedExcel assumptions in QuestionEditWorkflowTest. The macOS run cannot establish Windows file-lock behavior.
 
-Both unassisted runs failed the same nine TimerNoMoveBonusTest cases and seven TurnHelpTest cases while waiting for an active window. A separate JUnit Platform runner requested foreground focus through the desktop API on each frame opening, called toFront and requestFocus and executed both unchanged test classes against the packaged JAR. All 17 passed. The runner did not substitute a clock or bypass assertions. Do not add rerun counts to the initial test totals.
+JaCoCo 0.8.13 recorded **10,982 of 14,088 lines (77.95%)** and **5,746 of 8,482 branches (67.74%)**. The model D13Game covered 400/454 lines, TeamMatch 158/163, MatchStore 195/205 and DatabaseMigration 34/34. D13Mode covered only 109/551 and MatchStatistics 30/57. The packaged walkthrough and independent mixed-history checks exercise these areas separately and do not change the coverage figures.
 
-An early test tried to restore a blank database without a signed question checkpoint. The backup verifier rejected it. The corrected fixture loads the normal question repository, verifies the shared rows, preserves the key and moves the temporary live database aside before restore. The resize fixture was also corrected to use the installed board card. Both passed in the final focused regression.
+**Standalone regression.** The final Ant test-all target completed successfully in 8 min 46 s. The release checkout passed the core engine, model, workbook, replay, storage, security, tutorial and rendering checks. Those include 2,198 AI decisions, 1,152 capture scenarios, 129 AI special flows and nine human timeout cases. Two earlier attempts stopped at the missing native tokenizer described in the review. The final run also passed both continuous regular games, semantic comparisons, difficulty estimation, the editor and admin setup. The standalone admin setup fork logged a missing SQLite driver and exercised the existing file fallback. Its separate packaged Java 17 run with embedded SQLite passed without that warning. The desktop results are separate from the Jupiter totals.
 
-## Gameplay verification
+## Rules, recovery and reporting
 
-`java -jar dist/CheetahLudo.jar --check` passed. The distributed JAR has SHA-256 `e6dd07bac8225bf9ba591c010fbab646a57f841bbc379ad769113230dfe93f18`. Its manifest launches com.cheetahludo.Main. For the desktop walkthrough an external driver called that main method from a byte-identical copy of the JAR without the development classes or optional library directory. The driver used a temporary home, pressed Swing controls, enabled reduced motion and shortened the computer delay. No live player profile was used.
+- The seeded simulation played 1,000 complete matches with seeds 130000–130999 using all three partnerships and Easy, Medium, Hard and mixed computer configurations. It recorded 305,688 rolls, 241,517 actions and 15,315 question effects. The checks cover legal plans, movement bounds, capture ownership, exact progress and team victory. All 13 faces appeared. The confirmed five rule caused 66 captures of a rolling teammate by a controlled enemy hero. The separate manual-pairing fixture finished 60 matches with 17,037 rolls.
+- Fresh and existing base schema versions 1 and 2 upgraded with sample rankings and Hebrew preference intact. A future mode revision was refused. On a copy of an older team profile, the automatic v1 to v2 migration preserved all 556 frames. The combined checksum of ordered frames, match rows and question data was identical before and after. All 556 frames reopened, and SQLite returned integrity_check ok with no foreign-key violations.
+- A child JVM halted with exit 77 after updating a revision in a transaction. Reopening recovered the exact prior roll at revision 2. Tests also exercised rollback, duplicate save rejection, conflicting edits, signed backup recovery, invalid winners, damaged checkpoints and journal corruption.
+- A second JVM reopened nine prefixes of the final recording. The checked revisions were initial 1, after rolling 2, before confirmation 2, after replacement 3, AI turn 4, question 26, after answering 27, special choice 42 and victory 548. Committed properties and legal plans matched. These are reconstructed prefix fixtures. The walkthrough itself performed one complete JVM restart after saving.
+- Copies of the team profile were paired separately with the final Medium (166 frames) and Hard (121 frames) regular recordings. Each contained two completed matches, six seats and three winning seats. Imports were repeated, and the regular capture and answer metrics agreed with the recording. Moving the replay sidecar aside left the report identical and did not recreate the missing file.
+- Team reports use a mode-qualified match ID and seat number. A win rate per seat is one game’s outcome. The aggregate rate uses winning seats divided by participating seats. The original regular CSV remains independent. The team export records both winners without individual placings.
 
-The video is a silent, time-compressed sequence of 101 captured Swing frames from the run. The driver used two human seats with automatic button clicks and two Hard computer seats. It exercised the [menu](0000-menu.png), [practice](0005-practice.png), [manual setup](0010-setup.png), save and exit, a full JVM restart, [resume](0015-saved.png), [questions](0024-question.png), [moves](0071-choice.png), [team victory](0093-victory.png), [results](0096-results.png), [replay](0097-replay.png) and [regular setup](0100-regularsetup.png). It sought to the middle of the recording. A separate read restored every replay state in sequence.
+## Desktop evidence
 
-- The final match had 556 ordered frames, all 13 faces, eight seven-step splits, fourteen exchanges, nine skips and eleven actions with captures.
-- Five correct and six incorrect answers each matched the preceding question ID. The profile had 40 shared questions.
-- Maya and Noa reached 8/8. Omar and Lina had 5/8. The profile contained one completed team match, zero active checkpoints and zero regular matches. SQLite quick_check returned ok.
-- The rule simulations separately completed 60 matches across all three partnerships with 17,788 rolls. Targeted tests covered turn validation, exact finish, helper moves, captures, blockades, illegal actions, bonus cancellation and team wins.
-- The standalone SQL reference was applied twice to an in-memory SQLite instance. It retained one LUDO13 version row and integrity_check returned ok.
+The [2 min 28 s silent video](walkthrough.mp4) is a time-compressed sequence of 235 Swing window captures from the final Java 17 JAR. An external driver invoked the original main method in isolated JVMs, clicked controls, shortened computer delays and enabled reduced motion. The recording shows sampled states from start to finish. It is not a real-user study or a real-time screen recording. The driver set four names, selected a teammate, swapped colors, replaced Omar with Medium AI, saved a pending roll, exited and restarted. It selected suggested legal actions and answered questions for the remaining human seat.
 
-See [limitations](README.md#limitations) for remaining validation gaps.
+Maya and Noa finished at 8/8, Omar and Lina at 7/8. The recording held 548 ordered states, all 13 faces, 15 splits, 13 swaps, six skips and ten actions with captures. Thirteen correct and nine incorrect attempts matched the preceding question IDs. The profile held 40 questions and 40 Hebrew translations. The team checkpoint retired. Starting Regular Ludo and rolling on Medium created one separate active regular checkpoint.
+
+| Screen group | Captures |
+| --- | --- |
+| Start | [Menu](0000-menu.png) · [Mode](learn.png) · [Practice](0005-practice.png) · [Setup](0010-setup.png) |
+| Team play | [Move](0071-choice.png) · [Seven](specialSEVEN.png) · [Jack](specialJ.png) · [Question](0024-question.png) · [Feedback](feedback.png) |
+| Controls | [Settings](settings.png) · [Pause](pause.png) · [Replacement](replacement.png) · [Resume](0015-saved.png) |
+| Results | [Victory](0093-victory.png) · [All games](0096-results.png) · [Statistics](stats.png) · [Replay](0097-replay.png) |
+| Regular Ludo | [Setup](0100-regularsetup.png) · [First roll](firstroll.png) · [Board](regularboard.png) |
+| Additional packaged UI fixtures | [Hebrew menu](hebrew.png) · [Hebrew pairing](hebrewsetup.png) · [Question editor](admin.png) |
+
+The editor capture uses the packaged panel with factory data and inert callbacks. The authenticated admin workflows were tested separately. Replay testing exercised speed, seeking, forward, previous and play/pause. The SQLite checks and replay projections ran on the saved data. The regular integration suite visited every frame of the English Medium and Hebrew Hard matches.
+
+## Acceptance checklist
+
+- [x] One entry point and Java 17 JAR, original boards, shared profile and both game modes.
+- [x] Manual 2v2 setup, all three pairings, controller handoff, team outcome, seeded invariants and unchanged five rule.
+- [x] Jupiter-only project, clean desktop run, per-suite and coverage exports.
+- [x] Additive upgrades, recovery, settings persistence and read-only reporting checks on synthetic profiles.
+- [x] English and Hebrew automated fixtures, initial team summaries, live text changes, RTL, layout, contrast and reduced-motion controls.
+- [x] Question editing, translation fixtures, offline semantic comparisons and admin account restart on the tested configuration.
+- [ ] Windows and Linux desktop runs, including five Windows-specific checks, remain **NOT VERIFIED**. Apple Silicon and a fresh Eclipse IDE import were also unavailable.
+- [ ] Human first-use sessions, physical assistive devices, audio output and every display scale remain **NOT VERIFIED**.
+- [ ] Exhaustive bilingual sign-off, including system dialogs, exceptional paths and imported questions with no translation, remains **NOT VERIFIED**. English fallback remains possible.
+- [ ] No independent assertion of zero defects or full security certification. Recheck long histories, platform-specific native libraries and concurrent access on target deployments.

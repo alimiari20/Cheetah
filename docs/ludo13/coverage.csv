@@ -1,0 +1,289 @@
+GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
+JaCoCo Coverage Report,view,SecurityDashboardPage,102,701,34,14,11,116,22,16,1,13
+JaCoCo Coverage Report,view,Theme.Property,0,45,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,Dialogs,26,299,4,26,2,49,4,23,0,11
+JaCoCo Coverage Report,view,GameFrame.PlayerCard,34,953,6,64,3,99,6,36,0,7
+JaCoCo Coverage Report,view,PlayerMenuPage.HeroArtwork,6,506,1,15,2,67,2,13,1,6
+JaCoCo Coverage Report,view,BoardPanel.Hit,0,35,0,2,0,2,0,3,0,2
+JaCoCo Coverage Report,view,FirstPlayerDialog.Selection,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,FitWidthPanel,9,63,1,3,2,13,3,6,2,5
+JaCoCo Coverage Report,view,FirstPlayerDialog.new AbstractAction() {...},0,38,2,4,0,4,2,3,0,2
+JaCoCo Coverage Report,view,FirstPlayerDialog.new MouseAdapter() {...},20,9,4,0,2,1,3,1,1,1
+JaCoCo Coverage Report,view,Accessibility.Option,6,62,0,0,1,11,1,2,1,2
+JaCoCo Coverage Report,view,MenuStyle,0,143,0,6,0,32,0,14,0,11
+JaCoCo Coverage Report,view,SetupPage.ColorDotButton,6,97,3,5,0,11,3,4,0,3
+JaCoCo Coverage Report,view,D13Mode,2137,580,362,8,442,109,247,12,63,11
+JaCoCo Coverage Report,view,GameFrame.IdleTurn,0,21,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,ReplayPage,381,706,62,39,60,126,50,28,10,14
+JaCoCo Coverage Report,view,StatisticsDialog,466,0,40,0,64,0,23,0,3,0
+JaCoCo Coverage Report,view,UiKit,29,535,5,21,2,68,7,25,3,16
+JaCoCo Coverage Report,view,TeamHistory.new SwingWorker() {...},49,0,0,0,12,0,3,0,3,0
+JaCoCo Coverage Report,view,AccessibilityPanel.new WindowAdapter() {...},0,15,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,view,CaptureLab,436,0,16,0,53,0,16,0,8,0
+JaCoCo Coverage Report,view,GameFrame.PauseOverlay.new MouseMotionAdapter() {...},0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,GameFrame.PauseOverlay.new MouseAdapter() {...},0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,AccessibilityPanel.new ComponentAdapter() {...},20,9,4,0,2,1,4,1,2,1
+JaCoCo Coverage Report,view,AccessibilityPanel.new AbstractAction() {...},0,10,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,view,AccessibilityPanel.new DefaultListCellRenderer() {...},1,22,1,1,0,3,1,2,0,2
+JaCoCo Coverage Report,view,Accessibility,7,331,4,32,1,71,4,33,0,19
+JaCoCo Coverage Report,view,AdminLoginDialog,326,0,18,0,68,0,13,0,4,0
+JaCoCo Coverage Report,view,TeamHistory,883,381,55,19,168,63,55,13,27,4
+JaCoCo Coverage Report,view,AdminAccountDialog,401,0,6,0,81,0,12,0,9,0
+JaCoCo Coverage Report,view,Theme,139,483,11,19,31,84,14,37,8,27
+JaCoCo Coverage Report,view,Accessibility.Profile,0,114,0,4,0,15,0,6,0,3
+JaCoCo Coverage Report,view,MenuStyle.MenuButton,78,307,12,32,7,57,13,18,2,7
+JaCoCo Coverage Report,view,SeatButton,0,307,2,26,0,51,2,21,0,9
+JaCoCo Coverage Report,view,FirstPlayerDialog.StarterRoll,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,D13Soundscape.Cue,45,0,0,0,8,0,1,0,1,0
+JaCoCo Coverage Report,view,CaptureAnimation.Defender,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,SeatsDialog.Dot,14,38,1,1,0,9,1,4,0,4
+JaCoCo Coverage Report,view,SetupPage,0,1130,5,61,0,137,5,46,0,18
+JaCoCo Coverage Report,view,GameFrame.Marker,14,45,1,5,0,7,1,6,0,4
+JaCoCo Coverage Report,view,FamilySettings,454,58,44,0,90,13,39,3,5,3
+JaCoCo Coverage Report,view,GameFrame.PauseIcon,0,39,0,0,0,4,0,3,0,3
+JaCoCo Coverage Report,view,PlayerMenuPage,5,220,0,0,1,43,1,1,1,1
+JaCoCo Coverage Report,view,RulesDialog,146,0,0,0,28,0,5,0,5,0
+JaCoCo Coverage Report,view,D13Mode.TacticalDie,239,24,0,0,29,6,1,1,1,1
+JaCoCo Coverage Report,view,QuestionAdminPage,55,1734,18,110,3,236,23,84,5,38
+JaCoCo Coverage Report,view,AdminDashboardPage.Avatar,69,10,0,0,11,3,1,1,1,1
+JaCoCo Coverage Report,view,SeatsDialog,6,302,1,17,0,49,3,11,2,3
+JaCoCo Coverage Report,view,HistoryPage.new DefaultTableModel() {...},2,8,0,0,1,1,1,1,1,1
+JaCoCo Coverage Report,view,HistoryPage.new DefaultTableCellRenderer() {...},2,14,1,1,0,3,1,2,0,2
+JaCoCo Coverage Report,view,AdminDashboardPage,1,258,1,1,0,46,1,3,0,3
+JaCoCo Coverage Report,view,QuestionAdminPage.new DocumentListener() {...},4,14,0,0,1,2,1,3,1,3
+JaCoCo Coverage Report,view,AwayPrompt.new MouseAdapter() {...},0,6,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,QuestionAdminPage.new JList() {...},25,9,4,0,3,2,3,2,1,2
+JaCoCo Coverage Report,view,LoginSecretField,20,180,3,7,4,38,5,8,2,6
+JaCoCo Coverage Report,view,CaptureAnimation.Point,36,9,0,0,2,1,2,1,2,1
+JaCoCo Coverage Report,view,BoardPanel.HeroKey,0,30,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,SecurityDashboardPage.ActivityChart,264,13,24,0,39,1,13,1,1,1
+JaCoCo Coverage Report,view,HebrewMessages,0,46,0,0,0,5,0,6,0,6
+JaCoCo Coverage Report,view,GameFrame.Actions,7,0,0,0,6,0,6,0,6,0
+JaCoCo Coverage Report,view,Messages.new DefaultListCellRenderer() {...},2,23,1,1,0,5,1,2,0,2
+JaCoCo Coverage Report,view,TutorialWindow.new DefaultListCellRenderer() {...},30,0,2,0,5,0,3,0,2,0
+JaCoCo Coverage Report,view,TutorialWindow.new AbstractAction() {...},13,0,0,0,2,0,2,0,2,0
+JaCoCo Coverage Report,view,TextScale,3,417,9,69,0,71,9,45,0,15
+JaCoCo Coverage Report,view,BoardPanel.new MouseAdapter() {...},3,152,6,32,0,21,6,17,0,4
+JaCoCo Coverage Report,view,CapturePlayback,25,91,5,7,5,20,7,5,2,4
+JaCoCo Coverage Report,view,Dialogs.new JFileChooser() {...},0,23,0,0,0,9,0,3,0,3
+JaCoCo Coverage Report,view,CaptureAnimation,638,172,52,3,72,19,36,4,7,4
+JaCoCo Coverage Report,view,GameFrame.DieFace,0,571,2,26,0,32,2,20,0,8
+JaCoCo Coverage Report,view,QuestionDialog,79,965,18,66,10,153,18,47,2,21
+JaCoCo Coverage Report,view,MenuStyle.Page,0,149,0,8,0,25,0,10,0,6
+JaCoCo Coverage Report,view,AccessibilityPanel.Preview,160,50,14,0,28,7,10,3,2,3
+JaCoCo Coverage Report,view,D13MatchSetup.new DocumentListener() {...},4,14,0,0,2,5,1,3,1,3
+JaCoCo Coverage Report,view,D13MatchSetup.ColorDot,15,10,0,0,3,3,1,3,1,3
+JaCoCo Coverage Report,view,ReturnSummaryDialog.Row,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,D13MatchSetup.new DefaultListCellRenderer() {...},0,34,1,1,0,6,1,2,0,2
+JaCoCo Coverage Report,view,UiKit.GradientPage,0,46,0,0,0,6,0,2,0,2
+JaCoCo Coverage Report,view,D13MatchSetup.new DefaultListCellRenderer() {...},31,6,6,0,10,1,5,1,1,1
+JaCoCo Coverage Report,view,D13MatchSetup.new DefaultListCellRenderer() {...},0,49,1,1,0,6,1,2,0,2
+JaCoCo Coverage Report,view,Messages,28,296,8,44,7,61,7,37,1,17
+JaCoCo Coverage Report,view,QuestionDialog.AbsenceWatch,33,120,10,12,7,22,7,8,1,3
+JaCoCo Coverage Report,view,QuestionDialog.Absence,0,15,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,GlobalHeader,29,282,5,21,6,50,8,17,4,8
+JaCoCo Coverage Report,view,FirstPlayerDialog,85,591,7,21,9,82,11,20,5,12
+JaCoCo Coverage Report,view,FirstPlayPractice.new JList() {...},2,7,0,0,1,1,1,1,1,1
+JaCoCo Coverage Report,view,FirstPlayPractice.new AbstractAction() {...},10,6,2,0,2,1,2,1,1,1
+JaCoCo Coverage Report,view,GameFrame.PauseOverlay,23,244,4,4,0,32,6,6,3,5
+JaCoCo Coverage Report,view,CharacterAttackRenderer,951,0,49,0,102,0,38,0,12,0
+JaCoCo Coverage Report,view,QuestionDialog.Result,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,BoardPanel.HeroScale,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,GameFrame,400,5157,139,541,42,758,150,374,37,143
+JaCoCo Coverage Report,view,UiKit.Kind,0,33,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,ReturnSummaryDialog,16,454,6,30,4,67,7,20,1,6
+JaCoCo Coverage Report,view,UiKit.Brand,272,0,2,0,20,0,4,0,3,0
+JaCoCo Coverage Report,view,QuestionReviewDialog,157,214,8,3,31,33,9,3,3,3
+JaCoCo Coverage Report,view,D13MatchSetup,58,845,17,51,8,139,13,35,1,13
+JaCoCo Coverage Report,view,Activity,0,21,0,0,0,4,0,4,0,4
+JaCoCo Coverage Report,view,BeginnerGuide,179,162,34,18,27,31,27,11,5,7
+JaCoCo Coverage Report,view,Theme.new DefaultMetalTheme() {...},0,50,0,0,0,12,0,12,0,12
+JaCoCo Coverage Report,view,HistoryPage,139,941,19,45,12,126,23,36,9,18
+JaCoCo Coverage Report,view,Theme.Styles,0,9,0,0,0,2,0,1,0,1
+JaCoCo Coverage Report,view,D13Mode.new AbstractAction() {...},10,6,2,0,2,1,2,1,1,1
+JaCoCo Coverage Report,view,D13Mode.new SwingWorker() {...},59,0,2,0,16,0,4,0,3,0
+JaCoCo Coverage Report,view,D13Mode.new JList() {...},0,9,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,view,D13Mode.new ComponentAdapter() {...},14,6,2,0,3,1,2,1,1,1
+JaCoCo Coverage Report,view,FirstPlayPractice,183,985,32,58,32,210,33,38,9,16
+JaCoCo Coverage Report,view,AccessibilityPanel.AccessIcon,2,154,1,1,0,17,1,4,0,4
+JaCoCo Coverage Report,view,SubstituteChoice.new WindowAdapter() {...},0,24,0,0,0,5,0,3,0,3
+JaCoCo Coverage Report,view,SubstituteChoice.new MouseAdapter() {...},0,3,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,view,UiKit.GlassCard,0,95,0,0,0,8,0,3,0,3
+JaCoCo Coverage Report,view,D13Soundscape,541,82,55,6,81,25,42,8,6,8
+JaCoCo Coverage Report,view,SecurityDashboardPage.EventTable,70,41,21,0,19,6,16,5,1,5
+JaCoCo Coverage Report,view,AdminLoginDialog.new Object() {...},78,0,2,0,13,0,3,0,2,0
+JaCoCo Coverage Report,view,AwayPrompt,17,252,9,9,0,51,6,9,0,6
+JaCoCo Coverage Report,view,TeamBoard,206,388,21,5,39,66,19,6,8,4
+JaCoCo Coverage Report,view,SubstituteChoice,8,242,1,7,1,48,2,12,1,8
+JaCoCo Coverage Report,view,StatisticsDialog.new DefaultTableModel() {...},5,0,0,0,2,0,2,0,2,0
+JaCoCo Coverage Report,view,LoginSecretField.EyeIcon,113,0,8,0,24,0,7,0,3,0
+JaCoCo Coverage Report,view,SubstituteChoice.Face,0,35,0,0,0,9,0,3,0,3
+JaCoCo Coverage Report,view,GameFrame.new ComponentAdapter() {...},0,13,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,view,GameFrame.new JPanel() {...},0,10,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,view,GameFrame.new AbstractAction() {...},4,9,0,0,0,1,1,1,1,1
+JaCoCo Coverage Report,view,SetupDialog.Config,16,69,5,7,3,10,6,3,1,2
+JaCoCo Coverage Report,view,FirstPlayPractice.PracticeRandom,4,47,2,2,1,3,2,2,0,2
+JaCoCo Coverage Report,view,AdminLoginDialog.1Attempt.new SwingWorker() {...},142,0,8,0,27,0,7,0,3,0
+JaCoCo Coverage Report,view,BoardPanel,662,8664,125,575,79,775,110,344,4,86
+JaCoCo Coverage Report,view,FirstPlayerDialog.RollCard,37,837,11,43,0,47,7,23,0,3
+JaCoCo Coverage Report,view,AccessibilityPanel.SwitchIcon,194,10,10,0,21,3,6,3,1,3
+JaCoCo Coverage Report,view,SetupDialog,316,0,12,0,42,0,9,0,3,0
+JaCoCo Coverage Report,view,GlobalHeader.ThemeSwitch,0,239,0,12,0,29,0,8,0,2
+JaCoCo Coverage Report,view,PlayerSymbols,26,554,9,26,10,78,9,25,2,9
+JaCoCo Coverage Report,view,SetupPage.new JPanel() {...},0,17,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,view,GameFrame.ClockRow,0,149,2,16,0,16,2,9,0,2
+JaCoCo Coverage Report,view,AccessibilityPanel,69,1195,24,50,12,242,27,54,3,41
+JaCoCo Coverage Report,view,Theme.Tone,0,219,0,2,0,28,0,5,0,4
+JaCoCo Coverage Report,view,TutorialWindow,1950,0,180,0,328,0,136,0,39,0
+JaCoCo Coverage Report,view,UiKit.GlowButton,2,114,2,10,0,16,2,9,0,5
+JaCoCo Coverage Report,view,GameFrame.BoardGuide,0,230,0,10,0,22,0,8,0,3
+JaCoCo Coverage Report,view,SubstituteChoice.LevelButton,2,234,1,5,0,41,1,8,0,6
+JaCoCo Coverage Report,view,SetupPage.FormCard,0,22,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,view,Messages.Template,3,128,1,9,1,20,1,10,0,6
+JaCoCo Coverage Report,view,Accessibility.Size,6,169,0,8,1,15,1,9,1,5
+JaCoCo Coverage Report,database,MatchStore,155,1409,54,132,10,195,52,58,0,17
+JaCoCo Coverage Report,database,ProfileSync,27,238,14,26,1,51,10,20,0,10
+JaCoCo Coverage Report,database,QuestionStore,25,440,17,43,2,66,15,25,0,10
+JaCoCo Coverage Report,database,ProfileData.DamagedCheckpoint,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,database,QuestionStore.Snapshot,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,database,ProfileData,7,467,3,29,1,67,3,20,0,7
+JaCoCo Coverage Report,database,DatabaseException,0,5,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,database,DatabaseManager,25,310,4,16,3,66,4,23,0,17
+JaCoCo Coverage Report,database,DatabaseBackup,85,834,31,73,11,149,31,32,0,11
+JaCoCo Coverage Report,database,ProfileData.Checkpoint,1,183,2,8,0,34,2,10,0,7
+JaCoCo Coverage Report,database,DatabaseInitializer,0,59,0,6,0,17,0,4,0,1
+JaCoCo Coverage Report,database,DatabaseMigration,5,157,4,16,0,34,4,10,0,4
+JaCoCo Coverage Report,controller,GameController.QuestionSave,0,18,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,controller,TutorialPlayback.Frame,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,controller,GameController.new SwingWorker() {...},40,367,19,43,4,56,15,21,0,5
+JaCoCo Coverage Report,controller,GameController.new SwingWorker() {...},103,0,10,0,15,0,8,0,3,0
+JaCoCo Coverage Report,controller,GameController.new SwingWorker() {...},20,50,3,3,5,7,3,3,0,3
+JaCoCo Coverage Report,controller,GameController.new SwingWorker() {...},4,60,2,2,2,11,2,3,0,3
+JaCoCo Coverage Report,controller,GameController.QuestionOperation,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,controller,GameController,517,2463,125,299,135,547,122,199,20,89
+JaCoCo Coverage Report,controller,GameController.WriteResult,0,21,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,controller,TutorialPlayback,4,165,2,12,0,33,2,14,0,9
+JaCoCo Coverage Report,security,AdminAuthService,46,508,14,42,8,96,14,40,0,26
+JaCoCo Coverage Report,security,AdminCredentialRepository.Credentials,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,AdminCredentialRepository,51,507,17,41,8,89,16,30,0,17
+JaCoCo Coverage Report,security,AdminAudit.Event,0,15,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,AdminAudit,6,194,3,23,1,37,4,19,1,9
+JaCoCo Coverage Report,security,AdminLockoutRepository.LockoutState,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,AdminAudit.Type,0,33,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,AdminAudit.Method,0,21,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,AdminLockoutRepository,22,186,6,14,5,33,6,9,0,5
+JaCoCo Coverage Report,security,AdminSetup,147,0,20,0,42,0,14,0,4,0
+JaCoCo Coverage Report,security,AdminSession,0,100,2,14,0,24,2,17,0,11
+JaCoCo Coverage Report,security,AdminAudit.Snapshot,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,AdminCredentialRepository.Account,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,SecurityEventRepository,6,224,3,15,4,32,3,12,0,6
+JaCoCo Coverage Report,security,AdminAudit.Statistics,0,39,0,2,0,3,0,4,0,3
+JaCoCo Coverage Report,security,AdminAuthService.Factor,0,34,0,2,0,6,0,4,0,3
+JaCoCo Coverage Report,security,AdminAuthService.AttemptStatus,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,security,SecurityProjection,25,333,10,26,3,52,10,15,0,7
+JaCoCo Coverage Report,security,AdminEmailRepository,59,146,8,6,16,35,9,8,2,8
+JaCoCo Coverage Report,com.cheetahludo,Main,341,72,43,9,79,15,29,5,6,2
+JaCoCo Coverage Report,model,SpecialSquareGenerator.Placement,0,39,0,0,0,4,0,4,0,4
+JaCoCo Coverage Report,model,GameSession.TurnState,0,74,0,6,0,4,0,6,0,3
+JaCoCo Coverage Report,model,BundledQuestionTranslations.Entry,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,Replay.Participant,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,ReturnSummary,1,369,8,57,0,40,8,30,0,4
+JaCoCo Coverage Report,model,GameEngine.MoveBlock,0,45,0,0,0,2,0,1,0,1
+JaCoCo Coverage Report,model,TeamMatch,24,1008,13,77,5,158,14,48,1,16
+JaCoCo Coverage Report,model,DiceStrategies,0,23,0,3,0,5,0,4,0,2
+JaCoCo Coverage Report,model,TutorialScript.Move,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,BoardFactory.EasyBoardFactory,0,18,0,0,0,4,0,3,0,3
+JaCoCo Coverage Report,model,PlayerColor,0,40,0,0,0,3,0,2,0,2
+JaCoCo Coverage Report,model,BoardFactory.MediumBoardFactory,0,51,0,0,0,9,0,3,0,3
+JaCoCo Coverage Report,model,D13Game.Landing,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,QuestionRepository,191,1497,52,184,32,244,51,109,1,41
+JaCoCo Coverage Report,model,IdleWatch.Signal,0,21,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,Piece.State,0,27,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,DiceProfile,0,131,0,10,0,22,0,13,0,8
+JaCoCo Coverage Report,model,FirstPlayerSelection,0,251,0,28,0,43,0,27,0,13
+JaCoCo Coverage Report,model,SurpriseCommand.Result,0,25,0,0,0,4,0,4,0,4
+JaCoCo Coverage Report,model,AiLevel,0,71,0,6,0,12,0,10,0,6
+JaCoCo Coverage Report,model,IdleWatch,0,78,0,8,0,18,0,10,0,6
+JaCoCo Coverage Report,model,GameEvent.QuestionAnswered,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,FirstPlayerSelection.Result,0,21,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,GameEngine.OpponentBackwardSelection,0,15,0,0,0,3,0,1,0,1
+JaCoCo Coverage Report,model,D13Game.Action,0,47,0,2,0,6,0,5,0,4
+JaCoCo Coverage Report,model,Board,23,313,9,25,4,61,9,25,0,17
+JaCoCo Coverage Report,model,D13Game,339,2760,93,424,54,400,86,246,5,62
+JaCoCo Coverage Report,model,QuestionRepository.GameplayQuestions,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,EasyDiceStrategy,0,8,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,model,TutorialScript.Text,0,17,0,2,0,2,0,3,0,2
+JaCoCo Coverage Report,model,GameEngine.MoveFeedback,0,21,0,0,0,3,0,1,0,1
+JaCoCo Coverage Report,model,QuestionRepository.PublicationPendingException,5,0,0,0,2,0,1,0,1,0
+JaCoCo Coverage Report,model,TutorialScript.Visual,0,93,0,0,0,3,0,1,0,1
+JaCoCo Coverage Report,model,BoostDiceStrategy,0,10,0,0,0,3,0,3,0,3
+JaCoCo Coverage Report,model,CaptureScenario.Direction,78,0,0,0,4,0,2,0,2,0
+JaCoCo Coverage Report,model,ReturnToCastleCommand,0,18,0,0,0,7,0,2,0,2
+JaCoCo Coverage Report,model,QuestionAnalysis,44,731,16,95,6,112,13,65,0,19
+JaCoCo Coverage Report,model,MatchStatistics,190,164,17,13,27,30,10,9,1,3
+JaCoCo Coverage Report,model,TutorialScript.Shot,96,118,15,13,13,14,10,8,1,3
+JaCoCo Coverage Report,model,CaptureMove.Before,13,125,2,12,1,19,2,11,0,6
+JaCoCo Coverage Report,model,SurpriseFeedbackText,5,41,1,7,1,7,1,6,0,1
+JaCoCo Coverage Report,model,QuestionAnalysis.DifficultySuggestion,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,Difficulty,0,70,0,0,0,16,0,8,0,8
+JaCoCo Coverage Report,model,TutorialScript,18,874,1,3,1,94,2,14,1,13
+JaCoCo Coverage Report,model,Replay.Kind,0,57,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,GameSession.Phase,0,21,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,CaptureMove,0,82,0,10,0,14,0,7,0,2
+JaCoCo Coverage Report,model,BundledQuestionTranslations.Catalog,0,3,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,LoseNextTurnCommand,0,20,0,0,0,6,0,2,0,2
+JaCoCo Coverage Report,model,BundledQuestionTranslations,29,178,6,16,9,28,6,9,0,4
+JaCoCo Coverage Report,model,CaptureScenario,200,0,16,0,22,0,11,0,3,0
+JaCoCo Coverage Report,model,MatchStatistics.Seat,0,30,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,GameSession.OpponentSelection,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,BoardRepository,28,222,4,14,5,47,4,15,0,7
+JaCoCo Coverage Report,model,GameEngine,77,2138,38,296,12,514,37,185,0,54
+JaCoCo Coverage Report,model,D13Game.Face,0,114,0,2,0,20,0,4,0,3
+JaCoCo Coverage Report,model,QuestionTranslation,0,259,4,34,0,37,4,23,0,8
+JaCoCo Coverage Report,model,SurpriseOutcome,0,70,0,10,0,10,0,7,0,2
+JaCoCo Coverage Report,model,Replay.Motion,0,15,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,Replay.Frame,0,69,0,0,0,7,0,1,0,1
+JaCoCo Coverage Report,model,GameEngine.SurpriseFeedback,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,SpecialSquareGenerator,0,270,0,26,0,45,0,25,0,12
+JaCoCo Coverage Report,model,SurpriseCommands,0,51,0,6,0,8,0,7,0,2
+JaCoCo Coverage Report,model,DiceStrategy,0,12,0,2,0,4,0,3,0,2
+JaCoCo Coverage Report,model,DiceRoll,0,54,0,8,0,4,0,7,0,3
+JaCoCo Coverage Report,model,QuestionEmbeddings,61,674,17,32,10,85,17,14,0,6
+JaCoCo Coverage Report,model,GameSession,45,1554,28,156,4,295,28,146,0,82
+JaCoCo Coverage Report,model,HistoryRepository,86,1634,37,187,11,256,35,116,1,38
+JaCoCo Coverage Report,model,ReplayRepository,257,1907,59,165,29,303,55,92,2,33
+JaCoCo Coverage Report,model,ReplayRecorder,4,504,1,43,0,71,1,37,0,16
+JaCoCo Coverage Report,model,QuestionAnalysis.Match,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,GameEngine.SurpriseExecution,5,24,2,2,1,8,2,2,0,2
+JaCoCo Coverage Report,model,Board.Position,6,34,2,2,1,6,2,2,0,2
+JaCoCo Coverage Report,model,QuestionFileProtection,141,400,26,32,25,81,22,28,2,19
+JaCoCo Coverage Report,model,QuestionWorkbook,15,523,12,36,0,77,12,25,0,12
+JaCoCo Coverage Report,model,GameEvent.TokenMoved,0,18,0,0,0,3,0,1,0,1
+JaCoCo Coverage Report,model,OfflineQuestionEdit,16,106,3,3,4,12,3,4,0,4
+JaCoCo Coverage Report,model,QuestionWorkbookStore,125,1250,43,177,25,266,37,104,0,31
+JaCoCo Coverage Report,model,QuestionTranslation.Alignment,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,QuestionAnalysis.DuplicateCheck,0,9,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,DirectFinishCommand,0,25,0,0,0,8,0,2,0,2
+JaCoCo Coverage Report,model,QuestionBank.Presentation,0,21,0,0,0,4,0,2,0,2
+JaCoCo Coverage Report,model,D13Game.Leg,0,12,0,0,0,1,0,1,0,1
+JaCoCo Coverage Report,model,UltraBoostDiceStrategy,0,10,0,0,0,3,0,3,0,3
+JaCoCo Coverage Report,model,OpponentBackwardCommand,5,43,2,2,0,10,2,3,0,3
+JaCoCo Coverage Report,model,Replay.Answer,5,29,3,5,1,4,3,2,0,1
+JaCoCo Coverage Report,model,BoardFactory.HardBoardFactory,0,84,0,0,0,14,0,3,0,3
+JaCoCo Coverage Report,model,GameSession.PendingQuestion,0,30,0,0,0,9,0,2,0,2
+JaCoCo Coverage Report,model,Player,0,79,0,6,0,14,0,12,0,9
+JaCoCo Coverage Report,model,BoardFactory,0,61,0,3,0,11,0,6,0,4
+JaCoCo Coverage Report,model,TeamMatch.BoardBytes,6,10,0,0,2,2,0,2,0,2
+JaCoCo Coverage Report,model,HistoryRepository.Entry,10,44,0,0,2,5,1,2,1,2
+JaCoCo Coverage Report,model,BackwardThreeCommand,0,26,0,0,0,7,0,2,0,2
+JaCoCo Coverage Report,model,AdminStateStore,5,128,3,9,1,21,3,7,0,4
+JaCoCo Coverage Report,model,Replay,22,329,25,35,4,45,25,10,0,5
+JaCoCo Coverage Report,model,Piece,5,117,2,9,0,22,2,14,0,10
+JaCoCo Coverage Report,model,BundledQuestionVersions,6,149,0,6,2,19,0,9,0,6
+JaCoCo Coverage Report,model,Question,12,127,4,21,0,16,4,17,0,8
+JaCoCo Coverage Report,model,Board.Cell,0,30,0,0,0,2,0,2,0,2
+JaCoCo Coverage Report,model,QuestionAnalysis.new LinkedHashMap() {...},2,15,1,1,0,2,1,2,0,2
+JaCoCo Coverage Report,model,AiMoveStrategy,31,604,12,87,3,99,11,61,0,20
+JaCoCo Coverage Report,model,QuestionBank,80,292,10,18,11,40,6,21,1,12
+JaCoCo Coverage Report,model,UltraBoostCommand,0,15,0,0,0,6,0,2,0,2
+JaCoCo Coverage Report,storage,FileReplacement,22,17,2,0,11,3,2,1,1,1
