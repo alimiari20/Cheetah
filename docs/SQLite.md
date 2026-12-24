@@ -8,7 +8,7 @@ reported by the diagnostic. The desktop logs the error and retains the file repo
 
 Run `ant prepare-question-ai` on a connected build machine to populate the existing
 asset cache, including Xerial SQLite JDBC 3.49.1.0. Run `ant clean jar` and distribute the
-entire dist directory. The JAR manifest resolves the driver from lib. Maven package
+entire dist directory. The Ant JAR embeds SQLite. Its manifest locates the optional analysis libraries under lib. Maven package
 also copies runtime dependencies to target/lib. The existing offline semantic model
 must still be provisioned alongside the executable. Eclipse uses the Maven classpath.
 Use a disposable home and run `java -Duser.home=/path/to/empty/profile -jar dist/CheetahLudo.jar --check`
@@ -128,4 +128,4 @@ A conflicting authenticated workbook or missing key prevents that snapshot from 
 
 ## Team matches
 
-DatabaseInitializer calls DatabaseMigration.teams inside the existing profile transaction. The LUDO13 entry in mode_versions tracks this additive schema independently of the base profile. See the [migration SQL](ludo13/V1.sql) and the [team ERD and state format](ludo13/README.md#storage). Opening the application performs the upgrade automatically.
+DatabaseInitializer calls DatabaseMigration.teams inside the existing profile transaction. The LUDO13 entry in mode_versions tracks this additive schema independently of the base profile. See the [mode v1](ludo13/V1.sql), [mode v2](ludo13/V2.sql), [full SQL schema](ludo13/schema.sql) and the [team ERD and state format](ludo13/README.md#storage). Opening the application performs the upgrade automatically.

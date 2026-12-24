@@ -27,3 +27,9 @@ Java 17+, import into Eclipse and run `src/com/cheetahludo/Main.java`. Running `
 ## Ludo 13
 
 The [team mode guide](ludo13/README.md) describes the additional GameFrame card, turn lifecycle, storage, replay, and verification. GameController and GameEngine continue to run Regular Ludo. D13Mode coordinates team play using the same board renderer and question dialog. TeamMatch owns persistence metadata and D13Game computes legal actions.
+
+### Results and recovery
+
+HistoryPage keeps regular and team rows in separate model ranges. A date sorter presents a single completion timeline and converts selections back into model rows before replay. MatchStatistics reads the regular recording from SQLite first and decodes without repairing files. It folds completed team frame counters by immutable seat. Display names are labels. A shared victory creates two winning seat results and one team win.
+
+TeamMatch freezes the current question, controller map, membership and turn state. MatchStore checks the result against actual home positions, then commits a revision and checkpoint atomically. Reads compare the final revision and winner against team_matches. The latest verified journal frame survives damage to the redundant checkpoint. Invalid journal data causes an error. Replay uses the saved state and never advances the live match. FamilySettings shares Theme preferences and ProfileSync with the original game.

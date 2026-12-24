@@ -1,8 +1,8 @@
-# Cheetah Ludo — Prototype GUI Edition (Java Swing + MVC)
+# Cheetah Ludo
 
-A playable, editable **cross-platform Java 17+ desktop game** for **Eclipse IDE**. The interface is based on the 24-page `Prototype_Cheetah.pdf` reference: royal-blue background, yellow calls to action, colorful Ludo board, and interactive views for the main menu, setup, first-player roll, gameplay, questions, surprises, history and question administration.
+Run `java -jar dist/CheetahLudo.jar` with a Java 17+ graphical runtime. **New Game** opens Regular Ludo. **Ludo 13** opens practice, manual 2v2 setup and saved team matches. Both modes use the same local SQLite profile. Keep your existing profile directory and its keys when upgrading.
 
-This is a **native Swing GUI**. It is not React, JavaFX, a browser page, or a static PDF screenshot. It uses standard Java only and the same source/JAR works on **Windows 10/11, macOS Intel and Apple Silicon**, and Linux when Java 17+ and a graphical desktop are present.
+[Release evidence and acceptance](docs/ludo13/TESTING.md) · [Rules and controls](docs/ludo13/README.md) · [دليل المبتدئين](docs/ludo13/guide-ar.pdf) · [Automated walkthrough](docs/ludo13/walkthrough.mp4) · [Database](docs/SQLite.md)
 
 ## How to RUN the actual game
 
@@ -10,7 +10,7 @@ This is a **native Swing GUI**. It is not React, JavaFX, a browser page, or a st
 
 1. Extract the complete project folder. If you imported an older version previously, **do not click its Run button**; select the new `Main.java` file and run that instead.
 2. Open **Eclipse IDE for Java Developers**.
-3. **File → Import → General → Existing Projects into Workspace**.
+3. **File → Import → Maven → Existing Maven Projects**.
 4. Select the folder containing `.project`, choose **Cheetah**, and click **Finish**.
 5. Make sure **Project → Build Automatically** is checked and Eclipse has JDK 17 or newer.
 6. Open `src/com/cheetahludo/Main.java`, right-click → **Run As → Java Application**.
@@ -55,7 +55,7 @@ java -jar dist/CheetahLudo.jar
 | Surprise Square | Modal explaining the random effect; outcome applied in game engine |
 | Player replacement (bonus) | The AI plays for a human who steps away or does not react, and a summary tells them what happened: `docs/PLAYER_REPLACEMENT.md` |
 | Match Complete | Winner and final ranking dialogue, local history save |
-| Game History | Completed games table, individual ranking details and Export CSV |
+| Game History | Chronological mode filters, individual or team results, statistics, replay and CSV |
 | Question Administration | Search questions, add/edit/delete, Unicode support, local persistence; enforces **at least 30 questions** and at least one question per difficulty |
 
 ### Limits versus the prototype PDF
@@ -89,7 +89,7 @@ The 40 original Excel questions are bundled. Your locally edited question bank i
 - **Model**: `src/model/` — game state, boards, turns, dice, moves, rules, piece captures, questions.
 - **Controller**: `src/controller/GameController.java` — user actions and modal orchestration.
 - **View / GUI**: `src/view/` — every screen and widget, with shared styles in `Theme.java` and `UiKit.java`.
-- **Repositories**: `src/model/` (HistoryRepository, QuestionRepository) — local CSV match history and question bank persistence.
+- **Repositories**: `src/model/` (HistoryRepository, QuestionRepository) — SQLite profile with CSV and workbook compatibility.
 
 ### Change the look
 
@@ -133,7 +133,7 @@ Distribute `dist/CheetahLudo.jar` with its sibling `dist/lib/` and `dist/model/`
 Include both companion directories in the delivered package. Git ignores these generated assets.
 Ant runs the standalone regression and question-model tests before packaging. Run
 `ant test-semantic-desktop` on a graphical desktop to also exercise the real editor buttons.
-To run the JUnit board-generation and existing standalone tests together, use `mvn test`.
+To run Jupiter 5 and the independent standalone regressions together, use `mvn test`.
 In Eclipse, use **Maven → Update Project** after pulling in the dependencies, and run
 `ant prepare-question-ai` from the project root to provision the model for launches from Eclipse.
 
@@ -153,19 +153,13 @@ Other platforms require compatible native libraries and a matching model variant
 ant run
 ```
 
-The GUI and modal flow were also tested on a virtual desktop: main menu → setup → first-player competition → four-player game, and answering/applying a question. That is not a substitute for direct testing on your specific Windows or Mac machines.
+### Platform-specific question analysis
 
-## GUI preview images
+Intel macOS builds use DJL 0.29.0 for its bundled x86_64 tokenizer. Other platforms retain DJL 0.33.0. Maven and Ant select the version at build time. For offline analysis use the matching model and libraries generated together with the JAR. After switching platforms run the preparation and assembly steps on the target platform. The standalone JAR can launch both games, use SQLite and compare exact question text without the optional model.
 
-View these files in `docs/screenshots/`:
+## Current screens
 
-- `01-main-menu.png`
-- `02-setup.png`
-- `03-first-player.png`
-- `04-game-hard.png`
-- `05-question.png`
-- `06-game-history.png`
-- `07-question-admin.png`
+See the [packaged walkthrough and screenshots](docs/ludo13/TESTING.md#desktop-evidence). The older images in docs/screenshots are historical design references.
 
 More mapping detail: `docs/PROTOTYPE_UI_MAPPING.md`.
 
