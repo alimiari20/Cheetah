@@ -68,7 +68,8 @@ final class QuestionEmbeddings {
                 ? List.of("libwinpthread-1.dll","libgcc_s_seh-1.dll","libstdc++-6.dll",library)
                 : List.of(library);
         Path cache=((Path) utils.getMethod("getCacheDir").invoke(null))
-                .resolve("cheetah-question-tokenizer-0.33.0").resolve(platform);
+                .resolve("cheetah-question-tokenizer-" + (platform.equals("osx-x86_64") ? "0.29.0" : "0.33.0"))
+                .resolve(platform);
         Files.createDirectories(cache);
         // Resolve JNI directly from the tokenizer JAR when it is reached through the app manifest.
         for(String file:files) {

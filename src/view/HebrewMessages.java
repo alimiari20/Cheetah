@@ -365,6 +365,9 @@ public final class HebrewMessages extends ListResourceBundle {
         DURATION=>משך
         Choose a match to view final rankings.=>בחרו משחק כדי לראות את הדירוג הסופי.
         COMPLETED MATCHES  •  {0}=>משחקים שהסתיימו • {0}
+        Back=>חזרה
+        Ready to roll=>מוכן להטלה
+        13 equally likely outcomes=>13 תוצאות בהסתברות שווה
         ← BACK=>חזרה →
         Completed games  •  Ranking and match results=>משחקים שהסתיימו • דירוג ותוצאות
         EXPORT CSV ↗=>ייצוא CSV ↗
