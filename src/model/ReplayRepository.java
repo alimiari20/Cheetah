@@ -110,6 +110,15 @@ public final class ReplayRepository {
         database.MatchStore.record(db,entry,replay.get(),bytes,hebrew);
     }
 
+    // Reporting is read-only. Never repair a sidecar or consult a newer translation here.
+    Optional<Replay> forReport(database.DatabaseManager db, HistoryRepository.Entry entry) throws IOException {
+        byte[] recording = database.MatchStore.recording(db,entry.gameId());
+        if(recording!=null) return decode(entry,new ByteArrayInputStream(recording),false);
+        Path source = path(entry.gameId());
+        if(!Files.isRegularFile(source,LinkOption.NOFOLLOW_LINKS))return Optional.empty();
+        return decode(entry,Files.newInputStream(source,LinkOption.NOFOLLOW_LINKS),false);
+    }
+
     public Optional<Replay> load(HistoryRepository.Entry entry) {
         if (entry.gameId() <= 0) return Optional.empty();
         Path source = path(entry.gameId());

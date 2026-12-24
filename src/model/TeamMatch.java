@@ -57,6 +57,16 @@ public final class TeamMatch {
     }
     var m = new TeamMatch(names, colors, teams, ai);
     m.game.restoreState(p);
+    boolean finished = m.game.finished();
+    if (!(finished ? "COMPLETED" : "ACTIVE").equals(p.getProperty("status"))
+        || finished != p.containsKey("winner")
+        || finished
+            && !Integer.toString(m.game.teamOf(m.game.winners().get(0)))
+                .equals(p.getProperty("winner")))
+      throw new IllegalArgumentException("Inconsistent team result");
+    for (Player player : m.game.session().players())
+      if (player.finishedCount() != Integer.parseInt(p.getProperty("home" + player.color())))
+        throw new IllegalArgumentException("Inconsistent home count");
     p.forEach(
         (key, value) -> {
           String k = key.toString();

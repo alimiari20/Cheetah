@@ -212,6 +212,8 @@ public final class MatchStore {
     }
 
     public static void appendTeam(DatabaseManager db, Properties frame, byte[] board) throws java.io.IOException {
+        frame=(Properties)frame.clone();
+        TeamMatch.restore(frame);
         var stream=new java.io.ByteArrayOutputStream();
         frame.store(stream,null);
         byte[] state=stream.toByteArray();
@@ -243,10 +245,10 @@ public final class MatchStore {
         return db.read(c->{
             String query=replay!=null?"SELECT state,digest,match_id,revision FROM team_frames WHERE match_id=? ORDER BY revision":
               completed?"""
-              SELECT f.state,f.digest,m.id,m.revision FROM team_matches m LEFT JOIN team_frames f
+              SELECT f.state,f.digest,m.id,m.revision,m.winner FROM team_matches m LEFT JOIN team_frames f
               ON m.id=f.match_id AND m.revision=f.revision WHERE m.winner IS NOT NULL ORDER BY m.finished DESC""":
               """
-              SELECT f.state,f.digest,m.id,m.revision FROM team_matches m LEFT JOIN team_frames f
+              SELECT f.state,f.digest,m.id,m.revision,m.winner FROM team_matches m LEFT JOIN team_frames f
               ON m.id=f.match_id AND m.revision=f.revision WHERE m.winner IS NULL ORDER BY m.started DESC""";
             List<Properties> result=new ArrayList<>();
             try(var s=c.prepareStatement(query)){
@@ -265,14 +267,19 @@ public final class MatchStore {
                         if(!rows.getString(3).equals(p.getProperty("id")) ||
                            !Integer.toString(rows.getInt(4)).equals(p.getProperty("revision")))
                             throw new SQLException("Mismatched team frame");
+                        if(replay==null){
+                            if(!Objects.equals(rows.getString(5),p.getProperty("winner")))throw new SQLException("Result mismatch");
+                            try{TeamMatch.restore(p);}
+                            catch(RuntimeException invalid){throw new SQLException("Invalid team result",invalid);}
+                        }
                         result.add(p);
                     }
                 }
             }
-            if(replay!=null && (result.isEmpty() || !result.get(result.size()-1).containsKey("winner"))) {
-                try(var check=c.prepareStatement("SELECT revision FROM team_matches WHERE id=?")){
+            if(replay!=null) {
+                try(var check=c.prepareStatement("SELECT revision,winner FROM team_matches WHERE id=?")){
                     check.setString(1,replay);
-                    try(var r=check.executeQuery()){if(!r.next()||r.getInt(1)!=result.size())throw new SQLException("Incomplete recording");}
+                    try(var r=check.executeQuery()){if(!r.next()||result.isEmpty()||r.getInt(1)!=result.size()||!Objects.equals(r.getString(2),result.get(result.size()-1).getProperty("winner")))throw new SQLException("Incomplete recording");}
                 }
             }
             return result;

@@ -71,4 +71,19 @@ public class TeamRecoveryTest {
         });
     assertThrows(DatabaseException.class, () -> MatchStore.teams(upgraded, false, null));
   }
+
+  @Test
+  void invalidResultCannotReplaceAnActiveMatch() throws Exception {
+    var db = new DatabaseManager(folder);
+    var match = TeamPersistenceTest.fresh();
+    var bank = new QuestionBank(new Random(1));
+    var start = match.frame("Start", bank);
+    TeamMatch.save(db, start);
+    var forged = match.frame("False result", bank);
+    forged.setProperty("winner", "2");
+    forged.setProperty("status", "COMPLETED");
+    assertThrows(IllegalArgumentException.class, () -> TeamMatch.save(db, forged));
+    assertEquals(List.of(start), MatchStore.teams(db, false, null));
+    assertTrue(MatchStore.teams(db, true, null).isEmpty());
+  }
 }

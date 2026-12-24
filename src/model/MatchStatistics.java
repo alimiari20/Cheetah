@@ -32,7 +32,7 @@ public record MatchStatistics(int games, long averageMillis, List<Seat> seats) {
       for (var entry : MatchStore.history(db)) {
         games++;
         elapsed += entry.seconds() * 1000;
-        var replay = repository.load(entry);
+        var replay = repository.forReport(db,entry);
         if (replay.isPresent()) rows.addAll(regular(entry.gameId(), replay.get()));
         else
           for (int i = 0; i < entry.players(); i++)
