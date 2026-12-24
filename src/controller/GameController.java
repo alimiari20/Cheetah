@@ -162,8 +162,11 @@ public final class GameController
         questions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
         session = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
 
+        if (config.cheetah()) GameEngine.releaseCheetah(session, random);
+
         closeCheckpoint();
-        checkpoint = history.checkpoint(session);
+        // The history knows only matches with a winner and a loser, so a team match is not stored there yet.
+        checkpoint = config.cheetah() ? null : history.checkpoint(session);
         matchSaved = false;
         handledCompletion = null;
         playerControls.clear();
@@ -1291,6 +1294,19 @@ private void resolveSpecial(
 } else if ("surprise".equals(square.symbol())) {
     SurpriseOutcome outcome = SurpriseOutcome.draw(random);
 
+    if (outcome == SurpriseOutcome.OPPONENT_BACKWARD && session.cheetah() != null) {
+        String message = engine.pushCheetahBack(session, pieceId, random).message();
+        recorder.record(Replay.Kind.SURPRISE, null, null, outcome, 0);
+        refresh();
+        resolvingDialog = true;
+        try {
+            view.showSurprise(message, effectControl(piece.color()).automated());
+        } finally {
+            resolvingDialog = false;
+        }
+        return;
+    }
+
     if (outcome == SurpriseOutcome.OPPONENT_BACKWARD) {
         var selection = engine.beginOpponentBackward(session, pieceId, random);
         int die = selection.die();
@@ -1351,6 +1367,12 @@ private void resolveSpecial(
         if (session.phase() != GameSession.Phase.FINISHED || matchSaved || handledCompletion == session) return;
         // Claim this completion before a modal retry dialog can dispatch another callback.
         handledCompletion = session;
+        if (session.cheetah() != null) {
+            view.stopObservingSession();
+            view.showTeamEnd(session, awaySince.keySet().stream().map(this::summaryFor)
+                    .filter(ReturnSummary::hasNews).toList());
+            return;
+        }
 
         String info;
         while (true) {
