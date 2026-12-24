@@ -11,7 +11,8 @@
 | Fetched test baseline | `146e7b36b26680a598833b2b3d7b29a62d541d2e` |
 | Tested source | `92c1f8257edbb169174790a4c1e2909fe990c164` |
 | Binary commit | `c5526c9426ce0c6bcade3b2a07dbeaf075d0c00b` |
-| JAR SHA-256 | `f63a2d50d29033d63e12be85c79946e9aa61792b1918de874abb4ddbbed86dff` |
+| JAR SHA-256 (qualification build) | `f63a2d50d29033d63e12be85c79946e9aa61792b1918de874abb4ddbbed86dff` |
+| JAR SHA-256 (current, localization update) | `4b951b0e3144cabe6496be0926ab398073eae5435ec961f8a25e41d72ac8a16d`, see [English and Hebrew localization](#english-and-hebrew-localization--24-december-2026) |
 | Build | Clean single-branch local clone, JDK 23.0.2 with release 17, Ant 1.10.12, Maven 3.9.12 |
 | Runtime | Temurin Java 17, Intel macOS, graphical desktop |
 
@@ -63,6 +64,84 @@ Maya and Noa finished at 8/8, Omar and Lina at 7/8. The recording held 548 order
 
 The editor capture uses the packaged panel with factory data and inert callbacks. The authenticated admin workflows were tested separately. Replay testing exercised speed, seeking, forward, previous and play/pause. The SQLite checks and replay projections ran on the saved data. The regular integration suite visited every frame of the English Medium and Hebrew Hard matches.
 
+## English and Hebrew localization · 24 December 2026
+
+**Result — automated sign-off passed; native-reader review still open.** Every screen the audit opens shows no unintended English in Hebrew, reads right to left in Hebrew and left to right in English, and cuts no label or button text. A Hebrew speaker has not yet reviewed the wording or bidirectional punctuation by eye.
+
+The existing architecture was kept: English source strings, the `HebrewMessages` catalog with `{n}`/`{nt}` templates, `Messages.set`/`bind` for live switching and the `language` preference. No gameplay rule, database schema or artwork changed.
+
+### Defects found and fixed
+
+| # | Defect | Where it showed | Fix |
+| ---: | --- | --- | --- |
+| 1 | The whole Ludo 13 board read left to right in Hebrew | Board, cards, side panel, victory dialog | The page is added after the frame's one-time refresh; `GameFrame.openTeams` now applies the current language and direction |
+| 2 | Practice dialog read left to right; sentence-final periods at the wrong end | Learn by playing | `FirstPlayPractice.open` applies the current direction |
+| 3 | Practice progress, team line and die face went blank or reverted on a language change | Practice | Labels are bound instead of written once |
+| 4 | Regular replay event counter went blank on a language change | Regular replay | Bound with `Messages.set` |
+| 5 | History and statistics table cells were left aligned under right-aligned headers | History, Statistics | Cell renderers now take the table direction (`Messages.orientRenderers`) |
+| 6 | Hebrew button labels cut with “…” (Save & exit, Watch replay and others) | Ludo 13 board, History | A themed button's fixed width is now a minimum; the Ludo 13 action row sizes to its longest label |
+| 7 | The match-end save-failure sentence was cut off | Regular match end | The message wraps inside the dialog |
+| 8 | English in Hebrew mode: computer-turn tooltips, “Legal moves” and practice accessibility names, the `LUDO 13` titles of the mode's dialogs, the practice window title, the board heading, 15 question categories, file-chooser tooltips and labels | Ludo 13 board and dialogs, question dialog, question admin list, CSV export | Routed through the catalog; 40 keys added and the category template now translates its argument |
+| 9 | Replay answers reused statistics column labels (“the correct answer”, plural “wrong ones”) | Ludo 13 replay | Dedicated “תשובה נכונה” / “תשובה שגויה” |
+| 10 | A question without Hebrew silently appeared in English inside a right-to-left layout | Question dialog, both replays | An explicit notice; that question's prompt, answers and explanation keep left-to-right order with A–D letters |
+| 11 | Ludo 13 team CSV export used an untranslated chooser | Team CSV | Uses the shared translated chooser |
+| 12 | Four duplicate catalog keys, two with conflicting Hebrew | Admin security messages | Earlier duplicates removed; the values players already saw are kept |
+| 13 | Save choosers offered “Open” and “Look In:” in both languages (pre-existing): labels were copied before the dialog type was known and restored on every refresh | Regular and Ludo 13 CSV export | The chooser re-reads the current language's Swing labels and keeps the Save texts; the Type column's “Generic File”/“Directory” are translated too |
+
+The catalog also outgrew the class-file limit for one constant (65,535 UTF-8 bytes). It is now two text blocks read as one; lookup and format are unchanged.
+
+### Build and regression
+
+| Item | Evidence |
+| --- | --- |
+| Tested source | `70633637f273e0bbaf50f6c7a1b52cd98e1a0694` (all source and test changes; this report's commit adds only documents, screenshots and the JAR) |
+| Full Jupiter run | 2,128 discovered, 2,123 passed, 0 failed, 0 errors, 5 Windows-only skips (the same five as above); 136 suites, BUILD SUCCESS in 8 min 29 s, with the foreground-focus agent |
+| Standalone checks in the same build | 111 PASS lines, no FAIL |
+| JAR | `dist/CheetahLudo.jar`, Ant `assemble-jar` into a fresh build directory |
+| JAR SHA-256 | `4b951b0e3144cabe6496be0926ab398073eae5435ec961f8a25e41d72ac8a16d` |
+| JAR checks | Class-file version 61 (Java 17); all 325 Ant-compiled classes identical to their entries; no test classes; `--check` passed on an empty user home with 40 questions |
+
+The figures in *Automated results* above belong to the earlier qualification run and were not merged with these.
+
+### How it was checked
+
+`HebrewScreenAuditTest` (8 tests) opens each screen in Hebrew, walks every visible component and inspects labels, buttons, tooltips, accessible names and descriptions, titled borders, table headers and cells, combo and list items and window titles. It fails on any English word outside player names, key caps (Esc, Alt), CSV, UML, the language picker's own “English”, match identities, file-system folder names and English terms that the curated Hebrew question translations keep on purpose. The same walk checks layout: text Swing would truncate, Hebrew text starting at the left of a wider left-to-right component, and table cells against the language direction.
+
+| Test | Covers |
+| --- | --- |
+| regularLudoScreensAreHebrew | Main menu, setup, history (regular and team rows), rules, regular replay, match end with the three real save messages, admin dashboard, question admin, statistics |
+| aRegularGameStartedByTheControllerIsHebrew | The first-player dialog and the live board after a real controller start |
+| ludo13DialogsAndHistoryAreHebrew | Team setup, practice (dialog and three lessons), mode menu, settings, team summary and title, all 538 replay event descriptions of a complete match, replay dialog, team question dialog |
+| ludo13BoardPauseAndVictoryAreHebrew | 25 samples of a live all-computer match while turns, moves and saves happen, the pause menu and the real victory dialog |
+| fileChoosersAreHebrew | Save and open choosers used by both CSV exports |
+| switchingLanguageAndBackRestoresEveryText | Hebrew → English → Hebrew on main menu, setup, history, regular replay, practice and the Ludo 13 board; every visible text must return unchanged |
+| englishScreensAreLeftToRightAndUnclipped | The regular and Ludo 13 walks in English: no right-to-left text and no truncation |
+| theAuditDetectsEnglish | Negative control: the scanner reports English on an English screen |
+
+`HebrewCatalogTest` (9 tests, 10 cases) checks that each of the 262 English literals passed to a translating call in `src/view` and `src/controller` resolves to Hebrew, that catalog keys are unique and every value contains Hebrew (UML excepted), that nested template arguments are translated, that all 40 bundled questions have a Hebrew prompt, four answers and a translated category, the untranslated-question notice in the live dialog and in both replays, that the language choice is read back from the preference store as startup does, and, in English and Hebrew, that a save chooser's button and folder label say Save and Save In (this test failed before fix 13). All 40 inline `TeamBoard.t(English, Hebrew)` pairs were checked separately: none has English in its Hebrew half.
+
+As a control, the board-direction fix was removed temporarily: the audit then failed on the board's left-to-right text, so the direction check detects the original defect. Each layout finding was compared with a screenshot before it was fixed or classed as a false positive; the measurement was then corrected for the false positives (fixed-width buttons, double-counted margins, labels sized to their text).
+
+### Hebrew screenshots
+
+The 22 images in [hebrew/](hebrew/) were painted by the audit while the application classes were loaded from the packaged `dist/CheetahLudo.jar` (not from `target/classes`), at 1280 × 820 with reduced motion. They show the screens' real components; operating-system title bars are not included. Player names are fixture data, and the Ludo 13 history row's 00:00:00 duration comes from an in-memory test match with no wall-clock time.
+
+| Group | Images |
+| --- | --- |
+| Regular Ludo | [Menu](hebrew/main-menu.png) · [Setup](hebrew/regular-setup.png) · [First player](hebrew/regular-first-player.png) · [Game](hebrew/regular-game.png) · [Rules](hebrew/rules.png) · [Match end](hebrew/regular-match-end.png) · [Replay](hebrew/regular-replay.png) |
+| Ludo 13 | [Menu](hebrew/ludo-13-menu.png) · [Team setup](hebrew/ludo-13-setup.png) · [Practice](hebrew/ludo-13-practice.png) · [Board](hebrew/ludo-13-board.png) · [Pause](hebrew/ludo-13-pause.png) · [Question](hebrew/ludo-13-question.png) · [Settings](hebrew/ludo-13-settings.png) · [Victory](hebrew/ludo-13-victory.png) · [Replay](hebrew/ludo-13-replay.png) |
+| Shared | [History](hebrew/history.png) · [Statistics](hebrew/statistics.png) · [Admin dashboard](hebrew/admin-dashboard.png) · [Question admin](hebrew/question-admin.png) · [Save chooser](hebrew/save-file-chooser.png) · [Open chooser](hebrew/open-file-chooser.png) |
+
+Reproduce with `mvn test -Dtest=HebrewScreenAuditTest "-DargLine=-Daudit.screenshots=$PWD/docs/ludo13/hebrew"` on a graphical desktop.
+
+### Not covered
+
+- No native Hebrew reader has reviewed wording, tone or punctuation. Swing lays out a label that begins with a symbol (for example `? אתגר שאלה`, `⌂ תפריט`) by Unicode bidirectional rules; whether each symbol sits on the expected side was not judged by a reader.
+- Not opened by the audit: admin login and authentication-code prompts, account and security settings, the security dashboard, seat replacement and away dialogs, the while-you-were-away summary and the duplicate and difficulty question reviews. Their literals pass the static catalog check, and earlier suites (BilingualAdminSwingTest, AwayPlayerViewTest, LoginPresentationTest) exercise several of them in Hebrew.
+- Imported question translations are checked for presence, not quality. Questions an administrator adds without Hebrew are announced, not translated.
+- The language preference was verified by reloading it the way startup does, inside one JVM. The packaged walkthrough's full restart predates this change.
+- Layout was checked at 1280 × 820 only. Other window sizes and display scales rely on the existing layout suites.
+
 ## Acceptance checklist
 
 - [x] One entry point and Java 17 JAR, original boards, shared profile and both game modes.
@@ -73,5 +152,6 @@ The editor capture uses the packaged panel with factory data and inert callbacks
 - [x] Question editing, translation fixtures, offline semantic comparisons and admin account restart on the tested configuration.
 - [ ] Windows and Linux desktop runs, including five Windows-specific checks, remain **NOT VERIFIED**. Apple Silicon and a fresh Eclipse IDE import were also unavailable.
 - [ ] Human first-use sessions, physical assistive devices, audio output and every display scale remain **NOT VERIFIED**.
-- [ ] Exhaustive bilingual sign-off, including system dialogs, exceptional paths and imported questions with no translation, remains **NOT VERIFIED**. English fallback remains possible.
+- [x] Automated bilingual audit of every regular and Ludo 13 player screen, the file choosers and replay events: no unintended English, correct direction, no clipping; questions without Hebrew are announced and shown left to right.
+- [ ] Native Hebrew reader review, and the admin, security and away dialogs not opened by the audit, remain **NOT VERIFIED**.
 - [ ] No independent assertion of zero defects or full security certification. Recheck long histories, platform-specific native libraries and concurrent access on target deployments.
