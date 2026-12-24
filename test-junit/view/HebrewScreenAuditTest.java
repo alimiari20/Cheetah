@@ -445,6 +445,24 @@ class HebrewScreenAuditTest {
     return null;
   }
 
+  /** The CSV export choosers: Swing ships no Hebrew, so every label comes from the catalog. */
+  @Test
+  @Timeout(60)
+  void fileChoosersAreHebrew() throws Exception {
+    // Folder names along the current path are file-system data, not interface text.
+    for (var part : home.toAbsolutePath()) audit.allowExact(part.toString());
+    onEdt(
+        () -> {
+          var save = Dialogs.fileChooser();
+          save.setCurrentDirectory(home.toFile());
+          audit.modal("Save file chooser", () -> save.showSaveDialog(frame));
+          var open = Dialogs.fileChooser();
+          open.setCurrentDirectory(home.toFile());
+          audit.modal("Open file chooser", () -> open.showOpenDialog(frame));
+        });
+    check();
+  }
+
   /** Negative control: the same scan must report English when the interface is English. */
   @Test
   void theAuditDetectsEnglish() throws Exception {

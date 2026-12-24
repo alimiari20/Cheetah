@@ -57,7 +57,7 @@ final class TeamHistory {
   }
 
   static void export(GameFrame owner, List<Properties> rows) {
-    JFileChooser chooser = new JFileChooser();
+    JFileChooser chooser = Dialogs.fileChooser(); // the shared chooser with translated labels
     chooser.setSelectedFile(new java.io.File("ludo13.csv"));
     if (chooser.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) return;
     Path file = chooser.getSelectedFile().toPath();

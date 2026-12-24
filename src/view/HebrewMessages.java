@@ -5,7 +5,10 @@ import java.util.ListResourceBundle;
 /** Hebrew translations keyed by the English presentation text. */
 public final class HebrewMessages extends ListResourceBundle {
     @Override protected Object[][] getContents() {
-        return CATALOG.lines().map(line -> line.split("=>", 2)).map(parts -> new Object[]{
+        // Two text blocks: one constant may not exceed 65,535 UTF-8 bytes in a class file.
+        // Not CATALOG + CATALOG_MORE: javac would fold the two constants back into one.
+        return java.util.stream.Stream.of(CATALOG, CATALOG_MORE).flatMap(String::lines)
+                .map(line -> line.split("=>", 2)).map(parts -> new Object[]{
             unescape(parts[0]), unescape(parts[1])
         }).toArray(Object[][]::new);
     }
@@ -116,6 +119,22 @@ public final class HebrewMessages extends ListResourceBundle {
         Learn LUDO 13=>לימוד לודו 13
         Ludo 13=>לודו 13
         Base=>בסיס
+        Up=>למעלה
+        New Folder=>תיקייה חדשה
+        View=>תצוגה
+        Refresh=>רענון
+        Files List=>רשימת קבצים
+        Files Details=>פרטי קבצים
+        Abort file chooser dialog=>ביטול בחירת הקובץ
+        Open selected file=>פתיחת הקובץ שנבחר
+        Save selected file=>שמירת הקובץ שנבחר
+        Open selected directory=>פתיחת התיקייה שנבחרה
+        Update directory listing=>עדכון רשימת התיקייה
+        FileChooser help=>עזרה לבחירת קובץ
+        Update=>עדכון
+        Folder name:=>שם התיקייה:
+        Modified=>שונה לאחרונה
+        Error creating new folder=>יצירת התיקייה החדשה נכשלה
         Learn by playing · LUDO 13=>לומדים תוך כדי משחק · לודו 13
         This question has no Hebrew translation yet, so it is shown in English.=>לשאלה זו עדיין אין תרגום לעברית, ולכן היא מוצגת באנגלית.
         LUDO 13=>לודו 13
@@ -442,6 +461,9 @@ public final class HebrewMessages extends ListResourceBundle {
         Creating administrator account…=>חשבון המנהל נוצר כעת…
         Unable to create administrator account.=>לא ניתן ליצור חשבון מנהל.
         Admin Security=>אבטחת מנהל
+        """;
+
+    private static final String CATALOG_MORE = """
         Admin Account Locked=>חשבון המנהל נעול
         Administrator authentication is locked. Try again in {0} seconds.=>אימות המנהל נעול. אפשר לנסות שוב בעוד {0} שניות.
         Too many failed attempts. Try again in {0} minutes.=>חרגת ממספר הניסיונות המותר. אפשר לנסות שוב בעוד {0} דקות.

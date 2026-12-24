@@ -53,11 +53,45 @@ public final class Messages {
         }
     }
 
+    /** Swing's file chooser texts (Metal and Basic keys) and their English sources. Swing ships no Hebrew. */
+    private static final String[][] FILE_CHOOSER = {
+        {"FileChooser.acceptAllFileFilterText", "All Files"},
+        {"FileChooser.upFolderToolTipText", "Up One Level"}, {"FileChooser.upFolderAccessibleName", "Up"},
+        {"FileChooser.homeFolderToolTipText", "Home"}, {"FileChooser.homeFolderAccessibleName", "Home"},
+        {"FileChooser.newFolderToolTipText", "Create New Folder"}, {"FileChooser.newFolderAccessibleName", "New Folder"},
+        {"FileChooser.newFolderActionLabelText", "New Folder"},
+        {"FileChooser.listViewButtonToolTipText", "List"}, {"FileChooser.listViewButtonAccessibleName", "List"},
+        {"FileChooser.listViewActionLabelText", "List"},
+        {"FileChooser.detailsViewButtonToolTipText", "Details"}, {"FileChooser.detailsViewButtonAccessibleName", "Details"},
+        {"FileChooser.detailsViewActionLabelText", "Details"},
+        {"FileChooser.viewMenuLabelText", "View"}, {"FileChooser.refreshActionLabelText", "Refresh"},
+        {"FileChooser.filesListAccessibleName", "Files List"}, {"FileChooser.filesDetailsAccessibleName", "Files Details"},
+        {"FileChooser.cancelButtonToolTipText", "Abort file chooser dialog"},
+        {"FileChooser.openButtonToolTipText", "Open selected file"},
+        {"FileChooser.saveButtonToolTipText", "Save selected file"},
+        {"FileChooser.directoryOpenButtonToolTipText", "Open selected directory"},
+        {"FileChooser.updateButtonToolTipText", "Update directory listing"},
+        {"FileChooser.helpButtonToolTipText", "FileChooser help"},
+        {"FileChooser.openButtonText", "Open"}, {"FileChooser.saveButtonText", "Save"},
+        {"FileChooser.cancelButtonText", "Cancel"}, {"FileChooser.directoryOpenButtonText", "Open"},
+        {"FileChooser.updateButtonText", "Update"}, {"FileChooser.helpButtonText", "Help"},
+        {"FileChooser.openDialogTitleText", "Open"}, {"FileChooser.saveDialogTitleText", "Save"},
+        {"FileChooser.lookInLabelText", "Look In:"}, {"FileChooser.saveInLabelText", "Save In:"},
+        {"FileChooser.fileNameLabelText", "File Name:"}, {"FileChooser.folderNameLabelText", "Folder name:"},
+        {"FileChooser.filesOfTypeLabelText", "Files of Type:"},
+        {"FileChooser.fileNameHeaderText", "Name"}, {"FileChooser.fileSizeHeaderText", "Size"},
+        {"FileChooser.fileTypeHeaderText", "Type"}, {"FileChooser.fileDateHeaderText", "Modified"},
+        {"FileChooser.fileAttrHeaderText", "Attributes"},
+        {"FileChooser.newFolderErrorText", "Error creating new folder"},
+    };
+
     static void installSwingLabels() {
         UIManager.put("OptionPane.okButtonText", get("OK"));
         UIManager.put("OptionPane.cancelButtonText", get("Cancel"));
         UIManager.put("OptionPane.yesButtonText", get("Yes"));
         UIManager.put("OptionPane.noButtonText", get("No"));
+        // In English the keys are removed, so the look and feel's own defaults apply unchanged.
+        for (String[] entry : FILE_CHOOSER) UIManager.put(entry[0], hebrew ? get(entry[1]) : null);
     }
 
     public static String get(String source) {
