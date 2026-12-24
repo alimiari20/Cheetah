@@ -59,8 +59,8 @@ public final class QuestionReviewDialog {
                 :"Review both prompts before deciding whether they are intentionally different."));
         root.add(heading,BorderLayout.NORTH);
         JPanel prompts=UiKit.transparent(new GridLayout(1,2,10,0));
-        prompts.add(prompt("Existing question",match.existing().text()));
-        prompts.add(prompt("Entered question",draft.text()));
+        prompts.add(prompt("Existing question",match.existing()));
+        prompts.add(prompt("Entered question",draft));
         root.add(prompts,BorderLayout.CENTER);
         boolean[] accepted={false};
         JPanel actions=UiKit.transparent(new FlowLayout(FlowLayout.TRAILING,8,0));
@@ -80,11 +80,16 @@ public final class QuestionReviewDialog {
         return accepted[0];
     }
 
-    private static JPanel prompt(String heading,String text) {
+    private static JPanel prompt(String heading,Question question) {
         JPanel panel=MenuStyle.card(new BorderLayout(0,6),10);
         panel.add(Theme.label(heading,13,Font.BOLD,ACCENT),BorderLayout.NORTH);
-        JTextArea area=UiKit.area(text,5);
+        JTextArea area=UiKit.area(question.text(),5);
         area.setEditable(false);
+        // The prompt in the active language; one without Hebrew stays English, left to right.
+        Messages.bind(area,()->{
+            area.setText(question.prompt(Messages.isHebrew()));
+            area.setComponentOrientation(QuestionDialog.contentOrientation(question));
+        });
         panel.add(new JScrollPane(area),BorderLayout.CENTER);
         return panel;
     }

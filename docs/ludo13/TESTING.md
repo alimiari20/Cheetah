@@ -87,6 +87,7 @@ The existing architecture was kept: English source strings, the `HebrewMessages`
 | 11 | Ludo 13 team CSV export used an untranslated chooser | Team CSV | Uses the shared translated chooser |
 | 12 | Four duplicate catalog keys, two with conflicting Hebrew | Admin security messages | Earlier duplicates removed; the values players already saw are kept |
 | 13 | Save choosers offered “Open” and “Look In:” in both languages (pre-existing): labels were copied before the dialog type was known and restored on every refresh | Regular and Ludo 13 CSV export | The chooser re-reads the current language's Swing labels and keeps the Save texts; the Type column's “Generic File”/“Directory” are translated too |
+| 14 | The duplicate-question review showed both prompts in English | Question admin | Prompts follow the active language; one without Hebrew stays English, left to right |
 
 The catalog also outgrew the class-file limit for one constant (65,535 UTF-8 bytes). It is now two text blocks read as one; lookup and format are unchanged.
 
@@ -105,7 +106,7 @@ The figures in *Automated results* above belong to the earlier qualification run
 
 ### How it was checked
 
-`HebrewScreenAuditTest` (8 tests) opens each screen in Hebrew, walks every visible component and inspects labels, buttons, tooltips, accessible names and descriptions, titled borders, table headers and cells, combo and list items and window titles. It fails on any English word outside player names, key caps (Esc, Alt), CSV, UML, the language picker's own “English”, match identities, file-system folder names and English terms that the curated Hebrew question translations keep on purpose. The same walk checks layout: text Swing would truncate, Hebrew text starting at the left of a wider left-to-right component, and table cells against the language direction.
+`HebrewScreenAuditTest` (9 tests) opens each screen in Hebrew, walks every visible component and inspects labels, buttons, tooltips, accessible names and descriptions, titled borders, table headers and cells, combo and list items and window titles. It fails on any English word outside player names, key caps (Esc, Alt), CSV, UML, the language picker's own “English”, match identities, file-system folder names and English terms that the curated Hebrew question translations keep on purpose. The same walk checks layout: text Swing would truncate, Hebrew text starting at the left of a wider left-to-right component, and table cells against the language direction.
 
 | Test | Covers |
 | --- | --- |
@@ -116,6 +117,7 @@ The figures in *Automated results* above belong to the earlier qualification run
 | fileChoosersAreHebrew | Save and open choosers used by both CSV exports |
 | switchingLanguageAndBackRestoresEveryText | Hebrew → English → Hebrew on main menu, setup, history, regular replay, practice and the Ludo 13 board; every visible text must return unchanged |
 | englishScreensAreLeftToRightAndUnclipped | The regular and Ludo 13 walks in English: no right-to-left text and no truncation |
+| adminSecurityAndAwayDialogsAreHebrew | Admin login and authentication-code prompts, new and generated codes, account and security settings, security dashboard, players and substitute dialogs, away prompt, while-you-were-away summary, difficulty and duplicate question reviews |
 | theAuditDetectsEnglish | Negative control: the scanner reports English on an English screen |
 
 `HebrewCatalogTest` (9 tests, 10 cases) checks that each of the 262 English literals passed to a translating call in `src/view` and `src/controller` resolves to Hebrew, that catalog keys are unique and every value contains Hebrew (UML excepted), that nested template arguments are translated, that all 40 bundled questions have a Hebrew prompt, four answers and a translated category, the untranslated-question notice in the live dialog and in both replays, that the language choice is read back from the preference store as startup does, and, in English and Hebrew, that a save chooser's button and folder label say Save and Save In (this test failed before fix 13). All 40 inline `TeamBoard.t(English, Hebrew)` pairs were checked separately: none has English in its Hebrew half.
@@ -136,8 +138,8 @@ Reproduce with `mvn test -Dtest=HebrewScreenAuditTest "-DargLine=-Daudit.screens
 
 ### Not covered
 
-- No native Hebrew reader has reviewed wording, tone or punctuation. Swing lays out a label that begins with a symbol (for example `? אתגר שאלה`, `⌂ תפריט`) by Unicode bidirectional rules; whether each symbol sits on the expected side was not judged by a reader.
-- Not opened by the audit: admin login and authentication-code prompts, account and security settings, the security dashboard, seat replacement and away dialogs, the while-you-were-away summary and the duplicate and difficulty question reviews. Their literals pass the static catalog check, and earlier suites (BilingualAdminSwingTest, AwayPlayerViewTest, LoginPresentationTest) exercise several of them in Hebrew.
+- No native Hebrew reader has reviewed wording, tone or punctuation. The 54 strings whose symbols or Latin text are most likely to sit on an unexpected side are listed for review in [hebrew-review.md](hebrew-review.md). Swing lays out a label that begins with a symbol (for example `? אתגר שאלה`, `⌂ תפריט`) by Unicode bidirectional rules; whether each symbol sits on the expected side was not judged by a reader.
+- The admin, security and away dialogs are audited with fixture data; their real authentication and file side effects are covered by the existing admin and away-player suites, not by the audit.
 - Imported question translations are checked for presence, not quality. Questions an administrator adds without Hebrew are announced, not translated.
 - The language preference was verified by reloading it the way startup does, inside one JVM. The packaged walkthrough's full restart predates this change.
 - Layout was checked at 1280 × 820 only. Other window sizes and display scales rely on the existing layout suites.
@@ -153,5 +155,5 @@ Reproduce with `mvn test -Dtest=HebrewScreenAuditTest "-DargLine=-Daudit.screens
 - [ ] Windows and Linux desktop runs, including five Windows-specific checks, remain **NOT VERIFIED**. Apple Silicon and a fresh Eclipse IDE import were also unavailable.
 - [ ] Human first-use sessions, physical assistive devices, audio output and every display scale remain **NOT VERIFIED**.
 - [x] Automated bilingual audit of every regular and Ludo 13 player screen, the file choosers and replay events: no unintended English, correct direction, no clipping; questions without Hebrew are announced and shown left to right.
-- [ ] Native Hebrew reader review, and the admin, security and away dialogs not opened by the audit, remain **NOT VERIFIED**.
+- [ ] Native Hebrew reader review remains **NOT VERIFIED**; the strings to check are listed in [hebrew-review.md](hebrew-review.md).
 - [ ] No independent assertion of zero defects or full security certification. Recheck long histories, platform-specific native libraries and concurrent access on target deployments.

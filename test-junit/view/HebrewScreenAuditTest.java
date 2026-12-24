@@ -463,6 +463,57 @@ class HebrewScreenAuditTest {
     check();
   }
 
+  /** Admin, security, away-player and question-review dialogs, which earlier walks did not open. */
+  @Test
+  @Timeout(120)
+  void adminSecurityAndAwayDialogsAreHebrew() throws Exception {
+    var finished = model.RegularFixtures.finished(List.of(NAMES).subList(0, 2));
+    var bank = new QuestionBank(new Random(1)).all();
+    var red = PlayerColor.RED;
+    audit.allowExact("ABCD-1234"); // a generated code is data, not interface text
+    audit.allow("YYYY", "MM", "DD"); // the date format the filter fields require
+    onEdt(
+        () -> {
+          audit.modal("Admin login", () -> view.AdminLoginDialog.showLogin(frame, "Admin Login",
+              "Administrator password", "password", v -> false, 3, 5));
+          audit.modal("Authentication code", () -> view.AdminLoginDialog.showLogin(frame, "Authentication Code",
+              "Authentication Code", "code", v -> false, 3, 5));
+          audit.modal("New authentication code", () -> view.AdminLoginDialog.askNewCode(frame, true));
+          audit.modal("Generated code", () -> view.AdminAccountDialog.showGeneratedCode(frame, "ABCD-1234".toCharArray()));
+          audit.modal("Account settings", () -> new AdminAccountDialog(frame, null, true, e -> null, (c, b) -> false).setVisible(true));
+          audit.modal("Security settings", () -> AdminAccountDialog.showSecurity(frame, 5, 15));
+          frame.setAdminMode(true);
+          var now = java.time.Instant.now();
+          frame.showSecurityDashboard(new security.AdminAudit.Snapshot(List.of(
+              new security.AdminAudit.Event(now, security.AdminAudit.Type.SIGN_IN, security.AdminAudit.Method.BOTH, true),
+              new security.AdminAudit.Event(now.minusSeconds(60), security.AdminAudit.Type.LOGIN_CHECK, security.AdminAudit.Method.PASSWORD, false),
+              new security.AdminAudit.Event(now.minusSeconds(120), security.AdminAudit.Type.BLOCKED, security.AdminAudit.Method.CODE, false)),
+              true));
+          frame.validate();
+          audit.scan("Security dashboard", frame);
+          frame.setAdminMode(false);
+          var controls = new EnumMap<PlayerColor, AiLevel>(PlayerColor.class);
+          audit.modal("Players", () -> SeatsDialog.choose(frame, finished.session(), controls, Set.of(), c -> true));
+          audit.modal("Substitute", () -> SubstituteChoice.choose(frame, NAMES[0]));
+          var away = new AwayPrompt(() -> {}, level -> {});
+          away.ask(NAMES[0], 20);
+          var host = new JPanel(new java.awt.BorderLayout());
+          host.add(away);
+          host.setSize(640, 420);
+          Messages.refresh(host);
+          host.doLayout();
+          host.validate();
+          audit.scan("Away prompt", host);
+          audit.modal("While you were away", () -> ReturnSummaryDialog.show(frame, List.of(new ReturnSummary(
+              NAMES[0], red, AiLevel.EASY, 9, 8, 2, 1, Map.of(SurpriseOutcome.LOSE_NEXT_TURN, 2), 1, 2, 3, 4, 1, 4, 0, 2))));
+          audit.modal("Difficulty review", () -> QuestionReviewDialog.confirmDifficulty(frame,
+              new QuestionAnalysis.DifficultySuggestion(Difficulty.HARD, true)));
+          audit.modal("Duplicate review", () -> QuestionReviewDialog.confirmDuplicate(frame, bank.get(0),
+              new QuestionAnalysis.Match(bank.get(1), 0.91, false)));
+        });
+    check();
+  }
+
   /** Negative control: the same scan must report English when the interface is English. */
   @Test
   void theAuditDetectsEnglish() throws Exception {
