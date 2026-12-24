@@ -46,12 +46,16 @@ final class D13MatchSetup extends JPanel {
       final int row = i;
       fields[i] = new JTextField(TeamBoard.t("Player ", "שחקן ") + (i + 1), 12);
       fields[i].setFont(Theme.font(16, Font.PLAIN));
-      fields[i].getAccessibleContext().setAccessibleName("Player " + (i + 1) + " name");
+      fields[i]
+          .getAccessibleContext()
+          .setAccessibleName(TeamBoard.t("Player " + (i + 1) + " name", "שם לשחקן " + (i + 1)));
       grid.add(fields[i]);
       JComboBox<PlayerColor> color = new JComboBox<>(PlayerColor.values());
       color.setSelectedItem(chosen[i]);
       color.setFont(Theme.font(16, Font.PLAIN));
-      color.getAccessibleContext().setAccessibleName("Player " + (i + 1) + " color");
+      color
+          .getAccessibleContext()
+          .setAccessibleName(TeamBoard.t("Player " + (i + 1) + " color", "צבע לשחקן " + (i + 1)));
       color.setRenderer(
           new DefaultListCellRenderer() {
             @Override
@@ -70,7 +74,10 @@ final class D13MatchSetup extends JPanel {
       JComboBox<AiLevel> who = new JComboBox<>(AiLevel.values());
       who.setSelectedItem(AiLevel.HUMAN);
       who.setFont(Theme.font(15, Font.PLAIN));
-      who.getAccessibleContext().setAccessibleName("Player " + (i + 1) + " human or computer");
+      who.getAccessibleContext()
+          .setAccessibleName(
+              TeamBoard.t(
+                  "Player " + (i + 1) + " human or computer", "אדם או מחשב לשחקן " + (i + 1)));
       who.setRenderer(
           new DefaultListCellRenderer() {
             @Override
@@ -95,7 +102,9 @@ final class D13MatchSetup extends JPanel {
       for (int j = 0; j < 4; j++) if (j != i) mate.addItem(j);
       mate.setSelectedItem(partners[i]);
       mate.setFont(Theme.font(15, Font.PLAIN));
-      mate.getAccessibleContext().setAccessibleName("Player " + (i + 1) + " teammate");
+      mate.getAccessibleContext()
+          .setAccessibleName(
+              TeamBoard.t("Player " + (i + 1) + " teammate", "שותף לשחקן " + (i + 1)));
       mate.setRenderer(
           new DefaultListCellRenderer() {
             @Override
@@ -103,7 +112,7 @@ final class D13MatchSetup extends JPanel {
                 JList<?> list, Object value, int index, boolean selected, boolean focus) {
               super.getListCellRendererComponent(list, value, index, selected, focus);
               if (value instanceof Integer seat) {
-                setText("P" + (seat + 1) + " · " + seatName(seat));
+                setText(TeamBoard.t("P", "ש") + (seat + 1) + " · " + seatName(seat));
                 setIcon(new ColorDot(Theme.player(chosen[seat])));
               }
               return this;
@@ -196,7 +205,9 @@ final class D13MatchSetup extends JPanel {
 
   private String seatName(int i) {
     String s = fields[i].getText().trim();
-    return s.isEmpty() ? "Player " + (i + 1) : s.length() > 100 ? s.substring(0, 100) : s;
+    return s.isEmpty()
+        ? TeamBoard.t("Player ", "שחקן ") + (i + 1)
+        : s.length() > 100 ? s.substring(0, 100) : s;
   }
 
   private String shortName(int i) {
@@ -229,8 +240,9 @@ final class D13MatchSetup extends JPanel {
           if (a < 0) a = i;
           else b = i;
         }
-      summary[0].setText(pair(0, partners[0]));
-      summary[1].setText(pair(a, b));
+      Messages.bind(summary[0], () -> summary[0].setText(pair(0, partners[0])));
+      int first = a, second = b;
+      Messages.bind(summary[1], () -> summary[1].setText(pair(first, second)));
       summary[0].setToolTipText(seatName(0) + " + " + seatName(partners[0]));
       summary[1].setToolTipText(seatName(a) + " + " + seatName(b));
     } finally {

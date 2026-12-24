@@ -136,4 +136,35 @@ public class TeamSwingTest {
       }
     return null;
   }
+
+  @Test
+  void teamSummariesSurviveInitialRefreshAndLanguageChanges() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          boolean original = Messages.isHebrew();
+          try {
+            var setup = new D13MatchSetup();
+            setup.fields[0].setText("Dana");
+            setup.fields[1].setText("Idan");
+            for (boolean rtl : new boolean[] {true, false}) {
+              Messages.apply(rtl);
+              Messages.refresh(setup);
+              assertEquals(!rtl, setup.getComponentOrientation().isLeftToRight());
+              var labels = new ArrayList<String>();
+              collectLabels(setup, labels);
+              for (String name : List.of("Dana", "Idan"))
+                assertTrue(labels.stream().anyMatch(s -> s.contains(name) && s.contains(" + ")));
+            }
+          } finally {
+            Messages.apply(original);
+          }
+        });
+  }
+
+  private static void collectLabels(java.awt.Container root, List<String> labels) {
+    for (var child : root.getComponents()) {
+      if (child instanceof JLabel label && label.getText() != null) labels.add(label.getText());
+      if (child instanceof java.awt.Container c) collectLabels(c, labels);
+    }
+  }
 }
