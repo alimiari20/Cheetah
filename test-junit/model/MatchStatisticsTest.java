@@ -1,15 +1,14 @@
 package model;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import database.*;
 import java.util.*;
-import org.junit.*;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.*;
 
 /** Unified statistics must agree with persisted team frames and never join seats by name. */
 public class MatchStatisticsTest {
-  @Rule public TemporaryFolder folder = new TemporaryFolder();
+  @org.junit.jupiter.api.io.TempDir java.nio.file.Path folder;
 
   /** Plays one complete match, saving every frame, and returns the final frame. */
   private static Properties play(DatabaseManager db, QuestionBank bank, long seed)
@@ -39,13 +38,13 @@ public class MatchStatisticsTest {
       state = match.frame(event, bank);
       TeamMatch.save(db, state);
     }
-    assertTrue("match must finish", match.game.finished());
+    assertTrue(match.game.finished(), "match must finish");
     return state;
   }
 
   @Test
   public void teamStatisticsMatchFramesAndKeepSameNamesApart() throws Exception {
-    var path = folder.newFolder().toPath();
+    var path = folder;
     DatabaseManager.start(path);
     var repository = new QuestionRepository(path.resolve("questions.xlsx"));
     var bank = new QuestionBank(new Random(3), repository.list(), new Random(5));

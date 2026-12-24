@@ -1,19 +1,19 @@
 package view;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import database.*;
 import java.util.*;
 import java.util.prefs.*;
-import org.junit.*;
+import org.junit.jupiter.api.*;
 
 public class TeamPreferencesTest {
-  @Rule public org.junit.rules.TemporaryFolder folder = new org.junit.rules.TemporaryFolder();
+  @org.junit.jupiter.api.io.TempDir java.nio.file.Path folder;
 
   @Test
   public void settingsRestoreThroughSharedProfile() throws Exception {
     var p = Preferences.userRoot().node("cheetah-test-" + UUID.randomUUID());
-    var db = new DatabaseManager(folder.newFolder().toPath());
+    var db = new DatabaseManager(folder);
     try {
       p.putBoolean("team.large", false);
       p.putBoolean("team.slow", true);

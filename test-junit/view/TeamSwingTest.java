@@ -1,12 +1,12 @@
 package view;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.awt.GraphicsEnvironment;
 import java.util.*;
 import javax.swing.*;
 import model.*;
-import org.junit.*;
+import org.junit.jupiter.api.*;
 
 public class TeamSwingTest {
   @Test
@@ -60,7 +60,7 @@ public class TeamSwingTest {
 
   @Test
   public void boardReturnsToMenuAfterResize() throws Exception {
-    Assume.assumeFalse(GraphicsEnvironment.isHeadless());
+    Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
     SwingUtilities.invokeAndWait(
         () -> {
           var f = new GameFrame();
@@ -80,7 +80,7 @@ public class TeamSwingTest {
               for (int width : new int[] {890, 1260, 980}) {
                 f.setSize(width, 670);
                 f.validate();
-                assertTrue("board width " + page.board.getWidth(), page.board.getWidth() > 300);
+                assertTrue(page.board.getWidth() > 300, "board width " + page.board.getWidth());
                 assertTrue(page.roll.isShowing());
                 assertTrue(page.isShowing());
               }

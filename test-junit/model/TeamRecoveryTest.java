@@ -1,18 +1,17 @@
 package model;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import database.*;
 import java.util.*;
-import org.junit.*;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.*;
 
 public class TeamRecoveryTest {
-  @Rule public TemporaryFolder folder = new TemporaryFolder();
+  @org.junit.jupiter.api.io.TempDir java.nio.file.Path folder;
 
   @Test
   public void rollbackRecoveryAndReplacementKeepTheSamePendingRoll() throws Exception {
-    var dir = folder.newFolder().toPath();
+    var dir = folder;
     var db = new DatabaseManager(dir);
     var match = TeamPersistenceTest.fresh();
     var bank = new QuestionBank(new Random(123));

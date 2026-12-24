@@ -1,9 +1,9 @@
 package model;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class TeamSimulationTest {
   @Test
@@ -69,7 +69,7 @@ public class TeamSimulationTest {
         assertEquals(home[1] == 8 || home[2] == 8, game.finished());
         assertTrue(game.legal().isEmpty());
       }
-      assertTrue("seed " + seed, game.finished());
+      assertTrue(game.finished(), "seed " + seed);
       assertEquals(2, game.winners().size());
       assertTrue(game.allied(game.winners().get(0), game.winners().get(1)));
       assertEquals(8, game.teamProgress(game.teamOf(game.winners().get(0))));

@@ -1,14 +1,13 @@
 package model;
 
-import static org.junit.Assert.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import database.*;
 import java.util.*;
-import org.junit.*;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.*;
 
 public class TeamPersistenceTest {
-  @Rule public TemporaryFolder folder = new TemporaryFolder();
+  @org.junit.jupiter.api.io.TempDir java.nio.file.Path folder;
 
   static TeamMatch fresh() {
     var ai = new EnumMap<PlayerColor, AiLevel>(PlayerColor.class);
@@ -19,7 +18,7 @@ public class TeamPersistenceTest {
 
   @Test
   public void previousProfileUpgradesInPlace() throws Exception {
-    var path = folder.newFolder().toPath();
+    var path = folder;
     var db = new DatabaseManager(path);
     db.transaction(
         c -> {
@@ -38,7 +37,7 @@ public class TeamPersistenceTest {
 
   @Test
   public void checkpointQuestionReplayVictoryAndRestore() throws Exception {
-    var path = folder.newFolder().toPath();
+    var path = folder;
     DatabaseManager.start(path);
     var repository = new QuestionRepository(path.resolve("questions.xlsx"));
     var bank = new QuestionBank(new Random(1), repository.list(), new Random(7));
