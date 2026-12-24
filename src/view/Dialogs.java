@@ -2,7 +2,6 @@ package view;
 
 import javax.swing.*;
 import java.awt.Component;
-import java.awt.Container;
 
 /** Standard Swing option panes with a live global header. */
 public final class Dialogs {
@@ -10,9 +9,16 @@ public final class Dialogs {
 
     public static JFileChooser fileChooser() {
         return new JFileChooser() {
-            @Override public void updateUI() {
-                super.updateUI();
-                bindChooserLabels(this);
+            // The look and feel reads its labels from UIManager, which holds the current language's
+            // FileChooser.* keys. Re-installing the UI on a language change keeps the Save/Open
+            // texts in step with the dialog type, which copying the texts at construction did not.
+            { Messages.bind(this, this::relabel); }
+
+            private void relabel() {
+                updateUI();
+                // A fresh UI starts on "Look In:"; Metal switches to "Save In:" only on a type change.
+                int type = getDialogType();
+                if (type != OPEN_DIALOG) firePropertyChange(DIALOG_TYPE_CHANGED_PROPERTY, OPEN_DIALOG, type);
             }
 
             @Override protected JDialog createDialog(Component parent) {
@@ -25,21 +31,6 @@ public final class Dialogs {
         };
     }
 
-    private static void bindChooserLabels(Container parent) {
-        for (Component child : parent.getComponents()) {
-            if (child instanceof AbstractButton button && button.getText() != null) {
-                String label = button.getText();
-                String tip = button.getToolTipText();
-                Messages.bind(button, () -> {
-                    button.setText(Messages.get(label));
-                    button.setToolTipText(Messages.get(tip));
-                });
-            } else if (child instanceof JLabel label && label.getText() != null) {
-                Messages.set(label,label.getText());
-            }
-            if (child instanceof Container container) bindChooserLabels(container);
-        }
-    }
 
     public static void showMessageDialog(Component parent, Object message) {
         showMessageDialog(parent, message, "Message", JOptionPane.INFORMATION_MESSAGE);

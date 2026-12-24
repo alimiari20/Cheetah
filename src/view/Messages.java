@@ -83,6 +83,8 @@ public final class Messages {
         {"FileChooser.fileTypeHeaderText", "Type"}, {"FileChooser.fileDateHeaderText", "Modified"},
         {"FileChooser.fileAttrHeaderText", "Attributes"},
         {"FileChooser.newFolderErrorText", "Error creating new folder"},
+        {"FileChooser.fileDescriptionText", "Generic File"},
+        {"FileChooser.directoryDescriptionText", "Directory"},
     };
 
     static void installSwingLabels() {

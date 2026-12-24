@@ -689,6 +689,8 @@ public final class HebrewMessages extends ListResourceBundle {
         Could not confirm the change. Your draft is still here. Check the question bank before retrying.=>לא ניתן לאשר שהשינוי נשמר. הטיוטה נשארה בעורך. בדקו את מאגר השאלות לפני ניסיון נוסף.
         Open=>פתיחה
         Save In:=>שמירה בתיקייה:
+        Generic File=>קובץ
+        Directory=>תיקייה
         Look In:=>חיפוש בתיקייה:
         File Name:=>שם הקובץ:
         Files of Type:=>סוג קובץ:
