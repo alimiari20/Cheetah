@@ -55,12 +55,31 @@ final class TeamBoard extends UiKit.GradientPage {
 
   void installTactical(D13Mode mode, JComponent die, JComponent controls) {
     JPanel bar = UiKit.transparent(new BorderLayout(8, 0));
-    JPanel actions = UiKit.transparent(new GridLayout(1, 4, 5, 0));
+    // Equal-width buttons, wide enough for the longest label in the current language.
+    JPanel actions =
+        new JPanel(new GridLayout(1, 4, 5, 0)) {
+          @Override
+          public Dimension getPreferredSize() {
+            int widest = 0;
+            for (var c : getComponents())
+              if (c instanceof AbstractButton b) {
+                var insets = b.getInsets();
+                widest =
+                    Math.max(
+                        widest,
+                        b.getFontMetrics(b.getFont()).stringWidth(b.getText())
+                            + insets.left
+                            + insets.right
+                            + 6);
+              }
+            return new Dimension(Math.max(482, 4 * widest + 15), 42);
+          }
+        };
+    actions.setOpaque(false);
     button(actions, "Learn", mode::rules);
     button(actions, "Settings", mode::settings);
     button(actions, "Pause [Esc]", mode::pause);
     button(actions, "Save & exit", mode::leave);
-    actions.setPreferredSize(new Dimension(482, 42));
     bar.add(UiKit.goldLabel("LUDO 13   /   2 × 2"), BorderLayout.LINE_START);
     bar.add(last);
     bar.add(actions, BorderLayout.LINE_END);
@@ -130,7 +149,7 @@ final class TeamBoard extends UiKit.GradientPage {
             + Messages.get(s.current().color().label());
     turn.setToolTipText(s.current().name() + " · " + info);
     guide.setText(info + "    |    " + Messages.get(text));
-    guide.setToolTipText(text);
+    guide.setToolTipText(Messages.get(text));
     roll.setEnabled(enabled);
   }
 

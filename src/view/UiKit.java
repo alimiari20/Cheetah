@@ -49,6 +49,15 @@ public final class UiKit {
             setBorder(new EmptyBorder(11,16,11,16));setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setPreferredSize(new Dimension(140,42));
         }
+        /** The fixed size is a minimum: a longer label, for example in Hebrew, widens the button instead of being cut. */
+        @Override public Dimension getPreferredSize(){
+            Dimension size=super.getPreferredSize();
+            String text=getText();
+            if(!isPreferredSizeSet()||text==null||text.isEmpty()||text.startsWith("<html"))return size;
+            Insets in=getInsets();
+            int needed=getFontMetrics(getFont()).stringWidth(text)+in.left+in.right+4;
+            return needed>size.width?new Dimension(needed,size.height):size;
+        }
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             paintButton(d, this, isPrimary(), kind == Kind.RED, getModel().isRollover() ? 1 : 0);

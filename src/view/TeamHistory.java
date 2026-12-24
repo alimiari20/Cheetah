@@ -18,7 +18,7 @@ final class TeamHistory {
 
   static <T> void work(GameFrame owner, Callable<T> task, Consumer<T> show, Runnable failed) {
     // A modal progress window keeps Swing processing events and prevents a second launch.
-    JDialog wait = new JDialog(owner, "Ludo 13", true);
+    JDialog wait = new JDialog(owner, Messages.get("Ludo 13"), true);
     wait.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     var bar = new JProgressBar();
     bar.setIndeterminate(true);
@@ -41,7 +41,7 @@ final class TeamHistory {
           JOptionPane.showMessageDialog(
               owner,
               Messages.get("Cannot open or save match data. Check the profile and try again."),
-              "Ludo 13",
+              Messages.get("Ludo 13"),
               0);
         }
       }
@@ -102,7 +102,7 @@ final class TeamHistory {
           if (JOptionPane.showOptionDialog(
                       owner,
                       panel,
-                      "LUDO 13",
+                      Messages.get("LUDO 13"),
                       JOptionPane.DEFAULT_OPTION,
                       JOptionPane.PLAIN_MESSAGE,
                       null,
@@ -228,7 +228,9 @@ final class TeamHistory {
     if (p.containsKey("answer.id")) {
       String selected = p.getProperty("answer.selected");
       return actor
-          + Messages.get(selected.equals(p.getProperty("answer.correct")) ? "Correct" : "Incorrect")
+          + (selected.equals(p.getProperty("answer.correct"))
+              ? TeamBoard.t("Correct answer", "תשובה נכונה")
+              : TeamBoard.t("Wrong answer", "תשובה שגויה"))
           + " · "
           + prev.getProperty(
               (Messages.isHebrew() ? "he" : "choice") + selected,
@@ -284,6 +286,9 @@ final class TeamHistory {
                       ? "\n" + title(p)
                       : g.resolving()
                           ? "\n"
+                              + (Messages.isHebrew() && !p.containsKey("he")
+                                  ? Messages.get(QuestionDialog.NO_TRANSLATION) + "\n"
+                                  : "")
                               + p.getProperty(
                                   Messages.isHebrew() ? "he" : "prompt", p.getProperty("prompt"))
                           : ""));
@@ -348,7 +353,7 @@ final class TeamHistory {
     timer.start();
     try {
       JOptionPane.showMessageDialog(
-          owner, panel, "LUDO 13 · " + Messages.get("Replay"), JOptionPane.PLAIN_MESSAGE);
+          owner, panel, Messages.get("LUDO 13") + " · " + Messages.get("Replay"), JOptionPane.PLAIN_MESSAGE);
     } finally {
       timer.stop();
     }

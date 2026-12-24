@@ -175,7 +175,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
             String text=q.text().replaceAll("\\s+"," ");if(text.length()>86)text=text.substring(0,83)+"…";
             JLabel promptLabel=new JLabel(text);promptLabel.setFont(Theme.font(12,Font.BOLD));Theme.foreground(promptLabel,TEXT);
             row.add(promptLabel,BorderLayout.CENTER);
-            row.add(MenuStyle.label(Messages.get(q.difficulty().name())+"   •   "+q.category(),10,Font.PLAIN,MUTED),BorderLayout.SOUTH);
+            row.add(MenuStyle.label(Messages.get(q.difficulty().name())+"   •   "+Messages.get(q.category()),10,Font.PLAIN,MUTED),BorderLayout.SOUTH);
             return row;
         });
         JScrollPane scroll=new JScrollPane(list);

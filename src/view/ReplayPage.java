@@ -169,7 +169,7 @@ final class ReplayPage extends UiKit.GradientPage {
     private void updateText() {
         if (replay == null) return;
         var frame = replay.frames().get(index);
-        position.setText(Messages.get("Event "+(index+1)+" of "+replay.frames().size()+" · Turn "+frame.turn()));
+        Messages.set(position,"Event "+(index+1)+" of "+replay.frames().size()+" · Turn "+frame.turn());   // bound: survives a language change
         var text = new StringBuilder(Messages.get(switch (frame.kind()) {
             case START -> "Match setup";
             case ROLL -> "Recorded dice roll";
@@ -206,6 +206,7 @@ final class ReplayPage extends UiKit.GradientPage {
             var question=answer.question();
             boolean hebrew=Messages.isHebrew();
             var choices=question.answers(hebrew);
+            if(hebrew && question.hebrew()==null)line(text,Messages.get(QuestionDialog.NO_TRANSLATION));
             line(text,question.prompt(hebrew));
             for (int i=0; i<choices.size(); i++)
                 line(text,(i+1)+". "+choices.get(i));

@@ -134,12 +134,24 @@ public final class Messages {
         }
         if (component instanceof JMenu menu) refresh(menu.getPopupMenu());
         if (component instanceof JTable table) {
+            orientRenderers(table);
             JTableHeader header = table.getTableHeader();
             if (header != null) header.repaint();
         }
         if (component instanceof Container container) {
             for (Component child : container.getComponents()) refresh(child);
         }
+    }
+
+    /** Cell renderers are not children of their table, so they do not inherit its direction. */
+    static void orientRenderers(JTable table) {
+        ComponentOrientation direction = orientation();
+        for (Class<?> type : new Class<?>[] {Object.class, String.class, Number.class, Integer.class, Long.class})
+            if (table.getDefaultRenderer(type) instanceof Component renderer) renderer.applyComponentOrientation(direction);
+        for (int i = 0; i < table.getColumnCount(); i++)
+            if (table.getColumnModel().getColumn(i).getCellRenderer() instanceof Component renderer)
+                renderer.applyComponentOrientation(direction);
+        table.repaint();
     }
 
     static <T> void renderCombo(JComboBox<T> box) {

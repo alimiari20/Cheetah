@@ -100,6 +100,7 @@ final class StatisticsDialog {
     root.add(summary, BorderLayout.NORTH);
     root.setPreferredSize(new Dimension(Math.min(owner.getWidth() - 90, 1150), 440));
     root.applyComponentOrientation(Messages.orientation());
+    Messages.orientRenderers(table);
     JOptionPane.showMessageDialog(
         owner, root, Messages.get("Statistics"), JOptionPane.PLAIN_MESSAGE);
   }

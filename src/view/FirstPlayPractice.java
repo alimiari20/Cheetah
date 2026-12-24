@@ -56,9 +56,6 @@ final class FirstPlayPractice extends JPanel {
     header.add(close, BorderLayout.EAST);
     add(header, BorderLayout.NORTH);
     board.setPreferredSize(new Dimension(590, 590));
-    board
-        .getAccessibleContext()
-        .setAccessibleName("Practice board. Select a glowing hero or use the action list.");
     JPanel center = new UiKit.GlassCard(new BorderLayout(0, 5));
     center.setBorder(new EmptyBorder(8, 8, 8, 8));
     center.add(board, BorderLayout.CENTER);
@@ -84,7 +81,15 @@ final class FirstPlayPractice extends JPanel {
     JPanel mid = UiKit.transparent(new BorderLayout(0, 6));
     choices.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
     choices.setFixedCellHeight(70);
-    choices.getAccessibleContext().setAccessibleName("Legal practice moves");
+    Messages.bind(
+        choices,
+        () -> {
+          choices.getAccessibleContext().setAccessibleName(Messages.get("Legal practice moves"));
+          board
+              .getAccessibleContext()
+              .setAccessibleName(
+                  Messages.get("Practice board. Select a glowing hero or use the action list."));
+        });
     Theme.background(choices, Theme.Tone.BACKGROUND);
     Theme.listSelection(choices);
     choices.setCellRenderer(
@@ -167,9 +172,11 @@ final class FirstPlayPractice extends JPanel {
 
   static void open(Window owner) {
     JDialog dialog =
-        new JDialog(owner, "Learn by playing · LUDO 13", Dialog.ModalityType.APPLICATION_MODAL);
+        new JDialog(
+            owner, Messages.get("Learn by playing · LUDO 13"), Dialog.ModalityType.APPLICATION_MODAL);
     dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
     dialog.setContentPane(content(new FirstPlayPractice(dialog::dispose)));
+    Messages.refresh(dialog.getRootPane()); // current language and reading direction; the board stays left to right
     dialog.pack();
     Rectangle work = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
     dialog.setSize(
@@ -191,23 +198,32 @@ final class FirstPlayPractice extends JPanel {
     board.setReducedMotion(FamilySettings.reduced);
     board.setSession(game.session());
     board.setTacticalHighlights(List.of());
-    if (Messages.isHebrew()) {
-      progress.setText(complete ? "התרגול הושלם" : "תרגול · " + (lesson + 1) + " מתוך 3");
-      turn.setText(
-          complete ? "מוכנים למשחק" : "קבוצה 1 · " + (lesson == 1 ? "השותף הצהוב" : "אתם באדום"));
-    } else {
-      progress.setText(
-          complete ? "Practice complete" : "Learn by playing  ·  " + (lesson + 1) + " of 3");
-      turn.setText(
-          complete
-              ? "Ready for a real match"
-              : "Team 1  ·  "
-                  + game.session().current().name()
-                  + " ("
-                  + game.session().current().color().label()
-                  + ")");
-    }
-    face.setText(rolled ? game.face().symbol() : "–");
+    // Bound, so a language change recomputes them instead of restoring their first text.
+    Messages.bind(
+        progress,
+        () ->
+            progress.setText(
+                Messages.isHebrew()
+                    ? (complete ? "התרגול הושלם" : "תרגול · " + (lesson + 1) + " מתוך 3")
+                    : (complete
+                        ? "Practice complete"
+                        : "Learn by playing  ·  " + (lesson + 1) + " of 3")));
+    Messages.bind(
+        turn,
+        () ->
+            turn.setText(
+                Messages.isHebrew()
+                    ? (complete
+                        ? "מוכנים למשחק"
+                        : "קבוצה 1 · " + (lesson == 1 ? "השותף הצהוב" : "אתם באדום"))
+                    : (complete
+                        ? "Ready for a real match"
+                        : "Team 1  ·  "
+                            + game.session().current().name()
+                            + " ("
+                            + game.session().current().color().label()
+                            + ")")));
+    Messages.bind(face, () -> face.setText(rolled ? game.face().symbol() : "–"));
     again.setVisible(complete);
     scroll.setVisible(rolled && !complete);
     if (complete) {

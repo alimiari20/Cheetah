@@ -60,14 +60,24 @@ public final class QuestionDialog {
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,8));
         root.setBorder(new EmptyBorder(12,24,14,24));
-        JPanel heading=UiKit.transparent(new GridLayout(3,1,0,2));
+        JPanel heading=UiKit.transparent(new GridLayout(0,1,0,2));
         heading.add(UiKit.title("?  QUESTION CHALLENGE",24));
         heading.add(UiKit.sub(question.category()+"  •  "+question.difficulty().name()+" QUESTION"));
         heading.add(UiKit.sub("Correct: +"+question.movementReward()+" squares     Incorrect: -"+question.movementReward()+" squares"));
+        JLabel untranslated=UiKit.sub("");
+        Messages.bind(untranslated, () -> {
+            boolean missing = !translated(question);
+            untranslated.setText(missing ? Messages.get(NO_TRANSLATION) : "");
+            untranslated.setVisible(missing);
+        });
+        heading.add(untranslated);
         root.add(heading,BorderLayout.NORTH);
         JPanel center=new UiKit.GlassCard(new BorderLayout(0,9));center.setBorder(new EmptyBorder(12,16,14,16));
         JTextArea prompt=UiKit.area(question.text(),2);prompt.setEditable(false);prompt.setFocusable(false);   // at least two lines; a longer question grows the box
-        Messages.bind(prompt, () -> prompt.setText(question.prompt(Messages.isHebrew())));
+        Messages.bind(prompt, () -> {
+            prompt.setText(question.prompt(Messages.isHebrew()));
+            prompt.setComponentOrientation(contentOrientation(question));
+        });
         prompt.setFont(Theme.font(17,Font.BOLD));
         center.add(prompt,BorderLayout.NORTH);
         JPanel answers=UiKit.transparent(new GridLayout(4,1,0,6));
@@ -77,9 +87,10 @@ public final class QuestionDialog {
             JRadioButton option=new JRadioButton();
             radio[i]=option;
             Messages.bind(option, () -> {
-                boolean hebrew = Messages.isHebrew();
-                String label = (char)((hebrew ? 'א' : 'A') + index) + "    " + question.answers(hebrew).get(index);
-                option.setText(answerLabel(label, hebrew));
+                boolean hebrew = Messages.isHebrew(), rtl = hebrew && question.hebrew() != null;
+                String label = (char)((rtl ? 'א' : 'A') + index) + "    " + question.answers(hebrew).get(index);
+                option.setText(answerLabel(label, rtl));
+                option.setComponentOrientation(contentOrientation(question));
                 option.getAccessibleContext().setAccessibleName(label);
             });
             Theme.background(radio[i],SECONDARY);Theme.foreground(radio[i],TEXT);
@@ -96,7 +107,10 @@ public final class QuestionDialog {
         center.add(answerScroll,BorderLayout.CENTER);
         JLabel feedback=Theme.label("Select one answer to continue.",12,Font.BOLD,MUTED);
         JTextArea explanation=UiKit.area("",2);explanation.setEditable(false);explanation.setFocusable(false);
-        Messages.bind(explanation, () -> explanation.setText(question.rationale(Messages.isHebrew())));
+        Messages.bind(explanation, () -> {
+            explanation.setText(question.rationale(Messages.isHebrew()));
+            explanation.setComponentOrientation(contentOrientation(question));
+        });
         explanation.setVisible(false);
         JPanel bottom=UiKit.transparent(new BorderLayout(0,8));
         bottom.add(feedback,BorderLayout.NORTH);bottom.add(explanation,BorderLayout.CENTER);
@@ -264,6 +278,20 @@ public final class QuestionDialog {
         int usable = bounds.height - taskbar.top - taskbar.bottom - 16;
         dialog.setSize(width, Math.min(dialog.getPreferredSize().height, usable));
         dialog.validate();
+    }
+
+    /** Shown in Hebrew mode when an imported or newly added question has no Hebrew version yet. */
+    static final String NO_TRANSLATION = "This question has no Hebrew translation yet, so it is shown in English.";
+
+    /** False only in Hebrew mode for a question with no Hebrew version. */
+    static boolean translated(Question question) {
+        return !Messages.isHebrew() || question.hebrew() != null;
+    }
+
+    /** English question text keeps its own direction inside a Hebrew window. */
+    static ComponentOrientation contentOrientation(Question question) {
+        return Messages.isHebrew() && question.hebrew() != null
+                ? ComponentOrientation.RIGHT_TO_LEFT : ComponentOrientation.LEFT_TO_RIGHT;
     }
 
     private static String answerLabel(String text, boolean hebrew) {

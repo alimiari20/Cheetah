@@ -62,7 +62,7 @@ final class D13Mode {
             TeamBoard.t(
                 "Four players · two teams. Stars ask Easy questions.",
                 "ארבעה שחקנים בשתי קבוצות. בכוכבים יש שאלות קלות."),
-            "LUDO 13",
+            Messages.get("LUDO 13"),
             JOptionPane.DEFAULT_OPTION,
             JOptionPane.PLAIN_MESSAGE,
             null,
@@ -81,7 +81,7 @@ final class D13Mode {
     var setup = new D13MatchSetup();
     Messages.refresh(setup);
     while (JOptionPane.showConfirmDialog(
-            parent, setup, "LUDO 13", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+            parent, setup, Messages.get("LUDO 13"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
         == 0) {
       if (!setup.validNames()) {
         JOptionPane.showMessageDialog(
@@ -134,7 +134,7 @@ final class D13Mode {
     preview.setFont(Theme.font(13, Font.BOLD));
     section.add(preview, BorderLayout.NORTH);
     actionList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-    actionList.getAccessibleContext().setAccessibleName("Legal moves");
+    actionList.getAccessibleContext().setAccessibleName(Messages.get("Legal moves"));
     actionList.addComponentListener(
         new java.awt.event.ComponentAdapter() {
           public void componentResized(java.awt.event.ComponentEvent e) {
@@ -277,7 +277,7 @@ final class D13Mode {
           JOptionPane.showMessageDialog(
               parent,
               Messages.get("Could not save. Reopen the last saved turn from Resume."),
-              "LUDO 13",
+              Messages.get("LUDO 13"),
               JOptionPane.ERROR_MESSAGE);
           closeAndReturn();
           return;
@@ -409,6 +409,7 @@ final class D13Mode {
                         : TeamBoard.t("Teammate: ", "שותף: "))
                     + BeginnerGuide.partner(game)));
     teammate.setToolTipText(teammate.getText());
+    actionList.getAccessibleContext().setAccessibleName(Messages.get("Legal moves"));
     frame.renderTactical(
         teamOf(s.current().color()),
         s,

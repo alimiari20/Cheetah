@@ -238,6 +238,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     void openTeams(D13Mode mode,TeamBoard page) {
         tactical=mode;
         screens.add(page,"LUDO13");
+        Messages.refresh(page);   // added after the frame's own refresh: take the current language and direction
         if(getJMenuBar()!=null)getJMenuBar().setVisible(false);
         show("LUDO13");
     }
@@ -1286,7 +1287,13 @@ public final class GameFrame extends JFrame implements GameObserver {
                          rank==1?ACCENT:rank==session.ranking().size()?DANGER:TEXT);
             scores.add(line);rank++;
         }
-        board.add(scores,BorderLayout.CENTER);board.add(UiKit.sub(persistenceMessage),BorderLayout.SOUTH);
+        board.add(scores,BorderLayout.CENTER);
+        // A save failure explains itself in a full sentence: wrap it inside the dialog instead of cutting it off.
+        JLabel saved=UiKit.sub("");
+        Messages.bind(saved,()->saved.setText("<html><div style='text-align:center;width:430px'>"
+                +Messages.get(persistenceMessage).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")+"</div></html>"));
+        saved.getAccessibleContext().setAccessibleName(Messages.get(persistenceMessage));
+        board.add(saved,BorderLayout.SOUTH);
         root.add(board,BorderLayout.CENTER);
         JPanel controls=UiKit.transparent(new GridLayout(1,2,12,0));
         JButton again=Theme.button("↺  PLAY AGAIN",true);
