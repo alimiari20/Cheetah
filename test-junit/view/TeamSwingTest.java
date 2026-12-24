@@ -95,4 +95,45 @@ public class TeamSwingTest {
           }
         });
   }
+
+  @Test
+  void mixedHistorySortsByCompletionAndKeepsReplayIdentity() throws Exception {
+    var result = new Properties();
+    result.setProperty("captured", "2026-01-01T12:00:00Z");
+    result.setProperty("started", "2025-12-01T00:00:00Z");
+    result.setProperty("elapsed", "2000");
+    result.setProperty("winner", "1");
+    for (var c : PlayerColor.values()) {
+      result.setProperty("team" + c, D13Game.defaultTeams().get(c).toString());
+      result.setProperty("name" + c, c.name());
+      result.setProperty("home" + c, "4");
+      result.setProperty("ai" + c, "HUMAN");
+    }
+    var older = new HistoryRepository.Entry("31/12/2025; 10:00:00", "Easy", 2, "A", "A > B", 12, 1);
+    var newer = new HistoryRepository.Entry("03/01/2026; 10:00:00", "Easy", 2, "B", "B > A", 12, 2);
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var page = new HistoryPage(() -> {}, () -> {}, entry -> {});
+          page.setEntries(List.of(older, newer), Set.of(1, 2));
+          page.setTeamEntries(List.of(result));
+          var table = findTable(page);
+          assertSame(newer, page.selectedEntry());
+          table.setRowSelectionInterval(1, 1);
+          assertSame(result, page.selectedTeam());
+          assertNull(page.selectedEntry());
+          table.setRowSelectionInterval(2, 2);
+          assertSame(older, page.selectedEntry());
+          assertNull(page.selectedTeam());
+        });
+  }
+
+  private static JTable findTable(java.awt.Container root) {
+    if (root instanceof JTable t) return t;
+    for (var child : root.getComponents())
+      if (child instanceof java.awt.Container c) {
+        var found = findTable(c);
+        if (found != null) return found;
+      }
+    return null;
+  }
 }

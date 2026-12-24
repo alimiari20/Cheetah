@@ -211,14 +211,20 @@ final class TeamHistory {
     return out.toString();
   }
 
-  static String describe(List<Properties> frames, int index) {
+  static String describe(List<Properties> frames, int index, D13Game game) {
     Properties p = frames.get(index), prev = frames.get(Math.max(0, index - 1));
     String actor = prev.getProperty("name" + prev.getProperty("current"), "") + " · ";
     if (index == 0) return TeamBoard.t("Start", "התחלה");
     if (p.stringPropertyNames().stream().anyMatch(k -> k.startsWith("replacement.")))
       return TeamBoard.t("Seat controls changed", "השליטה בשחקנים השתנתה");
     String captures = p.getProperty("action.captures", p.getProperty("answer.captures", ""));
-    String suffix = captures.isEmpty() ? "" : TeamBoard.t(" · Captured ", " · נתפסו ") + captures;
+    String suffix =
+        captures.isEmpty()
+            ? ""
+            : TeamBoard.t(" · Captured ", " · נתפסו ")
+                + Arrays.stream(captures.split(","))
+                    .map(id -> BeginnerGuide.hero(game, id))
+                    .collect(java.util.stream.Collectors.joining(", "));
     if (p.containsKey("answer.id")) {
       String selected = p.getProperty("answer.selected");
       return actor
@@ -228,7 +234,7 @@ final class TeamHistory {
               (Messages.isHebrew() ? "he" : "choice") + selected,
               prev.getProperty("choice" + selected, selected))
           + " · "
-          + p.getProperty("answer.piece")
+          + BeginnerGuide.hero(game, p.getProperty("answer.piece"))
           + " ("
           + p.getProperty("answer.distance")
           + ")"
@@ -243,13 +249,19 @@ final class TeamHistory {
       for (int i = 0; p.containsKey("action.leg." + i); i++) {
         var leg = p.getProperty("action.leg." + i).split(",");
         moves.add(
-            leg[0] + " " + (leg[1].equals("-1") ? Messages.get("Base") : leg[1]) + " → " + leg[2]);
+            BeginnerGuide.hero(game, leg[0])
+                + " "
+                + (leg[1].equals("-1") ? Messages.get("Base") : leg[1])
+                + " → "
+                + leg[2]);
       }
       return actor + moves + suffix;
     }
     if (p.getProperty("event", "").endsWith(" · Pass")) return actor + TeamBoard.t("Pass", "מעבר");
+    if (p.getProperty("event", "").endsWith(" · Third six canceled"))
+      return actor + TeamBoard.t("Third six canceled", "השש השלישי בוטל");
     if (!p.getProperty("face", "").isBlank())
-      return actor + D13Game.Face.valueOf(p.getProperty("face")).symbol();
+      return actor + FamilySettings.title(D13Game.Face.valueOf(p.getProperty("face")));
     return p.getProperty("event", "");
   }
 
@@ -267,7 +279,7 @@ final class TeamHistory {
               TeamBoard.t("Turn ", "תור ")
                   + g.session().turn()
                   + "  ·  "
-                  + describe(frames, slider.getValue())
+                  + describe(frames, slider.getValue(), g)
                   + (g.finished()
                       ? "\n" + title(p)
                       : g.resolving()

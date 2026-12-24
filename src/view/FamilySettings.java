@@ -85,6 +85,7 @@ final class FamilySettings {
       c.setFont(Theme.font(15, Font.PLAIN));
       p.add(c);
     }
+    p.applyComponentOrientation(Messages.orientation());
     if (JOptionPane.showConfirmDialog(
             owner,
             p,

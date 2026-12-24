@@ -10,11 +10,18 @@ import model.HistoryRepository;
 import model.MatchStatistics;
 
 import java.awt.*;
+import java.time.*;
+import java.time.format.*;
 import java.util.*;
 import java.util.List;
 
 /** Full-page game history table, match details and CSV export. */
 public final class HistoryPage extends UiKit.GradientPage {
+    private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("dd/MM/uuuu; HH:mm:ss",Locale.ROOT);
+    private static LocalDateTime completed(String value){
+        try{return LocalDateTime.parse(value,DATE);}
+        catch(DateTimeParseException invalid){return LocalDateTime.MIN;}
+    }
     private final DefaultTableModel model=new DefaultTableModel(new Object[]{"DATE", "DIFFICULTY", "PLAYERS", "WINNER", "DURATION"},0){
         @Override public boolean isCellEditable(int row,int column){return false;}
     };
@@ -55,13 +62,18 @@ public final class HistoryPage extends UiKit.GradientPage {
         mode.addActionListener(e->{
             if(refreshing)return;
             if(mode.getSelectedIndex()==0){teams=List.of();populate();return;}
-            TeamHistory.work(owner(),()->new HistoryRepository().teamEntries(true),rows->{teams=rows;populate();},()->mode.setSelectedIndex(0));
+            TeamHistory.work(owner(),()->new HistoryRepository().teamEntries(true),this::setTeamEntries,()->mode.setSelectedIndex(0));
         });
         filters.add(mode);
         var stats=Theme.button("Statistics",false);
         stats.addActionListener(e->{int selected=mode.getSelectedIndex();TeamHistory.work(owner(),()->modelStats(selected),result->StatisticsDialog.show(owner(),result));});
         filters.add(stats);modes.add(filters,BorderLayout.LINE_END);
         body.add(modes,BorderLayout.NORTH);
+        var order=new TableRowSorter<>(model);
+        order.setComparator(0,Comparator.comparing(HistoryPage::completed));
+        for(int i=0;i<model.getColumnCount();i++)order.setSortable(i,false);
+        table.setRowSorter(order);
+        order.setSortKeys(List.of(new RowSorter.SortKey(0,SortOrder.DESCENDING)));
         table.setFont(Theme.font(13,Font.PLAIN));table.setRowHeight(38);table.setShowGrid(false);
         Theme.background(table,BACKGROUND);Theme.foreground(table,TEXT);
         Theme.tableSelection(table);
@@ -102,8 +114,12 @@ public final class HistoryPage extends UiKit.GradientPage {
         refreshing=true;try{mode.setSelectedIndex(0);}finally{refreshing=false;}
         populate();
     }
-    private static model.MatchStatistics modelStats(int mode)throws java.io.IOException{
+    private static MatchStatistics modelStats(int mode)throws java.io.IOException{
         return MatchStatistics.load(new HistoryRepository(),mode!=2,mode!=0);
+    }
+    void setTeamEntries(List<Properties> rows){
+        teams=List.copyOf(rows);
+        populate();
     }
     private void populate(){
         table.clearSelection();model.setRowCount(0);
@@ -116,7 +132,7 @@ public final class HistoryPage extends UiKit.GradientPage {
             model.addRow(new Object[]{date,difficulty,e.players(),e.winner(),String.format("%02d:%02d:%02d",e.seconds()/3600,(e.seconds()/60)%60,e.seconds()%60)});
         }
         for(var t:teams){
-            var date=java.time.Instant.parse(t.getProperty("started")).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy; HH:mm:ss"));
+            var date=Instant.parse(t.getProperty("captured")).atZone(ZoneId.systemDefault()).format(DATE);
             long seconds=Long.parseLong(t.getProperty("elapsed"))/1000;
             model.addRow(new Object[]{date,Messages.get("Ludo 13"),4,TeamHistory.winners(t),String.format("%02d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60)});
         }
@@ -127,11 +143,15 @@ public final class HistoryPage extends UiKit.GradientPage {
         }
     }
     HistoryRepository.Entry selectedEntry(){
-        int row=table.getSelectedRow();
-        return row<0||row>=regularCount?null:records.get(table.convertRowIndexToModel(row));
+        int row=selectedModelRow();
+        return row<0||row>=regularCount?null:records.get(row);
     }
-    private Properties selectedTeam(){
-        int i=table.getSelectedRow()-regularCount;
+    private int selectedModelRow(){
+        int row=table.getSelectedRow();
+        return row<0?-1:table.convertRowIndexToModel(row);
+    }
+    Properties selectedTeam(){
+        int i=selectedModelRow()-regularCount;
         return i<0||i>=teams.size()?null:teams.get(i);
     }
     public void markReplayUnavailable(int id) {

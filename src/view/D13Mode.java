@@ -726,7 +726,7 @@ final class D13Mode {
   private JComponent victoryContent(String names) {
     JPanel p = new JPanel(new BorderLayout(0, 14));
     p.setBorder(new EmptyBorder(14, 20, 14, 20));
-    JLabel crown = Theme.label("★   VICTORY   ★", 30, Font.BOLD, Theme.Tone.ACCENT);
+    JLabel crown = Theme.label(Messages.get("★   VICTORY   ★"), 30, Font.BOLD, Theme.Tone.ACCENT);
     crown.setHorizontalAlignment(SwingConstants.CENTER);
     p.add(crown, BorderLayout.NORTH);
     JTextArea result =
@@ -743,6 +743,7 @@ final class D13Mode {
     result.setFont(Theme.font(18, Font.BOLD));
     result.setEditable(false);
     p.add(result);
+    p.applyComponentOrientation(Messages.orientation());
     return p;
   }
 
