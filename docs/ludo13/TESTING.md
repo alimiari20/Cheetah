@@ -12,7 +12,7 @@
 | Tested source | `92c1f8257edbb169174790a4c1e2909fe990c164` |
 | Binary commit | `c5526c9426ce0c6bcade3b2a07dbeaf075d0c00b` |
 | JAR SHA-256 (qualification build) | `f63a2d50d29033d63e12be85c79946e9aa61792b1918de874abb4ddbbed86dff` |
-| JAR SHA-256 (current, localization update) | `4b951b0e3144cabe6496be0926ab398073eae5435ec961f8a25e41d72ac8a16d`, see [English and Hebrew localization](#english-and-hebrew-localization--24-december-2026) |
+| JAR SHA-256 (current, localization update) | `2436065a7630c9e3a55ec1c01f4256f5ea8805130ee491e4010768a8b76bcbf8`, see [English and Hebrew localization](#english-and-hebrew-localization--24-december-2026) |
 | Build | Clean single-branch local clone, JDK 23.0.2 with release 17, Ant 1.10.12, Maven 3.9.12 |
 | Runtime | Temurin Java 17, Intel macOS, graphical desktop |
 
@@ -99,7 +99,7 @@ The catalog also outgrew the class-file limit for one constant (65,535 UTF-8 byt
 | Full Jupiter run | 2,128 discovered, 2,123 passed, 0 failed, 0 errors, 5 Windows-only skips (the same five as above); 136 suites, BUILD SUCCESS in 8 min 29 s, with the foreground-focus agent |
 | Standalone checks in the same build | 111 PASS lines, no FAIL |
 | JAR | `dist/CheetahLudo.jar`, Ant `assemble-jar` into a fresh build directory |
-| JAR SHA-256 | `4b951b0e3144cabe6496be0926ab398073eae5435ec961f8a25e41d72ac8a16d` |
+| JAR SHA-256 | `2436065a7630c9e3a55ec1c01f4256f5ea8805130ee491e4010768a8b76bcbf8` |
 | JAR checks | Class-file version 61 (Java 17); all 325 Ant-compiled classes identical to their entries; no test classes; `--check` passed on an empty user home with 40 questions |
 
 The figures in *Automated results* above belong to the earlier qualification run and were not merged with these.
