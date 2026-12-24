@@ -95,7 +95,7 @@ The catalog also outgrew the class-file limit for one constant (65,535 UTF-8 byt
 
 | Item | Evidence |
 | --- | --- |
-| Tested source | `70633637f273e0bbaf50f6c7a1b52cd98e1a0694` (all source and test changes; this report's commit adds only documents, screenshots and the JAR) |
+| Tested source | Full run: `70633637f273e0bbaf50f6c7a1b52cd98e1a0694`. The JAR is built from `ace8c11`, which adds the duplicate-review fix (#14) and the admin dialog audit; for that change only the Hebrew, admin, away-player, login and question-edit suites were rerun, not the full suite |
 | Full Jupiter run | 2,128 discovered, 2,123 passed, 0 failed, 0 errors, 5 Windows-only skips (the same five as above); 136 suites, BUILD SUCCESS in 8 min 29 s, with the foreground-focus agent |
 | Standalone checks in the same build | 111 PASS lines, no FAIL |
 | JAR | `dist/CheetahLudo.jar`, Ant `assemble-jar` into a fresh build directory |
