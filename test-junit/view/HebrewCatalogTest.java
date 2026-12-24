@@ -273,6 +273,57 @@ class HebrewCatalogTest {
         shown.stream().anyMatch(t -> t.contains(notice)), "Ludo 13 replay: " + shown);
   }
 
+  /** Both CSV exports open a save chooser: its main button must say Save, in either language. */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+  void theSaveChooserOffersSaveNotOpen(boolean hebrew) throws Exception {
+    Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+    var buttons = new ArrayList<String>();
+    var labels = new ArrayList<String>();
+    SwingUtilities.invokeAndWait(
+        () -> {
+          Messages.apply(hebrew);
+          var owner = new GameFrame();
+          try {
+            var chooser = Dialogs.fileChooser();
+            javax.swing.Timer timer =
+                new javax.swing.Timer(
+                    120,
+                    e -> {
+                      for (var d : HebrewAudit.showingDialogs()) {
+                        texts(d, buttons, labels);
+                        d.dispose();
+                      }
+                    });
+            timer.start();
+            try {
+              chooser.showSaveDialog(owner);
+            } finally {
+              timer.stop();
+            }
+          } finally {
+            owner.dispose();
+            Messages.apply(true);
+          }
+        });
+    Messages.apply(hebrew);
+    try {
+      assertTrue(buttons.contains(Messages.get("Save")), "buttons " + buttons);
+      assertFalse(buttons.contains(Messages.get("Open")), "buttons " + buttons);
+      assertTrue(labels.contains(Messages.get("Save In:")), "labels " + labels);
+    } finally {
+      Messages.apply(true);
+    }
+  }
+
+  private static void texts(java.awt.Container root, List<String> buttons, List<String> labels) {
+    for (var c : root.getComponents()) {
+      if (c instanceof JButton b && b.getText() != null && !b.getText().isEmpty()) buttons.add(b.getText());
+      if (c instanceof JLabel l && l.getText() != null) labels.add(l.getText());
+      if (c instanceof java.awt.Container k) texts(k, buttons, labels);
+    }
+  }
+
   private static Object field(Object owner, String name) {
     try {
       var f = owner.getClass().getDeclaredField(name);
