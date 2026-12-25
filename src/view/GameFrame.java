@@ -59,6 +59,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         void showSecurityDashboard();
     	void logoutAdmin();
         void newGame();
+        default boolean canRematch(GameSession completed) { return false; }
+        default boolean rematch(GameSession completed) { return false; }
         void startConfiguredGame(SetupDialog.Config config);
         GameSession preview(Difficulty difficulty,List<PlayerColor> colors);
         void showMenu();
@@ -104,6 +106,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final GlobalHeader header=new GlobalHeader();
     private final SecurityDashboardPage securityDashboard = new SecurityDashboardPage(this::showMainMenu);
     private final SetupPage setupPage;
+    final PlayerQueue waitingPlayers = new PlayerQueue();
     private final HistoryPage historyPage;
     private final ReplayPage replayPage = new ReplayPage(() -> show("HISTORY"));
     private final QuestionAdminPage adminPage;
@@ -192,7 +195,7 @@ public final class GameFrame extends JFrame implements GameObserver {
                 () -> actions.showAdminSecurity(), () -> actions.showSecurityDashboard());
         screens.add(dashboard, "DASHBOARD");
         screens.add(securityDashboard, "SECURITY");
-        setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);});
+        setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);},waitingPlayers);
         screens.add(setupPage,"SETUP");
         screens.add(buildGameScreen(),"GAME");
         historyPage=new HistoryPage(()->{if(actions!=null)actions.showMenu();},()->{if(actions!=null)actions.exportHistory();},
@@ -323,6 +326,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void showMainMenu(){show(adminMode ? "DASHBOARD" : "MENU");}
     public void showSetup(){setupPage.setPreviewProvider((diff,colors)->actions.preview(diff,colors));show("SETUP");}
     public void showGame(){show("GAME");}
+    public void setupStarted(List<String> players){waitingPlayers.started(players);}
     public void showHistory(List<HistoryRepository.Entry> entries){showHistory(entries,Set.of());}
     public void showHistory(List<HistoryRepository.Entry> entries,Set<Integer> replayIds){historyPage.setEntries(entries,replayIds);show("HISTORY");}
     public boolean isHistoryVisible(){return "HISTORY".equals(currentScreen);}
@@ -962,6 +966,13 @@ public final class GameFrame extends JFrame implements GameObserver {
             for(JButton b:new JButton[]{leave,access,players,resume})b.setPreferredSize(new Dimension(190,48));
             JPanel buttons=UiKit.transparent(new GridLayout(2,2,14,12));
             buttons.add(leave);buttons.add(access);buttons.add(players);buttons.add(resume);
+            JButton queue=Theme.button("Waiting players",false);
+            queue.addActionListener(e->{
+                if(paused && clockSession!=null)
+                    PlayerQueuePanel.manage(GameFrame.this,waitingPlayers,
+                            clockSession.players().stream().map(Player::name).toList());
+            });
+            card.add(queue,BorderLayout.SOUTH);
             card.add(buttons,BorderLayout.CENTER);
             add(card);
         }
@@ -1404,7 +1415,21 @@ public final class GameFrame extends JFrame implements GameObserver {
         openMatchEnd(dialog,root,absences,630);
     }
     private void openMatchEnd(JDialog dialog,JPanel root,List<ReturnSummary> absences,int height){
-        JPanel controls=UiKit.transparent(new GridLayout(1,2,12,0));
+        JPanel controls=UiKit.transparent(new GridLayout(1,0,8,0));
+        GameSession completed=clockSession;
+        if(actions!=null && actions.canRematch(completed)){
+            JButton rematch=Theme.button("Rematch",true);
+            rematch.addActionListener(e->{
+                if(!dialog.isShowing() || !rematch.isEnabled())return;
+                rematch.setEnabled(false);
+                try {
+                    if(actions.rematch(completed))dialog.dispose();
+                } finally {
+                    rematch.setEnabled(true);
+                }
+            });
+            controls.add(rematch);
+        }
         JButton again=Theme.button("↺  PLAY AGAIN",true);
         JButton menu=Theme.button("⌂  MAIN MENU",false);
         again.addActionListener(e->{dialog.dispose();if(actions!=null)actions.newGame();});
@@ -1418,7 +1443,10 @@ public final class GameFrame extends JFrame implements GameObserver {
             foot.add(absence,BorderLayout.NORTH);foot.add(controls,BorderLayout.CENTER);
             root.add(foot,BorderLayout.SOUTH);
         }
-        GlobalHeader.install(dialog,root);dialog.setSize(570,absences.isEmpty()?height:height+55);dialog.setLocationRelativeTo(this);
+        GlobalHeader.install(dialog,root);
+        int width=Math.max(570,controls.getPreferredSize().width+60);
+        dialog.setSize(Math.min(width,getWidth()),absences.isEmpty()?height:height+55);
+        dialog.setLocationRelativeTo(this);
         dialog.setVisible(true);
     }
     public void showInfo(String heading,String message){

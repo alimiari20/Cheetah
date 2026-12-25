@@ -14,7 +14,7 @@ final class D13Mode {
   private final TeamBoard frame = new TeamBoard();
   private TeamMatch match;
   private final Random random = new Random();
-  private final QuestionBank questions;
+  private QuestionBank questions;
   private final List<String> names;
   private final List<PlayerColor> colors;
   private final Map<PlayerColor, Integer> membership;
@@ -75,7 +75,7 @@ final class D13Mode {
 
   /** The page of the teams; false when the player goes back to the first page. */
   private static boolean newMatch(GameFrame parent) {
-    var setup = new D13MatchSetup();
+    var setup = new D13MatchSetup(parent.waitingPlayers);
     boolean[] started = {false};
     DeluxePage.show(
         parent,
@@ -86,6 +86,7 @@ final class D13Mode {
         page -> {
           setup.onStart =
               () -> {
+                if (!PlayerQueuePanel.confirm(setup, parent.waitingPlayers, setup.names())) return;
                 started[0] = true;
                 page.dispose();
               };
@@ -243,10 +244,14 @@ final class D13Mode {
     if (resume) {
       match.resumeQuestions(questions);
       afterSave();
-    } else persist("Start");
+    } else persist("Start", () -> {
+      parent.setupStarted(names);
+      afterSave();
+    }, () -> {});
   }
 
   private void newMatch() {
+    questions = new QuestionBank(new Random(), questions.all(), new Random());
     filter = null;
     die.value = "?";
     die.angle = 0;
@@ -306,7 +311,9 @@ final class D13Mode {
     try {
       choice =
           Dialogs.choose(
-              parent, "Your turn is saved.", "GAME PAUSED", "Resume", "Change seats", "Restart", "Save & exit");
+              parent, "Your turn is saved.", "GAME PAUSED", "Resume", "Change seats", "Restart", "Save & exit",
+              "Waiting players");
+      if (choice == 4) PlayerQueuePanel.manage(parent, parent.waitingPlayers, names);
       if (choice == 1) change = seatChoices();
     } finally {
       frame.paused = false;

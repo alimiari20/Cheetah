@@ -44,6 +44,10 @@ public final class HebrewMessages extends ListResourceBundle {
         TEAM 2=>קבוצה 2
         Choosing a teammate pairs both players. Picking a used color swaps colors.=>בחירת שותף מחברת אתכם לקבוצה. בחירת צבע תפוס מחליפה בין הצבעים.
         Rematch=>משחק חוזר
+        Privacy mode: hide my answer until confirmation=>מצב פרטיות: הסתרת התשובה שלי עד לאישור
+        Privacy mode • Choose an answer=>מצב פרטיות • בחרו תשובה
+        Others may still see your input or hear spoken feedback.=>אחרים עדיין עשויים לראות את הפעולות שלכם או לשמוע משוב קולי.
+        Answer hidden • Change it or confirm=>התשובה מוסתרת • אפשר לשנות או לאשר
         Main menu=>תפריט ראשי
         Move selected hero=>הזזת הגיבור שנבחר
         Move selected heroes=>הזזת הגיבורים שנבחרו
@@ -474,6 +478,18 @@ public final class HebrewMessages extends ListResourceBundle {
         """;
 
     private static final String CATALOG_MORE = """
+        Waiting players=>שחקנים בהמתנה
+        Move up=>הזזה למעלה
+        Move down=>הזזה למטה
+        Use seat=>שיבוץ במקום הנבחר
+        Start with these waiting players?=>להתחיל עם השחקנים האלה מרשימת ההמתנה?
+        Remove=>הסרה
+        Add player=>הוספת שחקן
+        Changes apply to setup only. Start the match to leave the queue.=>השינוי חל בהגדרות בלבד. השחקנים ייצאו מהתור בתחילת המשחק.
+        Enter a name of 1 to 24 characters.=>הזינו שם באורך של 1 עד 24 תווים.
+        This player is already seated or waiting.=>השחקן כבר משתתף או ממתין.
+        Replace the selected setup seat with this human player?=>לשבץ את השחקן האנושי הזה במקום השחקן שנבחר בהגדרות?
+        Seat updated in setup.=>השיבוץ עודכן בהגדרות.
         Admin Account Locked=>חשבון המנהל נעול
         Administrator authentication is locked. Try again in {0} seconds.=>אימות המנהל נעול. אפשר לנסות שוב בעוד {0} שניות.
         Too many failed attempts. Try again in {0} minutes.=>חרגת ממספר הניסיונות המותר. אפשר לנסות שוב בעוד {0} דקות.
