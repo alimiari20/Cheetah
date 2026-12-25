@@ -17,7 +17,7 @@ final class FamilySettings {
     privateAnswers = enabled;
     var prefs = Theme.preferences();
     prefs.putBoolean("privateAnswers", enabled);
-    database.ProfileSync.submit(prefs::flush);
+    model.SavedSettings.flush(prefs);
   }
 
   static void load(java.util.prefs.Preferences p) {

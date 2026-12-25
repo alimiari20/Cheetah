@@ -1,13 +1,21 @@
 # Runs the same tests on a Mac.
 name: Mac tests
 
+# A pull request is checked as it will look after the merge, and main is checked after each merge.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# The server of the libraries sometimes answers "too many requests" (429): wait and ask again, up to 8 times.
+env:
+  MAVEN_ARGS: >-
+    -Daether.connector.http.retryHandler.count=8
+    -Daether.transport.http.retryHandler.count=8
 
 concurrency:
   group: mac-${{ github.ref }}-${{ github.event_name }}
@@ -24,7 +32,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: maven
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-${{ github.job }}-
       - name: Run all tests
         run: mvn -B -ntp test
       - name: Summary

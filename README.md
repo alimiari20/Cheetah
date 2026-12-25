@@ -17,14 +17,14 @@ A desktop Ludo game in Java 17 and Swing for 2 to 4 players, against people or t
 
 ## Quality
 
-The badges show the state of the main branch. Every push runs these checks on a clean computer, and the results and reports are on the [Actions page](https://github.com/alimiari20/cheetah/actions).
+The badges show the state of the main branch. These checks run on a clean computer for every pull request and after every merge into main, and the results and reports are on the [Actions page](https://github.com/alimiari20/cheetah/actions).
 
-| Check | Result on 25 December 2026 | On every push |
+| Check | Result on 25 December 2026 | On GitHub |
 |---|---|---|
-| Automatic tests (JUnit 5) | 2,496 tests, 0 failed | A failed test turns the run red |
-| Code coverage (JaCoCo) | 94.5% of the lines, 82.2% of the branches | Under 92% of the lines turns the run red |
+| Automatic tests (JUnit 5) | 2,529 tests, 0 failed | A failed test turns the run red |
+| Code coverage (JaCoCo) | 94.4% of the lines, 82.4% of the branches | Under 92% of the lines turns the run red |
 | Mutation test of the game rules (PIT) | 1,133 of 1,172 planted mistakes caught | Under 95% caught turns the run red |
-| Static analysis (SpotBugs and FindSecBugs) | 277 findings: 4 high, 158 medium, 115 low; the high ones were read and are harmless | A new high-priority finding turns the run red |
+| Static analysis (SpotBugs and FindSecBugs) | 285 findings: 4 high, 161 medium, 120 low; the high ones were read and are harmless | A new high-priority finding turns the run red |
 | MVC layers (ArchUnit) | 11 tests, no departure from the layers | A departure turns the run red |
 | Desktop and question-model programs (Ant) | The programs of the `test` folder | A failed program turns the run red |
 | Windows and Mac | The same tests on both | Each has its own badge |
