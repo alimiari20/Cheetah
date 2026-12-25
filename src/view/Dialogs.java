@@ -1,7 +1,10 @@
 package view;
 
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import java.awt.BorderLayout;
 import java.awt.Component;
+import java.awt.Window;
 
 /** Standard Swing option panes with a live global header. */
 public final class Dialogs {
@@ -48,6 +51,38 @@ public final class Dialogs {
         return show(parent, message, title, type, options);
     }
 
+    /** A choice between these answers; {@link JOptionPane#CLOSED_OPTION} when it is closed without one. */
+    static int choose(Component parent, Object message, String title, String... answers) {
+        return show(parent, message, title, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, answers, 0);
+    }
+
+    /** Fills the game window with this content until the back arrow or Escape is pressed. */
+    static void showPage(Window owner, JComponent content, String title) {
+        GameDialog dialog = GameDialog.page(owner, title);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        JPanel body = new UiKit.GradientPage(new BorderLayout(0, 12));
+        body.setBorder(new EmptyBorder(14, 24, 20, 24));
+        body.add(UiKit.title(title, 25), BorderLayout.NORTH);
+        body.add(content, BorderLayout.CENTER);
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.goBack(),
+                KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        GlobalHeader.install(dialog, body);
+        dialog.pack();
+        dialog.setVisible(true);
+    }
+
+    /** The option pane inside the game window; without a game window it gets a window of its own. */
+    private static JDialog inGame(JOptionPane pane, Component parent, String title) {
+        Window owner = parent == null || parent instanceof Window ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
+        if (owner == null || !owner.isShowing()) return pane.createDialog(parent, title);
+        GameDialog dialog = new GameDialog(owner, title);
+        dialog.getContentPane().add(pane);
+        pane.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, event -> {
+            if (dialog.isVisible() && pane.getValue() != JOptionPane.UNINITIALIZED_VALUE) dialog.setVisible(false);
+        });
+        return dialog;
+    }
+
     private static int show(Component parent, Object message, String title, int type, int options) {
         Object[] keys = switch (options) {
             case JOptionPane.YES_NO_OPTION -> new Object[]{"Yes", "No"};
@@ -84,10 +119,10 @@ public final class Dialogs {
             final int choice = i;
             buttons[i].addActionListener(event -> pane.setValue(choice));
         }
-        JDialog dialog = pane.createDialog(parent, title);
+        JDialog dialog = inGame(pane, parent, title);
         try {
             dialog.getRootPane().setDefaultButton(buttons[defaultIndex]);
-            GlobalHeader.install(dialog, dialog.getContentPane());
+            GlobalHeader.install(dialog, dialog.getContentPane(), dialog instanceof GameDialog);
             dialog.pack();
             dialog.setLocationRelativeTo(parent);
             dialog.setVisible(true);

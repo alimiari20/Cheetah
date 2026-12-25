@@ -24,7 +24,7 @@ final class ReturnSummaryDialog {
     private ReturnSummaryDialog() {}
 
     static void show(JFrame owner, List<ReturnSummary> summaries) {
-        JDialog dialog = new JDialog(owner, "WHILE YOU WERE AWAY", true);
+        JDialog dialog = new GameDialog(owner, "WHILE YOU WERE AWAY");
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         var root = new UiKit.GradientPage(new BorderLayout(0, 14));
         root.setBorder(new EmptyBorder(18, 24, 18, 24));

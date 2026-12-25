@@ -136,10 +136,10 @@ final class CheetahCard {
             d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             int y=(getHeight()-32)/2;
             boolean on=isSelected(), end=on==getComponentOrientation().isLeftToRight();
-            d.setColor((on?PRIMARY:SECONDARY).color());d.fillRoundRect(3,y,66,30,30,30);
+            d.setColor((on?PRIMARY:BUTTON).color());d.fillRoundRect(3,y,66,30,30,30);
             d.setColor((isFocusOwner()?ACCENT:BORDER).color());
             d.setStroke(new BasicStroke(isFocusOwner()?2.5f:1f));d.drawRoundRect(3,y,66,30,30,30);
-            d.setColor(on?new Color(16,30,66):Color.WHITE);d.fillOval(end?41:7,y+3,24,24);
+            d.setColor((on?ON_PRIMARY:ON_BUTTON).color());d.fillOval(end?41:7,y+3,24,24);
             d.dispose();
         }
     }

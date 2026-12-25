@@ -74,7 +74,7 @@ class UnfinishedMatchExitTest {
 
                 if (stagedOpponent) {
                     controller.roll();
-                    dismissOne(frame, dialog -> dialog.dispose(), () -> controller.selectPiece("red-0"));
+                    dismiss(2, frame, dialog -> dialog.dispose(), () -> controller.selectPiece("red-0"));   // roll, then the result
                     assertEquals(java.util.Set.of("blue-0"),
                             unfinished.pendingOpponentBackwardSelection().orElseThrow().targets());
                 } else {
@@ -195,6 +195,11 @@ class UnfinishedMatchExitTest {
     }
 
     private static void dismissOne(GameFrame frame, java.util.function.Consumer<JDialog> finish, Runnable action) {
+        dismiss(1, frame, finish, action);
+    }
+
+    private static void dismiss(int expected, GameFrame frame, java.util.function.Consumer<JDialog> finish,
+                                Runnable action) {
         int[] handled = {0};
         var timer = new Timer(15, event -> {
             for (var window : frame.getOwnedWindows()) {
@@ -210,7 +215,7 @@ class UnfinishedMatchExitTest {
         } finally {
             timer.stop();
         }
-        assertEquals(1, handled[0]);
+        assertEquals(expected, handled[0]);
     }
 
     private static Random draws(boolean stagedOpponent) {

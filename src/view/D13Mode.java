@@ -40,7 +40,7 @@ final class D13Mode {
   private boolean updatingList;
   private java.util.List<D13Game.Action> displayed = List.of();
   private final JLabel teammate = Theme.label("", 15, Font.PLAIN, Theme.Tone.MUTED);
-  private final JProgressBar[] progress = {new JProgressBar(0, 8), new JProgressBar(0, 8)};
+  private final JackarooArt.MarbleBar[] progress = {new JackarooArt.MarbleBar(), new JackarooArt.MarbleBar()};
   private final JLabel[] teamLabels = {
     Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT), Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT)
   };
@@ -52,48 +52,52 @@ final class D13Mode {
   private boolean busy, closed, choosing;
 
   static void open(GameFrame parent) {
-    String[] menu =
-        Messages.isHebrew()
-            ? new String[] {"תרגול", "משחק חדש", "המשך", "חזרה"}
-            : new String[] {"Practice", "New match", "Resume", "Back"};
-    int option =
-        JOptionPane.showOptionDialog(
-            parent,
-            TeamBoard.t(
-                "Four players · two teams. Stars ask Easy questions.",
-                "ארבעה שחקנים בשתי קבוצות. בכוכבים יש שאלות קלות."),
-            Messages.get("LUDO 13"),
-            JOptionPane.DEFAULT_OPTION,
-            JOptionPane.PLAIN_MESSAGE,
-            null,
-            menu,
-            menu[0]);
-    if (option == 0) {
-      FirstPlayPractice.open(parent);
-      SwingUtilities.invokeLater(() -> open(parent));
-      return;
-    }
-    if (option == 2) {
-      TeamHistory.resume(parent);
-      return;
-    }
-    if (option != 1) return;
-    var setup = new D13MatchSetup();
-    Messages.refresh(setup);
-    while (JOptionPane.showConfirmDialog(
-            parent, setup, Messages.get("LUDO 13"), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-        == 0) {
-      if (!setup.validNames()) {
-        JOptionPane.showMessageDialog(
-            parent, Messages.get("Enter four different names, up to 24 characters each."));
-        continue;
+    parent.deluxe(true);
+    try {
+      while (true) {
+        switch (DeluxePage.start(parent)) {
+          case PRACTICE -> FirstPlayPractice.open(parent);
+          case RESUME -> {
+            if (TeamHistory.resume(parent)) return;
+          }
+          case NEW_MATCH -> {
+            if (newMatch(parent)) return;
+          }
+          case BACK -> {
+            return;
+          }
+        }
       }
+    } finally {
+      parent.deluxe(false);
+    }
+  }
+
+  /** The page of the teams; false when the player goes back to the first page. */
+  private static boolean newMatch(GameFrame parent) {
+    var setup = new D13MatchSetup();
+    boolean[] started = {false};
+    DeluxePage.show(
+        parent,
+        DeluxePage.NAME,
+        setup,
+        1120,
+        610,
+        page -> {
+          setup.onStart =
+              () -> {
+                started[0] = true;
+                page.dispose();
+              };
+          page.getRootPane().setDefaultButton(setup.start);
+        });
+    if (started[0])
       launch(
           parent,
-          new TeamMatch(setup.names(), setup.colors(), setup.membership(), setup.controls()),
+          new TeamMatch(
+              setup.names(), setup.colors(), setup.membership(), setup.controls(), setup.teamNames()),
           false);
-      break;
-    }
+    return started[0];
   }
 
   static void launch(GameFrame parent, TeamMatch match, boolean resume) {
@@ -161,7 +165,7 @@ final class D13Mode {
           return text;
         });
     JScrollPane scroll = new JScrollPane(actionList);
-    scroll.setBorder(BorderFactory.createLineBorder(Theme.Tone.BORDER.color()));
+    Theme.lineBorder(scroll, null);
     scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
     scroll.setMinimumSize(new Dimension(120, 70));
     scroll.getVerticalScrollBar().setUnitIncrement(28);
@@ -216,6 +220,10 @@ final class D13Mode {
     return membership.getOrDefault(color, 0);
   }
 
+  private String teamName(int team) {
+    return TeamBoard.team(team, match.teamNames.get(team - 1));
+  }
+
   private String teamColors(int t) {
     return Arrays.stream(PlayerColor.values())
         .filter(c -> teamOf(c) == t)
@@ -244,7 +252,7 @@ final class D13Mode {
     die.angle = 0;
     next.stop();
     frame.tacticalPreview(List.of());
-    match = new TeamMatch(names, colors, membership, controls);
+    match = new TeamMatch(names, colors, membership, controls, match.teamNames);
     controls = match.controls;
     frame.last.setText("");
     game = match.game;
@@ -274,10 +282,10 @@ final class D13Mode {
           failed.run();
           System.getLogger("Ludo13")
               .log(System.Logger.Level.WARNING, "Team checkpoint failed", failure);
-          JOptionPane.showMessageDialog(
+          Dialogs.showMessageDialog(
               parent,
-              Messages.get("Could not save. Reopen the last saved turn from Resume."),
-              Messages.get("LUDO 13"),
+              "Could not save. Reopen the last saved turn from Resume.",
+              "LUDO 13",
               JOptionPane.ERROR_MESSAGE);
           closeAndReturn();
           return;
@@ -293,25 +301,12 @@ final class D13Mode {
     game.session().pauseClock(java.time.Instant.now());
     next.stop();
     choosing = true;
-    String[] options = {
-      Messages.get("Resume"),
-      Messages.get("Change seats"),
-      Messages.get("Restart"),
-      Messages.get("Save & exit")
-    };
     int choice;
     Map<PlayerColor, AiLevel> change = null;
     try {
       choice =
-          JOptionPane.showOptionDialog(
-              parent,
-              Messages.get("Your turn is saved."),
-              Messages.get("GAME PAUSED"),
-              JOptionPane.DEFAULT_OPTION,
-              JOptionPane.PLAIN_MESSAGE,
-              null,
-              options,
-              options[0]);
+          Dialogs.choose(
+              parent, "Your turn is saved.", "GAME PAUSED", "Resume", "Change seats", "Restart", "Save & exit");
       if (choice == 1) change = seatChoices();
     } finally {
       frame.paused = false;
@@ -343,10 +338,10 @@ final class D13Mode {
       grid.add(box);
     }
     grid.applyComponentOrientation(Messages.orientation());
-    if (JOptionPane.showConfirmDialog(
+    if (Dialogs.showConfirmDialog(
             parent,
             grid,
-            Messages.get("Change seats"),
+            "Change seats",
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.PLAIN_MESSAGE)
         != 0) return null;
@@ -389,7 +384,7 @@ final class D13Mode {
   JProgressBar progress(int i) {
     progress[i].setStringPainted(true);
     progress[i].setFont(Theme.font(13, Font.BOLD));
-    progress[i].getAccessibleContext().setAccessibleName(TeamBoard.t("Team ", "קבוצה ") + (i + 1));
+    progress[i].getAccessibleContext().setAccessibleName(teamName(i + 1));
     return progress[i];
   }
 
@@ -411,7 +406,7 @@ final class D13Mode {
     teammate.setToolTipText(teammate.getText());
     actionList.getAccessibleContext().setAccessibleName(Messages.get("Legal moves"));
     frame.renderTactical(
-        teamOf(s.current().color()),
+        teamName(teamOf(s.current().color())),
         s,
         message,
         !busy
@@ -485,11 +480,21 @@ final class D13Mode {
     for (int i = 0; i < 2; i++) {
       int n = (int) game.teamProgress(i + 1);
       Messages.set(
-          teamLabels[i], TeamBoard.t("Team ", "קבוצה ") + (i + 1) + " · " + teamColors(i + 1));
+          teamLabels[i], teamName(i + 1) + " · " + teamColors(i + 1));
       progress[i].setValue(n);
+      progress[i].setMarbles(marbles(i + 1));
       progress[i].setString(n + TeamBoard.t(" / 8 home", " / 8 בבית"));
     }
     die.repaint();
+  }
+
+  /** One marble in the player's colour for each hero of the team at Home. */
+  private List<Color> marbles(int team) {
+    List<Color> marbles = new ArrayList<>();
+    for (Player player : game.session().players())
+      if (teamOf(player.color()) == team)
+        marbles.addAll(Collections.nCopies((int) player.finishedCount(), Theme.player(player.color())));
+    return marbles;
   }
 
   private void selectionChanged() {
@@ -704,48 +709,19 @@ final class D13Mode {
 
   private void victory() {
     audio.cue(D13Soundscape.Cue.WIN);
-    String names =
-        game.session().players().stream()
-            .filter(p -> game.winners().contains(p.color()))
-            .map(Player::name)
-            .reduce((a, b) -> a + " & " + b)
-            .orElseThrow();
-    int result =
-        JOptionPane.showOptionDialog(
-            frame,
-            victoryContent(names),
-            Messages.get("★ VICTORY ★"),
-            JOptionPane.DEFAULT_OPTION,
-            JOptionPane.INFORMATION_MESSAGE,
-            null,
-            new String[] {Messages.get("Rematch"), Messages.get("Main menu")},
-            Messages.get("Rematch"));
-    if (result == 0) newMatch();
+    var winners =
+        game.session().players().stream().filter(p -> game.winners().contains(p.color())).toList();
+    String names = winners.stream().map(Player::name).reduce((a, b) -> a + " & " + b).orElseThrow();
+    if (DeluxePage.victory(
+        parent,
+        teamName(teamOf(game.winners().get(0))),
+        names,
+        TeamBoard.t("All eight heroes made it Home!", "כל שמונת הגיבורים הגיעו הביתה!")
+            + "\n"
+            + TeamBoard.t("Turns played: ", "מספר תורות: ")
+            + game.session().turn(),
+        winners.stream().map(p -> Theme.player(p.color())).toList())) newMatch();
     else closeAndReturn();
-  }
-
-  private JComponent victoryContent(String names) {
-    JPanel p = new JPanel(new BorderLayout(0, 14));
-    p.setBorder(new EmptyBorder(14, 20, 14, 20));
-    JLabel crown = Theme.label(Messages.get("★   VICTORY   ★"), 30, Font.BOLD, Theme.Tone.ACCENT);
-    crown.setHorizontalAlignment(SwingConstants.CENTER);
-    p.add(crown, BorderLayout.NORTH);
-    JTextArea result =
-        UiKit.area(
-            TeamBoard.t("Team ", "קבוצה ")
-                + teamOf(game.winners().get(0))
-                + " · "
-                + names
-                + "\n"
-                + TeamBoard.t("All eight heroes made it Home!", "כל שמונת הגיבורים הגיעו הביתה!")
-                + TeamBoard.t("\n\nTurns played: ", "\n\nמספר תורות: ")
-                + game.session().turn(),
-            5);
-    result.setFont(Theme.font(18, Font.BOLD));
-    result.setEditable(false);
-    p.add(result);
-    p.applyComponentOrientation(Messages.orientation());
-    return p;
   }
 
   void availabilityChanged() {
@@ -861,7 +837,7 @@ final class D13Mode {
       g.translate(1, 4);
       g.fillPolygon(p);
       g.translate(-1, -4);
-      g.setPaint(new GradientPaint(0, 0, new Color(0x345581), 90, 100, new Color(0x101B32)));
+      g.setPaint(new GradientPaint(0, 0, new Color(0x2F6CC8), 90, 100, new Color(0x0A2152)));
       g.fillPolygon(p);
       g.setColor(new Color(0xF0C36A));
       g.setStroke(new BasicStroke(2));

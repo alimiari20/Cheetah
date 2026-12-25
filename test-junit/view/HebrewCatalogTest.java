@@ -21,8 +21,8 @@ class HebrewCatalogTest {
   private static final Pattern SINK =
       Pattern.compile(
           "(?:Messages\\.get|Theme\\.button|Theme\\.label|UiKit\\.title|UiKit\\.sub|UiKit\\.goldLabel"
-              + "|MenuStyle\\.button|MenuStyle\\.label|showInfo|showSurprise)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*([,)+])"
-              + "|Messages\\.set\\([^,()]+,\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*([,)+])");
+              + "|MenuStyle\\.button|MenuStyle\\.label|new DeluxeButton|centered|showInfo|showSurprise)\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*([,)+])"
+              + "|(?:Messages\\.set\\([^,()]+,|Dialogs\\.(?:show\\w+|choose)\\([^()\"]*,)\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*([,)+])");
 
   private static final Pattern ENGLISH = Pattern.compile("[A-Za-z]{2,}");
   private boolean wasHebrew;

@@ -83,7 +83,6 @@ public final class SetupPage extends UiKit.GradientPage {
             }
             JComboBox<AiLevel> control = new JComboBox<>(AiLevel.values());
             Messages.renderCombo(control);
-            control.setPreferredSize(new Dimension(114, 28));
             int player = i + 1;
             Messages.bind(control, () -> control.getAccessibleContext().setAccessibleName(
                     Messages.get("Player " + player + " control")));

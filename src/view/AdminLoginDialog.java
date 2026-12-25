@@ -56,7 +56,7 @@ public final class AdminLoginDialog {
                                     java.util.function.Predicate<char[]> verify, int maxAttempts,
                                     long lockoutMinutes) {
         Window owner = parent instanceof Window window ? window : SwingUtilities.getWindowAncestor(parent);
-        JDialog dialog = new JDialog(owner, "Cheetah Ludo — " + title, Dialog.ModalityType.APPLICATION_MODAL);
+        JDialog dialog = GameDialog.page(owner, "Cheetah Ludo — " + title);
         JPanel content = new MenuStyle.Page(new BorderLayout(0, 15));
         content.setBorder(BorderFactory.createEmptyBorder(22, 24, 20, 24));
         content.add(MenuStyle.label(title, 28, Font.BOLD, TEXT), BorderLayout.NORTH);

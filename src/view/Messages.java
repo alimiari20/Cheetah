@@ -197,6 +197,7 @@ public final class Messages {
                 super.getListCellRendererComponent(list, value, index, selected, focus);
                 setText(value == null ? "" : get(value.toString()));
                 setComponentOrientation(orientation());
+                if (index >= 0) setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));   // a row of the open list
                 return this;
             }
         });

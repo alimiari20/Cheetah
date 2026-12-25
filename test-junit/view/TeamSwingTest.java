@@ -40,14 +40,16 @@ public class TeamSwingTest {
     SwingUtilities.invokeAndWait(
         () -> {
           var setup = new D13MatchSetup();
-          for (int i = 1; i < 4; i++) {
-            setup.partnerBoxes.get(0).setSelectedItem(i);
-            setup.colorBoxes.get(i).setSelectedItem(PlayerColor.RED);
-            assertEquals(4, new HashSet<>(setup.colors()).size());
-            assertEquals(
-                setup.membership().get(setup.colors().get(0)),
-                setup.membership().get(setup.colors().get(i)));
-          }
+          for (int seat = 0; seat < 4; seat++)
+            for (var color : PlayerColor.values()) {
+              setup.colorButtons.get(seat).get(color).doClick(0);
+              assertEquals(color, setup.colors().get(seat));
+              assertEquals(4, new HashSet<>(setup.colors()).size(), "a used color is swapped");
+              for (int i = 0; i < 4; i++) {
+                assertTrue(setup.colorButtons.get(i).get(setup.colors().get(i)).isSelected());
+                assertEquals(i < 2 ? 1 : 2, setup.membership().get(setup.colors().get(i)));
+              }
+            }
           var p = new FirstPlayPractice(() -> {});
           for (int i = 0; i < 3; i++) {
             p.primary.doClick(0);
@@ -77,6 +79,7 @@ public class TeamSwingTest {
             try {
               var page = m.page();
               f.openTeams(m, page);
+              assertTrue(Theme.isDeluxe(), "the 2 vs 2 match is royal blue and gold");
               for (int width : new int[] {890, 1260, 980}) {
                 f.setSize(width, 670);
                 f.validate();
@@ -86,6 +89,7 @@ public class TeamSwingTest {
               }
               f.leaveTeams(page);
               assertFalse(page.isShowing());
+              assertFalse(Theme.isDeluxe(), "blue again on the menu");
               assertTrue(f.isShowing());
             } finally {
               m.close();
@@ -138,27 +142,77 @@ public class TeamSwingTest {
   }
 
   @Test
-  void teamSummariesSurviveInitialRefreshAndLanguageChanges() throws Exception {
+  void teamPageFollowsTheLanguageAndKeepsTypedNames() throws Exception {
     SwingUtilities.invokeAndWait(
         () -> {
           boolean original = Messages.isHebrew();
           try {
             var setup = new D13MatchSetup();
-            setup.fields[0].setText("Dana");
-            setup.fields[1].setText("Idan");
+            setup.fields[0].setText(" Dana ");
+            setup.teamFields[0].setText(" Tigers ");
             for (boolean rtl : new boolean[] {true, false}) {
               Messages.apply(rtl);
               Messages.refresh(setup);
               assertEquals(!rtl, setup.getComponentOrientation().isLeftToRight());
               var labels = new ArrayList<String>();
               collectLabels(setup, labels);
-              for (String name : List.of("Dana", "Idan"))
-                assertTrue(labels.stream().anyMatch(s -> s.contains(name) && s.contains(" + ")));
+              for (var color : PlayerColor.values())
+                assertTrue(labels.stream().anyMatch(s -> s.endsWith(" · " + Messages.get(color.label()))));
+              assertEquals(
+                  rtl ? List.of("Dana", "שחקן 2", "שחקן 3", "שחקן 4") : List.of("Dana", "Player 2", "Player 3", "Player 4"),
+                  setup.names());
+              assertEquals(List.of("Tigers", ""), setup.teamNames());
             }
           } finally {
             Messages.apply(original);
           }
         });
+  }
+
+  @Test
+  void aMatchStartsOnlyWithNamesThatCanBeToldApart() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var setup = new D13MatchSetup();
+          int[] starts = {0};
+          setup.onStart = () -> starts[0]++;
+          setup.start.doClick(0);
+          assertEquals(1, starts[0], "all names may stay empty");
+          setup.fields[0].setText("Maya");
+          setup.fields[3].setText("maya");
+          setup.start.doClick(0);
+          setup.fields[3].setText("x".repeat(25));
+          setup.start.doClick(0);
+          setup.fields[3].setText("Noa");
+          setup.teamFields[0].setText("Tigers");
+          setup.teamFields[1].setText("TIGERS");
+          setup.start.doClick(0);
+          setup.teamFields[1].setText("x".repeat(21));
+          setup.start.doClick(0);
+          assertEquals(1, starts[0]);
+          setup.teamFields[1].setText("Lions");
+          setup.start.doClick(0);
+          assertEquals(2, starts[0]);
+        });
+  }
+
+  @Test
+  void theTeamNamesAreShownInSavedMatches() {
+    var p = new Properties();
+    p.setProperty("started", "2026-01-01T00:00:00Z");
+    p.setProperty("elapsed", "60000");
+    p.setProperty("winner", "2");
+    for (var c : PlayerColor.values()) {
+      p.setProperty("team" + c, D13Game.defaultTeams().get(c).toString());
+      p.setProperty("name" + c, c.name());
+      p.setProperty("home" + c, "4");
+      p.setProperty("ai" + c, "HUMAN");
+    }
+    assertTrue(TeamHistory.title(p).contains(TeamBoard.team(2, "") + " "), "an older match has no names");
+    p.setProperty("title2", "Lions");
+    assertTrue(TeamHistory.title(p).contains("Lions "));
+    assertTrue(TeamHistory.summary(p).contains("Lions "));
+    assertTrue(TeamHistory.summary(p).contains(TeamBoard.team(1, "") + " "));
   }
 
   private static void collectLabels(java.awt.Container root, List<String> labels) {

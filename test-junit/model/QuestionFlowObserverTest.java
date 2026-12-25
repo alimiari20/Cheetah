@@ -343,7 +343,7 @@ class QuestionFlowObserverTest {
             fixture.useHumanControls();
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(10, fixture.attacker().pathIndex());
             assertEquals(PlayerColor.BLUE, fixture.game.current().color());
             assertEquals(GameSession.Phase.ROLL, fixture.game.phase());
@@ -405,7 +405,7 @@ class QuestionFlowObserverTest {
             if (greenEligible) green.place(fixture.game.board(), 35);
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(3, draws[0], "The opponent die is drawn before showing eligible pieces");
             var expectedTargets = new HashSet<>(List.of(target.id(), alternative.id()));
             if (greenEligible) expectedTargets.add(green.id());
@@ -442,7 +442,7 @@ class QuestionFlowObserverTest {
             green.place(fixture.game.board(), 20);
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(java.util.Set.of(green.id()), fixture.opponentSelection());
             fixture.controller.selectPiece("blue-0");
             assertEquals(2, fixture.game.findPiece("blue-0").pathIndex());
@@ -616,7 +616,7 @@ class QuestionFlowObserverTest {
             fixture.useHumanControls();
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertTrue(fixture.opponentSelection().isEmpty());
             assertEquals(List.of(new GameEvent.TokenMoved("red-0", 9, 10, List.of())), fixture.events);
             assertEquals(0, fixture.game.findPiece("blue-0").pathIndex());
@@ -637,8 +637,8 @@ class QuestionFlowObserverTest {
             fixture.useHumanControls();
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
-            fixture.dismissDialogs(() -> fixture.clickPiece(fixture.game.findPiece("blue-0")), "SURPRISE EFFECT", 2);
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissDialogs(() -> fixture.clickPiece(fixture.game.findPiece("blue-0")), "SURPRISE EFFECT", 3);
             assertEquals(PlayerColor.BLUE, fixture.game.current().color());
             assertEquals(1, fixture.game.temporaryEffectDepth());
             assertEquals(java.util.Set.of("red-0"), fixture.opponentSelection());
@@ -663,9 +663,9 @@ class QuestionFlowObserverTest {
             fixture.useHumanControls();
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(1, fixture.game.pendingExtraRolls());
-            fixture.dismissDialogs(() -> fixture.controller.selectPiece("blue-0"), "SURPRISE EFFECT", 2);
+            fixture.dismissDialogs(() -> fixture.controller.selectPiece("blue-0"), "SURPRISE EFFECT", 3);
             assertEquals(1, fixture.game.temporaryEffectDepth());
             assertEquals(java.util.Set.of("red-0"), fixture.opponentSelection());
             var events = List.copyOf(fixture.events);
@@ -732,11 +732,11 @@ class QuestionFlowObserverTest {
             fixture.useHumanControls();
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(1, fixture.game.pendingExtraRolls());
 
             var blue = fixture.game.findPiece("blue-0");
-            fixture.dismissDialogs(() -> fixture.clickPiece(blue), "SURPRISE EFFECT", 2);
+            fixture.dismissDialogs(() -> fixture.clickPiece(blue), "SURPRISE EFFECT", 3);
             assertEquals(1, fixture.game.temporaryEffectDepth());
             assertEquals(PlayerColor.BLUE, fixture.game.current().color());
             assertEquals(java.util.Set.of("red-0"), fixture.opponentSelection());
@@ -784,7 +784,7 @@ class QuestionFlowObserverTest {
             assertFalse(fixture.game.applyTurnLoss(PlayerColor.BLUE));
             fixture.frame.showGame();
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(1, fixture.game.pendingExtraRolls());
 
             fixture.dismissDialogs(() -> fixture.clickPiece(fixture.game.findPiece("blue-0")),
@@ -850,7 +850,7 @@ class QuestionFlowObserverTest {
             fixture.frame.showGame();
 
             fixture.controller.roll();
-            fixture.dismissSurprise(() -> fixture.controller.selectPiece("red-0"));
+            fixture.dismissRollAndSurprise(() -> fixture.controller.selectPiece("red-0"));
             assertEquals(1, game.pendingExtraRolls());
             fixture.dismissDialogs(() -> fixture.clickPiece(game.findPiece("blue-0")), "SURPRISE EFFECT", 2);
             assertEquals(21, game.findPiece("blue-0").pathIndex());
@@ -1182,6 +1182,11 @@ class QuestionFlowObserverTest {
 
         void dismissSurprise(Runnable action) {
             dismissDialogs(action, "SURPRISE EFFECT", 1);
+        }
+
+        /** Opponent Backward: the window in which the human rolls the die, then the one with the result. */
+        void dismissRollAndSurprise(Runnable action) {
+            dismissDialogs(action, "SURPRISE EFFECT", 2);
         }
 
         void dismissDialogs(Runnable action, String title, int expectedCount) {

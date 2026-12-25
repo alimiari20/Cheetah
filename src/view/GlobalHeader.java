@@ -127,9 +127,31 @@ final class GlobalHeader extends JPanel {
         return shell;
     }
 
-    static void install(JDialog dialog, Container body) {
+    /** At the start of the row: the way back, and the name of the page or prompt. A null part is left out. */
+    private void lead(Runnable back, String title) {
+        JPanel lead = UiKit.transparent(new FlowLayout(FlowLayout.CENTER, 8, 4));
+        if (back != null) {
+            JButton arrow = Theme.button("← BACK", false);
+            arrow.setPreferredSize(new Dimension(120, 38));
+            arrow.addActionListener(event -> back.run());
+            lead.add(arrow);
+        }
+        if (title != null) lead.add(Theme.label(title, 14, Font.BOLD, TEXT));
+        Messages.bind(lead, () -> {                            // where reading starts, with the switch and the language opposite
+            add(lead, Messages.isHebrew() ? BorderLayout.EAST : BorderLayout.WEST);
+            add(controls, Messages.isHebrew() ? BorderLayout.WEST : BorderLayout.EAST);
+        });
+    }
+
+    static void install(JDialog dialog, Container body) { install(dialog, body, false); }
+
+    /** @param named shows the title of the dialog in this row, for a dialog whose content has no heading */
+    static void install(JDialog dialog, Container body, boolean named) {
         String title = dialog.getTitle();
-        JPanel shell = wrap(body, new GlobalHeader());
+        GlobalHeader header = new GlobalHeader();
+        boolean page = dialog instanceof GameDialog game && game.isPage();
+        if (page || named) header.lead(page ? ((GameDialog) dialog)::goBack : null, named ? title : null);
+        JPanel shell = wrap(page ? new GameDialog.PageBody((GameDialog) dialog, body) : body, header);
         Messages.bind(shell, () -> dialog.setTitle(Messages.get(title)));
         dialog.setContentPane(shell);
         Messages.refresh(dialog);

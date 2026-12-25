@@ -26,7 +26,7 @@ final class SeatsDialog {
     static PlayerColor choose(JFrame owner, GameSession game, Map<PlayerColor, AiLevel> controls,
                               Set<PlayerColor> away, Predicate<PlayerColor> canStepAway) {
         PlayerColor[] chosen = {null};
-        JDialog dialog = new JDialog(owner, "PLAYERS", true);
+        JDialog dialog = GameDialog.page(owner, "PLAYERS");
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         var root = new UiKit.GradientPage(new BorderLayout(0, 14));
         root.setBorder(new EmptyBorder(18, 24, 18, 24));

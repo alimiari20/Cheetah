@@ -194,10 +194,15 @@ public final class GameEngine {
      * the same number of squares as an opponent's piece would. Nobody has to choose a piece.
      */
     public SurpriseFeedback pushCheetahBack(GameSession session, String pieceId, Random random) {
+        return pushCheetahBack(session, pieceId, random.nextInt(6) + 1);
+    }
+
+    /** The same with a die that was already rolled, so that the player can see it. */
+    public SurpriseFeedback pushCheetahBack(GameSession session, String pieceId, int die) {
         Objects.requireNonNull(session.cheetah(), "cheetah");
         session.consumeSurprise(session.findPiece(pieceId));
         int steps = session.cheetah().goBack(session,
-                OpponentBackwardCommand.backwardDistance(random.nextInt(6) + 1));
+                OpponentBackwardCommand.backwardDistance(die));
         String text = steps == 0 ? "Surprise: The cheetah stays where it is."
                 : steps == 1 ? "Surprise: The cheetah goes back one square!"
                 : "Surprise: The cheetah goes back " + steps + " squares!";
@@ -405,8 +410,8 @@ public final class GameEngine {
         if (full.isEmpty()) {
             return truncated;
         }
-        // On a regular or Boost six, a castle exit can coexist with a block-limited move.
-        if (!hasFullOnBoardMove && !dice.ultraBoost()) {
+        // On a six with any dice, a castle exit can coexist with a block-limited move.
+        if (!hasFullOnBoardMove) {
             full.addAll(truncated);
         }
         return full;
