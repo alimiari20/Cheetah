@@ -1398,7 +1398,7 @@ private void drawCastles(Graphics2D d, Board board,
     /** First column of each small sprite's resting weapon. */
     private static final int[] COMPACT_WEAPON_COLUMN = {17,17,17,19};
     /** Rows of the big and the small art used to compare sizes (the tallest hero of each set). */
-    private static final int BIG_ROWS = 40, SMALL_ROWS = 24;
+    static final int BIG_ROWS = 40, SMALL_ROWS = 24;
 
     /** Which art and how many whole screen pixels per art pixel. */
     record HeroScale(boolean compact, int pixel) {}
@@ -1413,7 +1413,7 @@ private void drawCastles(Graphics2D d, Board board,
         if (allowed >= BIG_ROWS) return new HeroScale(false, (int) Math.floor(allowed / BIG_ROWS));
         return new HeroScale(true, Math.max(1, (int) Math.floor(allowed / SMALL_ROWS)));
     }
-    private static final double MAX_GROWTH = 1.2;
+    static final double MAX_GROWTH = 1.2;
     private static final int HERO_EXTENT=drawnExtent(HEROES), COMPACT_EXTENT=drawnExtent(COMPACT_HEROES);
 
     /**

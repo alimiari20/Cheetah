@@ -1344,7 +1344,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         title.add(UiKit.sub(session.findPlayer(session.ranking().get(0)).name()+" won by finishing all four pieces!"));
         // the level that was played and how long the game took (the match keeps its own play time)
         title.add(UiKit.sub(matchSummary(session,clockText(session.playTime(java.time.Instant.now())))));
-        root.add(title,BorderLayout.NORTH);
+        JPanel head=UiKit.transparent(new BorderLayout(0,PARTY_GAP));head.add(title,BorderLayout.NORTH);   // the celebration comes below the title
+        root.add(head,BorderLayout.NORTH);
         JPanel board=new UiKit.GlassCard(new BorderLayout(0,12));board.setBorder(new EmptyBorder(20,23,20,23));
         board.add(UiKit.goldLabel("FINAL RANKINGS"),BorderLayout.NORTH);
         JPanel scores=UiKit.transparent(new GridLayout(session.ranking().size(),1,0,8));int rank=1;
@@ -1362,7 +1363,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         saved.getAccessibleContext().setAccessibleName(Messages.get(persistenceMessage));
         board.add(saved,BorderLayout.SOUTH);
         root.add(board,BorderLayout.CENTER);
-        openMatchEnd(dialog,root,absences,540);
+        openMatchEnd(dialog,root,absences,540,head,session.ranking().get(0));
     }
     /** The end of a match against the cheetah: one result for the whole team, without places, a winner or a loser. */
     public void showTeamEnd(GameSession session,List<ReturnSummary> absences){
@@ -1401,9 +1402,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         board.add(team,BorderLayout.CENTER);
         board.add(UiKit.sub("Matches against the cheetah are not saved in the history yet."),BorderLayout.SOUTH);
         root.add(board,BorderLayout.CENTER);
-        openMatchEnd(dialog,root,absences,630);
+        openMatchEnd(dialog,root,absences,630,null,null);
     }
-    private void openMatchEnd(JDialog dialog,JPanel root,List<ReturnSummary> absences,int height){
+    private static final int PARTY_GAP=8;
+    /** @param head where the heroes of the {@code winner} celebrate, or null for an ending without a celebration */
+    private void openMatchEnd(JDialog dialog,JPanel root,List<ReturnSummary> absences,int height,JPanel head,PlayerColor winner){
         JPanel controls=UiKit.transparent(new GridLayout(1,2,12,0));
         JButton again=Theme.button("↺  PLAY AGAIN",true);
         JButton menu=Theme.button("⌂  MAIN MENU",false);
@@ -1418,7 +1421,16 @@ public final class GameFrame extends JFrame implements GameObserver {
             foot.add(absence,BorderLayout.NORTH);foot.add(controls,BorderLayout.CENTER);
             root.add(foot,BorderLayout.SOUTH);
         }
-        GlobalHeader.install(dialog,root);dialog.setSize(570,absences.isEmpty()?height:height+55);dialog.setLocationRelativeTo(this);
+        GlobalHeader.install(dialog,root);
+        int tall=absences.isEmpty()?height:height+55;
+        if(head!=null){                                        // first the whole ranking, then the celebration in the room that is left
+            TextScale.apply(dialog);                           // before measuring: larger text and buttons need more room
+            int room=getLayeredPane().getHeight()-16, needed=dialog.getRootPane().getPreferredSize().height;
+            int party=WinnerCelebration.heightIn(room-needed-PARTY_GAP);
+            if(party>0)head.add(new WinnerCelebration(winner,party),BorderLayout.CENTER);
+            tall=Math.min(room,Math.max(tall,needed)+(party>0?party+PARTY_GAP:0));
+        }
+        dialog.setSize(570,tall);dialog.setLocationRelativeTo(this);
         dialog.setVisible(true);
     }
     public void showInfo(String heading,String message){
