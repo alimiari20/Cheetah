@@ -60,6 +60,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         void showSecurityDashboard();
     	void logoutAdmin();
         void newGame();
+        default boolean canRematch(GameSession completed) { return false; }
+        default boolean rematch(GameSession completed) { return false; }
         void startConfiguredGame(SetupDialog.Config config);
         GameSession preview(Difficulty difficulty,List<PlayerColor> colors);
         void showMenu();
@@ -105,6 +107,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final GlobalHeader header=new GlobalHeader();
     private final SecurityDashboardPage securityDashboard = new SecurityDashboardPage(this::showMainMenu);
     private final SetupPage setupPage;
+    final PlayerQueue waitingPlayers = new PlayerQueue();
     private final HistoryPage historyPage;
     private final ReplayPage replayPage = new ReplayPage(() -> show("HISTORY"));
     private final QuestionAdminPage adminPage;
@@ -193,7 +196,7 @@ public final class GameFrame extends JFrame implements GameObserver {
                 () -> actions.showAdminSecurity(), () -> actions.showSecurityDashboard());
         screens.add(dashboard, "DASHBOARD");
         screens.add(securityDashboard, "SECURITY");
-        setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);});
+        setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);},waitingPlayers);
         screens.add(setupPage,"SETUP");
         screens.add(buildGameScreen(),"GAME");
         historyPage=new HistoryPage(()->{if(actions!=null)actions.showMenu();},()->{if(actions!=null)actions.exportHistory();},
@@ -338,6 +341,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void showMainMenu(){show(adminMode ? "DASHBOARD" : "MENU");}
     public void showSetup(){setupPage.setPreviewProvider((diff,colors)->actions.preview(diff,colors));show("SETUP");}
     public void showGame(){show("GAME");}
+    public void setupStarted(List<String> players){waitingPlayers.started(players);}
     public void showHistory(List<HistoryRepository.Entry> entries){showHistory(entries,Set.of());}
     public void showHistory(List<HistoryRepository.Entry> entries,Set<Integer> replayIds){historyPage.setEntries(entries,replayIds);show("HISTORY");}
     public boolean isHistoryVisible(){return "HISTORY".equals(currentScreen);}
@@ -977,6 +981,13 @@ public final class GameFrame extends JFrame implements GameObserver {
             for(JButton b:new JButton[]{leave,access,players,resume})b.setPreferredSize(new Dimension(190,48));
             JPanel buttons=UiKit.transparent(new GridLayout(2,2,14,12));
             buttons.add(leave);buttons.add(access);buttons.add(players);buttons.add(resume);
+            JButton queue=Theme.button("Waiting players",false);
+            queue.addActionListener(e->{
+                if(paused && clockSession!=null)
+                    PlayerQueuePanel.manage(GameFrame.this,waitingPlayers,
+                            clockSession.players().stream().map(Player::name).toList());
+            });
+            card.add(queue,BorderLayout.SOUTH);
             card.add(buttons,BorderLayout.CENTER);
             add(card);
         }
@@ -1359,7 +1370,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         title.add(UiKit.sub(session.findPlayer(session.ranking().get(0)).name()+" won by finishing all four pieces!"));
         // the level that was played and how long the game took (the match keeps its own play time)
         title.add(UiKit.sub(matchSummary(session,clockText(session.playTime(java.time.Instant.now())))));
-        root.add(title,BorderLayout.NORTH);
+        JPanel head=UiKit.transparent(new BorderLayout(0,PARTY_GAP));head.add(title,BorderLayout.NORTH);   // the celebration comes below the title
+        root.add(head,BorderLayout.NORTH);
         JPanel board=new UiKit.GlassCard(new BorderLayout(0,12));board.setBorder(new EmptyBorder(20,23,20,23));
         board.add(UiKit.goldLabel("FINAL RANKINGS"),BorderLayout.NORTH);
         JPanel scores=UiKit.transparent(new GridLayout(session.ranking().size(),1,0,8));int rank=1;
@@ -1377,7 +1389,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         saved.getAccessibleContext().setAccessibleName(Messages.get(persistenceMessage));
         board.add(saved,BorderLayout.SOUTH);
         root.add(board,BorderLayout.CENTER);
-        openMatchEnd(dialog,root,absences,540);
+        openMatchEnd(dialog,root,absences,540,head,session.ranking().get(0));
     }
     /** The end of a match against the cheetah: one result for the whole team, without places, a winner or a loser. */
     public void showTeamEnd(GameSession session,List<ReturnSummary> absences){
@@ -1420,13 +1432,39 @@ public final class GameFrame extends JFrame implements GameObserver {
         board.add(below,BorderLayout.SOUTH);
         root.add(board,BorderLayout.CENTER);
         dialog.getRootPane().putClientProperty(GameDialog.ROUND,true);
-        openMatchEnd(dialog,root,absences,630);
+        openMatchEnd(dialog,root,absences,630,null,null);
     }
-    private void openMatchEnd(JDialog dialog,JPanel root,List<ReturnSummary> absences,int height){
-        JPanel controls=UiKit.transparent(new GridLayout(1,2,12,0));
+    private static final int PARTY_GAP=8;
+
+    private void openMatchEnd(JDialog dialog,JPanel root,List<ReturnSummary> absences,int height,JPanel head,PlayerColor winner){
+        JPanel controls=UiKit.transparent(new GridLayout(1,0,8,0));
         boolean round=dialog.getRootPane().getClientProperty(GameDialog.ROUND)!=null;
-        JButton again=round?new SoftUi.Pill("↺  PLAY AGAIN",true):Theme.button("↺  PLAY AGAIN",true);
-        JButton menu=round?new SoftUi.Pill("⌂  MAIN MENU",false):Theme.button("⌂  MAIN MENU",false);
+        GameSession completed=clockSession;
+
+        if(actions!=null && actions.canRematch(completed)){
+            JButton rematch=round
+                    ? new SoftUi.Pill("Rematch",true)
+                    : Theme.button("Rematch",true);
+
+            rematch.addActionListener(e->{
+                if(!dialog.isShowing() || !rematch.isEnabled())return;
+                rematch.setEnabled(false);
+                try {
+                    if(actions.rematch(completed))dialog.dispose();
+                } finally {
+                    rematch.setEnabled(true);
+                }
+            });
+            controls.add(rematch);
+        }
+
+        JButton again=round
+                ? new SoftUi.Pill("↺  PLAY AGAIN",true)
+                : Theme.button("↺  PLAY AGAIN",true);
+
+        JButton menu=round
+                ? new SoftUi.Pill("⌂  MAIN MENU",false)
+                : Theme.button("⌂  MAIN MENU",false);
         again.addActionListener(e->{dialog.dispose();if(actions!=null)actions.newGame();});
         menu.addActionListener(e->{dialog.dispose();if(actions!=null)actions.showMenu();});
         controls.add(again);controls.add(menu);
@@ -1438,7 +1476,24 @@ public final class GameFrame extends JFrame implements GameObserver {
             foot.add(absence,BorderLayout.NORTH);foot.add(controls,BorderLayout.CENTER);
             root.add(foot,BorderLayout.SOUTH);
         }
-        GlobalHeader.install(dialog,root);dialog.setSize(570,absences.isEmpty()?height:height+55);dialog.setLocationRelativeTo(this);
+        GlobalHeader.install(dialog,root);
+        int tall=absences.isEmpty()?height:height+55;
+
+        if(head!=null){
+            TextScale.apply(dialog);
+            int room=getLayeredPane().getHeight()-16;
+            int needed=dialog.getRootPane().getPreferredSize().height;
+            int party=WinnerCelebration.heightIn(room-needed-PARTY_GAP);
+
+            if(party>0)
+                head.add(new WinnerCelebration(winner,party),BorderLayout.CENTER);
+
+            tall=Math.min(room,Math.max(tall,needed)+(party>0?party+PARTY_GAP:0));
+        }
+
+        int width=Math.max(570,controls.getPreferredSize().width+60);
+        dialog.setSize(Math.min(width,getWidth()),tall);
+        dialog.setLocationRelativeTo(this);
         dialog.setVisible(true);
     }
     public void showInfo(String heading,String message){

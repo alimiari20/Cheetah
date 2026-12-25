@@ -33,8 +33,15 @@ public final class SetupPage extends UiKit.GradientPage {
     private final Consumer<SetupDialog.Config> onStart;
     private final CheetahCard.Choice cheetah=new CheetahCard.Choice(this::updatePreview);
 
+    private final PlayerQueue queue;
+    private final JCheckBox privacy = new JCheckBox();
     public SetupPage(Runnable onBack, Consumer<SetupDialog.Config> onStart) {
+        this(onBack,onStart,new PlayerQueue());
+    }
+
+    SetupPage(Runnable onBack, Consumer<SetupDialog.Config> onStart, PlayerQueue queue) {
         super(new BorderLayout(8,8));this.onStart=onStart;
+        this.queue=queue;
         setBorder(new EmptyBorder(8,16,10,16));
         JPanel header=UiKit.transparent(new BorderLayout());
         JButton back=Theme.button("← BACK TO MENU",false);back.addActionListener(e->onBack.run());
@@ -42,7 +49,8 @@ public final class SetupPage extends UiKit.GradientPage {
         JPanel headline=UiKit.transparent(new GridLayout(2,1));
         headline.add(UiKit.title("GAME SETUP",21));headline.add(UiKit.sub("Choose players, colors and board difficulty"));
         header.add(headline,BorderLayout.CENTER);
-        header.add(Box.createHorizontalStrut(140),BorderLayout.LINE_END);
+        header.add(PlayerQueuePanel.button(queue,()->Arrays.stream(names,0,playerCount)
+                .map(field->field.getText().trim()).toList(),names,controls),BorderLayout.LINE_END);
         add(header,BorderLayout.NORTH);
         JPanel layout=UiKit.transparent(new GridBagLayout());
         GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.fill=GridBagConstraints.BOTH;c.weighty=1;c.insets=new Insets(3,5,3,5);
@@ -51,7 +59,11 @@ public final class SetupPage extends UiKit.GradientPage {
         add(FitWidthPanel.scroll(layout),BorderLayout.CENTER);   // the full width in Hebrew too
         chooseCount(4);chooseDifficulty(Difficulty.MEDIUM);updateColorButtons();
     }
-    public void setPreviewProvider(BiFunction<Difficulty,List<PlayerColor>,GameSession> fn){previewProvider=fn;updatePreview();}
+    public void setPreviewProvider(BiFunction<Difficulty,List<PlayerColor>,GameSession> fn){
+        privacy.setSelected(FamilySettings.privateAnswers);
+        previewProvider=fn;
+        updatePreview();
+    }
     private JPanel form(){
         JPanel root=new JPanel(new BorderLayout(0,7)){
             // bigger text (accessibility) needs more height: the page then scrolls and no choice is cut off
@@ -126,7 +138,23 @@ public final class SetupPage extends UiKit.GradientPage {
         preview.setOpaque(false);
         preview.setPreferredSize(new Dimension(330,330));
         card.add(preview,BorderLayout.CENTER);
-        card.add(boardHint,BorderLayout.SOUTH);
+        JPanel foot=UiKit.transparent(new BorderLayout(0,6));
+        foot.add(boardHint,BorderLayout.NORTH);
+        privacy.setOpaque(false);
+        privacy.setSelected(FamilySettings.privateAnswers);
+        privacy.setFont(Theme.font(13,Font.BOLD));
+        Theme.foreground(privacy,TEXT);
+        Messages.bind(privacy,()->{
+            String name=Messages.get("Privacy mode: hide my answer until confirmation");
+            String warning=Messages.get("Others may still see your input or hear spoken feedback.");
+            privacy.setText("<html><div style='width:205px'>"+name+"</div></html>");
+            privacy.getAccessibleContext().setAccessibleName(name);
+            privacy.getAccessibleContext().setAccessibleDescription(warning);
+            privacy.setToolTipText(warning);
+        });
+        privacy.addActionListener(e->FamilySettings.privateAnswers(privacy.isSelected()));
+        foot.add(privacy,BorderLayout.CENTER);
+        card.add(foot,BorderLayout.SOUTH);
         return card;
     }
     private void chooseCount(int n) {
@@ -189,7 +217,8 @@ public final class SetupPage extends UiKit.GradientPage {
         if(!levels.contains(AiLevel.HUMAN)){
             Dialogs.showMessageDialog(this,SetupDialog.NEEDS_HUMAN);controls.get(0).requestFocusInWindow();return;
         }
-        onStart.accept(new SetupDialog.Config(difficulty,list,active,levels,cheetah.chosen()));
+        if(PlayerQueuePanel.confirm(this,queue,list))
+            onStart.accept(new SetupDialog.Config(difficulty,list,active,levels,cheetah.chosen()));
     }
     private static final class ColorDotButton extends JButton {
         private final PlayerColor color;
