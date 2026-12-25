@@ -98,7 +98,7 @@ final class D13Soundscape implements AutoCloseable {
           case CAUTION -> .42;
           case DANGER -> .62;
           case WELCOME -> GREETING_AT + 1.9;
-          case CHEETAH -> LINE_AT + 1.4;
+          case CHEETAH -> LINE_AT + 2.45;
         };
     double[] a = new double[(int) (RATE * duration)];
     switch (cue) {
@@ -151,7 +151,7 @@ final class D13Soundscape implements AutoCloseable {
         recording(a, GREETING_AT, "welcome-to-ludo.wav");
       }
       case CHEETAH -> {
-        growl(a, .05, 1.45, .5);
+        growl(a, .05, 1.25, .5);
         recording(a, LINE_AT, "try-to-beat-me.wav");
       }
     }
@@ -160,8 +160,8 @@ final class D13Soundscape implements AutoCloseable {
 
   /** When the greeting is spoken, in seconds after its melody starts. */
   static final double GREETING_AT = 1.05;
-  /** When the cheetah speaks, in seconds after it starts to growl. */
-  static final double LINE_AT = 1.75;
+  /** When the cheetah laughs, in seconds after it starts to growl; its words follow the laugh. */
+  static final double LINE_AT = 1.35, WORDS_AT = LINE_AT + 1;
 
   /** A deep growl that swells and falls: a rough voice, a rattle about 26 times a second, and breath. */
   private static void growl(double[] a, double start, double length, double volume) {

@@ -97,8 +97,10 @@ final class Savanna {
     }
 
     /** Under a page with text: the same picture behind a light veil, so every line stays easy to read. */
-    static void paintVeiled(Graphics2D g, int width, int height) {
-        paint(g, width, height, 0);
+    static void paintVeiled(Graphics2D g, int width, int height) { paintVeiled(g, width, height, 0); }
+
+    static void paintVeiled(Graphics2D g, int width, int height, double drift) {
+        paint(g, width, height, drift);
         g.setPaint(new GradientPaint(0, 0, veil(PAGE_TOP.color()), 0, height, veil(PAGE_BOTTOM.color())));
         g.fillRect(0, 0, width, height);
     }

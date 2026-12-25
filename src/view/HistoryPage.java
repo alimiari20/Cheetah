@@ -25,11 +25,19 @@ public final class HistoryPage extends UiKit.GradientPage {
     private final DefaultTableModel model=new DefaultTableModel(new Object[]{"DATE", "DIFFICULTY", "PLAYERS", "WINNER", "DURATION"},0){
         @Override public boolean isCellEditable(int row,int column){return false;}
     };
-    private final JTable table=new JTable(model);
+    private final HistoryTable table=new HistoryTable(model);
     private final JTextArea details=UiKit.area("",4);
     private final JLabel count=UiKit.goldLabel("COMPLETED MATCHES  •  0");
     private final JLabel replayStatus=UiKit.sub("");
-    private final JButton watch=Theme.button("WATCH REPLAY",true);
+    private final JButton watch=new SoftUi.Pill("WATCH REPLAY",true);
+    private final HistoryCounters counters=new HistoryCounters();
+    private final RankingCards ranking=new RankingCards();
+    private final CardLayout resultViews=new CardLayout();
+    private final JPanel results=UiKit.transparent(resultViews);
+    private final JPanel foot=UiKit.transparent(new BorderLayout(0,6));
+    private long openedAt=System.nanoTime();
+    private double drift;
+    private final javax.swing.Timer motion=new javax.swing.Timer(33,event->move());
     private Set<Integer> available=Set.of();
     private List<HistoryRepository.Entry> records=List.of();
     private final JComboBox<String> mode=new JComboBox<>(new String[]{"Regular Ludo","All games","Ludo 13"});
@@ -39,12 +47,19 @@ public final class HistoryPage extends UiKit.GradientPage {
     private final JLabel heading=UiKit.goldLabel("FINAL RANKINGS");
     private GameFrame owner(){return (GameFrame)SwingUtilities.getWindowAncestor(this);}
     public HistoryPage(Runnable back,Runnable export,java.util.function.Consumer<HistoryRepository.Entry> replay){
-        super(new BorderLayout(15,16));setBorder(new EmptyBorder(20,30,23,30));
+        super(new BorderLayout(15,8));setBorder(new EmptyBorder(10,26,8,26));
+        addHierarchyListener(event->{
+            if((event.getChangeFlags()&java.awt.event.HierarchyEvent.SHOWING_CHANGED)==0)return;
+            if(isShowing())play();else motion.stop();
+        });
         JPanel top=UiKit.transparent(new BorderLayout(10,0));
-        JButton b=Theme.button("← BACK",false);b.addActionListener(e->back.run());top.add(b,BorderLayout.LINE_START);
-        JPanel center=UiKit.transparent(new GridLayout(2,1));center.add(UiKit.title("GAME HISTORY",27));
-        center.add(UiKit.sub("Match results"));top.add(center,BorderLayout.CENTER);
-        JButton exp=Theme.button("EXPORT CSV ↗",true);exp.addActionListener(e->{
+        JButton b=new SoftUi.Pill("← BACK",false);b.addActionListener(e->back.run());
+        JPanel center=MenuStyle.column();
+        for(JLabel line:new JLabel[]{UiKit.title("GAME HISTORY",27),UiKit.sub("Match results")}){
+            line.setAlignmentX(CENTER_ALIGNMENT);center.add(line);
+        }
+        top.add(center,BorderLayout.CENTER);
+        JButton exp=new SoftUi.Pill("EXPORT CSV ↗",true);exp.addActionListener(e->{
             int selected=mode.getSelectedIndex();
             if(selected==1){
                 int choice=Dialogs.choose(this,"Choose export","EXPORT CSV ↗","Regular CSV","Team CSV");
@@ -52,20 +67,22 @@ public final class HistoryPage extends UiKit.GradientPage {
                 selected=choice*2;
             }
             if(selected==2)TeamHistory.export(owner(),teams);else export.run();
-        });top.add(exp,BorderLayout.LINE_END);
-        add(top,BorderLayout.NORTH);
-        JPanel body=new UiKit.GlassCard(new BorderLayout(12,13));body.setBorder(new EmptyBorder(15,16,16,16));
+        });top.add(centered(b,exp),BorderLayout.LINE_START);top.add(centered(exp,b),BorderLayout.LINE_END);
+        JPanel head=UiKit.transparent(new BorderLayout(0,6));
+        head.add(top,BorderLayout.NORTH);head.add(counters);add(head,BorderLayout.NORTH);
+        JPanel body=new SoftUi.Card(new BorderLayout(12,6));body.setBorder(new EmptyBorder(12,20,14,20));
         JPanel modes=UiKit.transparent(new BorderLayout());
-        modes.add(count);
-        var filters=UiKit.transparent(new FlowLayout(FlowLayout.TRAILING,6,0));
-        Messages.renderCombo(mode);mode.setPreferredSize(new Dimension(155,40));
+        count.setBorder(new EmptyBorder(0,4,0,4));modes.add(count);
+        var filters=UiKit.transparent(new FlowLayout(FlowLayout.TRAILING,4,0));
+        Messages.renderCombo(mode);mode.putClientProperty(SoftUi.ROUND,true);mode.updateUI();
+        mode.setPreferredSize(new Dimension(172,46));
         mode.addActionListener(e->{
             if(refreshing)return;
             if(mode.getSelectedIndex()==0){teams=List.of();populate();return;}
             TeamHistory.work(owner(),()->new HistoryRepository().teamEntries(true),this::setTeamEntries,()->mode.setSelectedIndex(0));
         });
         filters.add(mode);
-        var stats=Theme.button("Statistics",false);
+        var stats=new SoftUi.Pill("Statistics",false);
         stats.addActionListener(e->{int selected=mode.getSelectedIndex();TeamHistory.work(owner(),()->modelStats(selected),result->StatisticsDialog.show(owner(),result));});
         filters.add(stats);modes.add(filters,BorderLayout.LINE_END);
         body.add(modes,BorderLayout.NORTH);
@@ -74,28 +91,21 @@ public final class HistoryPage extends UiKit.GradientPage {
         for(int i=0;i<model.getColumnCount();i++)order.setSortable(i,false);
         table.setRowSorter(order);
         order.setSortKeys(List.of(new RowSorter.SortKey(0,SortOrder.DESCENDING)));
-        table.setFont(Theme.font(13,Font.PLAIN));table.setRowHeight(38);table.setShowGrid(false);
-        Theme.background(table,BACKGROUND);Theme.foreground(table,TEXT);
-        Theme.tableSelection(table);
-        table.getTableHeader().setFont(Theme.font(12,Font.BOLD));Theme.foreground(table.getTableHeader(),ACCENT);
-        Theme.background(table.getTableHeader(),SECONDARY);
-        TableCellRenderer headerRenderer=table.getTableHeader().getDefaultRenderer();
-        table.getTableHeader().setDefaultRenderer((t,value,selected,focus,row,column) ->
-                headerRenderer.getTableCellRendererComponent(t,Messages.get(value.toString()),selected,focus,row,column));
-        table.getColumnModel().getColumn(1).setCellRenderer(new DefaultTableCellRenderer() {
-            @Override protected void setValue(Object value) {
-                super.setValue(value == null ? null : Messages.get(value.toString()));
-            }
-        });
         Messages.set(details,"Choose a match to view final rankings.");
         table.setFillsViewportHeight(true);table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getSelectionModel().addListSelectionListener(e->showSelected());
-        JScrollPane scroll=new JScrollPane(table);Theme.background(scroll.getViewport(),BACKGROUND);
-        Theme.lineBorder(scroll,null);
+        JScrollPane scroll=MenuStyle.scroll(table);
+        scroll.setColumnHeaderView(table.getTableHeader());scroll.getColumnHeader().setOpaque(false);
+        scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);   // the strips have the card behind them
         body.add(scroll,BorderLayout.CENTER);
-        JPanel foot=UiKit.transparent(new BorderLayout(0,8));foot.add(heading,BorderLayout.NORTH);
+        heading.setBorder(new EmptyBorder(0,4,0,4));
         details.setEditable(false);details.setFocusable(false);Theme.background(details,BACKGROUND);
-        foot.add(new JScrollPane(details),BorderLayout.CENTER);foot.setPreferredSize(new Dimension(350,176));
+        var text=new SoftUi.TextPanel(details);
+        foot.add(heading,BorderLayout.NORTH);
+        results.addComponentListener(new java.awt.event.ComponentAdapter(){
+            @Override public void componentResized(java.awt.event.ComponentEvent event){chooseResultView();}
+        });
+        results.add(ranking,"cards");results.add(text,"text");foot.add(results,BorderLayout.CENTER);
         JPanel replayControls=UiKit.transparent(new FlowLayout(FlowLayout.TRAILING,8,0));
         watch.addActionListener(event -> {
             var team=selectedTeam();
@@ -105,7 +115,7 @@ public final class HistoryPage extends UiKit.GradientPage {
         });
         watch.setVisible(false);
         replayControls.add(replayStatus);replayControls.add(watch);
-        foot.add(replayControls,BorderLayout.SOUTH);
+        foot.add(replayControls,BorderLayout.LINE_END);
         body.add(foot,BorderLayout.SOUTH);add(body,BorderLayout.CENTER);
     }
     public void setEntries(List<HistoryRepository.Entry> entries,Set<Integer> replayIds){
@@ -129,18 +139,66 @@ public final class HistoryPage extends UiKit.GradientPage {
             var e=records.get(i);
             String date=e.date();
             String difficulty = e.difficulty().equalsIgnoreCase("thunder") ? Messages.get("Thunder") : e.difficulty();
-            model.addRow(new Object[]{date,difficulty,e.players(),e.winner(),String.format("%02d:%02d:%02d",e.seconds()/3600,(e.seconds()/60)%60,e.seconds()%60)});
+            model.addRow(new Object[]{date,difficulty,e.players(),e.winner(),String.format(Locale.ROOT,"%02d:%02d:%02d",e.seconds()/3600,(e.seconds()/60)%60,e.seconds()%60)});
         }
         for(var t:teams){
             var date=Instant.parse(t.getProperty("captured")).atZone(ZoneId.systemDefault()).format(DATE);
             long seconds=Long.parseLong(t.getProperty("elapsed"))/1000;
-            model.addRow(new Object[]{date,Messages.get("Ludo 13"),4,TeamHistory.winners(t),String.format("%02d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60)});
+            model.addRow(new Object[]{date,Messages.get("Ludo 13"),4,TeamHistory.winners(t),String.format(Locale.ROOT,"%02d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60)});
         }
+        counters.show(records.subList(0,regularCount),teams.size(),mode.getSelectedIndex()!=2);
+        play();
         if(model.getRowCount()>0)table.setRowSelectionInterval(0,0);
         else {
+            chooseResultView();
             Messages.set(details,"No completed matches yet. Play a full game to create a history record.");
             updateReplayControl(null);
         }
+    }
+    /** A part at its own size, on a place as wide as the wider of the two: so the title stays in the middle. */
+    private static JPanel centered(JComponent part,JComponent opposite){
+        JPanel holder=new JPanel(new BorderLayout()){
+            @Override public Dimension getPreferredSize(){
+                Dimension own=part.getPreferredSize();
+                return new Dimension(Math.max(own.width,opposite.getPreferredSize().width),own.height);
+            }
+            @Override public void doLayout(){
+                Dimension own=part.getPreferredSize();
+                boolean left=getX()<getParent().getWidth()/2;
+                part.setBounds(left?0:getWidth()-own.width,(getHeight()-own.height)/2,own.width,own.height);
+            }
+        };
+        holder.setOpaque(false);holder.add(part);return holder;
+    }
+    /** Starts the short entrance: the rings fill, the numbers count up and the matches slide in. */
+    private void play(){
+        openedAt=System.nanoTime();
+        motion.setDelay(33);
+        move();
+        if(isShowing())motion.start();
+    }
+    private void move(){
+        double seconds=(System.nanoTime()-openedAt)/1e9;
+        if(seconds>3 && motion.getDelay()<66)motion.setDelay(66);   // afterwards only small slow movements are left
+        counters.advance(seconds);table.advance(seconds);
+        if(SoftUi.still()||!isShowing())return;
+        drift=seconds*1.6;
+        repaint(Savanna.cloudArea(getWidth(),getHeight()));
+    }
+    @Override protected void paintComponent(Graphics graphics){
+        Graphics2D g=MenuStyle.smooth(graphics);
+        Savanna.paintVeiled(g,getWidth(),getHeight(),drift);
+        g.dispose();
+    }
+    /** Cards for the ranking of a regular match; text for Ludo 13, for an empty list and for names that are too long. */
+    private void chooseResultView(){
+        boolean cards=selectedEntry()!=null && ranking.fit(results.getWidth());
+        resultViews.show(results,cards?"cards":"text");
+        int height=cards?ranking.getPreferredSize().height
+                :details.getFontMetrics(details.getFont()).getHeight()*(mode.getSelectedIndex()==0?4:7)+32;
+        if(results.getPreferredSize().height==height)return;
+        results.setPreferredSize(new Dimension(300,height));
+        revalidate();
     }
     HistoryRepository.Entry selectedEntry(){
         int row=selectedModelRow();
@@ -169,6 +227,7 @@ public final class HistoryPage extends UiKit.GradientPage {
         if(team!=null){
             watch.setVisible(true);Messages.set(replayStatus,"");
             Messages.bind(details,()->{details.setText(TeamHistory.summary(team));details.setCaretPosition(0);});
+            chooseResultView();
             return;
         }
         HistoryRepository.Entry e=selectedEntry();
@@ -185,5 +244,7 @@ public final class HistoryPage extends UiKit.GradientPage {
             details.setText(text.toString());
             details.setCaretPosition(0);
         });
+        ranking.show(names);
+        chooseResultView();
     }
 }

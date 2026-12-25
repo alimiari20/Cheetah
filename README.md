@@ -1,5 +1,46 @@
 # Cheetah Ludo
 
+[![Quality checks](https://github.com/alimiari20/cheetah/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/alimiari20/cheetah/actions/workflows/quality.yml?query=branch%3Amain)
+[![Windows tests](https://github.com/alimiari20/cheetah/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/alimiari20/cheetah/actions/workflows/windows.yml?query=branch%3Amain)
+
+A desktop Ludo game in Java 17 and Swing for 2 to 4 players, against people or the computer. Players answer questions, meet surprises, race on three boards, and can team up against the cheetah. A second mode, **Ludo x Jackaroo**, is played two against two. The whole game is in English and Hebrew.
+
+| | |
+|---|---|
+| ![Main menu](docs/images/menu.png) | ![Game setup](docs/images/setup.png) |
+| Main menu | Game setup with a live preview of the board |
+| ![A match against the cheetah](docs/images/game.png) | ![The same match in Hebrew](docs/images/game-hebrew.png) |
+| Everyone against the cheetah, medium board | The same match in Hebrew |
+
+**Start it:** `java -jar dist/CheetahLudo.jar` (Java 17 or newer).
+
+## Quality
+
+The badges show the state of the main branch. Every push runs these checks on a clean computer, and the results and reports are on the [Actions page](https://github.com/alimiari20/cheetah/actions).
+
+| Check | Result on 25 December 2026 | On every push |
+|---|---|---|
+| Automatic tests (JUnit 5) | 2,495 tests, 0 failed | A failed test turns the run red |
+| Code coverage (JaCoCo) | 94.3% of the lines, 82.1% of the branches | Under 92% of the lines turns the run red |
+| Mutation test of the game rules (PIT) | 1,133 of 1,172 planted mistakes caught | Started by hand in the Actions page |
+| Static analysis (SpotBugs and FindSecBugs) | 263 findings: 2 high, 152 medium, 109 low | A new high-priority finding turns the run red |
+| MVC layers (ArchUnit) | 11 tests, 9 known departures from the rules | A new departure turns the run red |
+| Windows | The same tests, and 5 that run only there | Its own badge |
+
+- The static analysis led to a real bug: on a computer set to Arabic, LAST MOVES lost the names of the players. It is fixed, and [ArabicComputerTest](test-junit/view/ArabicComputerTest.java) guards it.
+- [ArchitectureTest](test-junit/com/cheetahludo/ArchitectureTest.java) names every place where the code departs from the layers today.
+
+Run them yourself:
+
+```bash
+mvn test                                              # all tests
+mvn -Pcoverage test                                   # target/site/jacoco/index.html
+mvn -Panalysis compile spotbugs:spotbugs              # target/reports/spotbugs.html
+mvn -Pmutation test-compile pitest:mutationCoverage   # target/pit-reports/index.html
+```
+
+## Quick start
+
 Run `java -jar dist/CheetahLudo.jar` with a Java 17+ graphical runtime. **New Game** opens Regular Ludo. **Ludo 13** opens practice, manual 2v2 setup and saved team matches. Both modes use the same local SQLite profile. Keep your existing profile directory and its keys when upgrading.
 
 [Release evidence and acceptance](docs/ludo13/TESTING.md) · [Rules and controls](docs/ludo13/README.md) · [دليل المبتدئين](docs/ludo13/guide-ar.pdf) · [Automated walkthrough](docs/ludo13/walkthrough.mp4) · [Database](docs/SQLite.md)

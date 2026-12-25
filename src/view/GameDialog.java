@@ -17,6 +17,9 @@ class GameDialog extends JDialog {
     static final int LAYER = JLayeredPane.MODAL_LAYER;
     /** Client property of a page's content: the page behind it paints the background. */
     static final String BARE = "GameDialog.bare";
+    /** Client property of the root pane of a card with round corners. */
+    static final String ROUND = "GameDialog.round";
+    private static final int CORNER = 40;
     private static final int EDGE = 4;
     private static final double GROWTH = 1.3;
     private final boolean page;
@@ -267,11 +270,36 @@ class GameDialog extends JDialog {
             Rectangle card = content().getBounds();
             card.grow(EDGE, EDGE);
             g.setColor(Theme.Tone.OUTLINE.color());
-            g.fill(card);
+            fill(g, card, 2 * EDGE);
             card.grow(-1, -1);
             g.setColor(Theme.Tone.BUTTON_EDGE.color());
-            g.fill(card);
+            fill(g, card, 2 * EDGE - 2);
             g.dispose();
+        }
+
+        private boolean round() { return content().getClientProperty(ROUND) != null; }
+
+        private void fill(Graphics2D g, Rectangle card, int wider) {
+            if (round()) g.fillRoundRect(card.x, card.y, card.width, card.height, CORNER + wider, CORNER + wider);
+            else g.fill(card);
+        }
+
+        @Override protected void paintChildren(Graphics graphics) {
+            if (page || !round()) {
+                super.paintChildren(graphics);
+                return;
+            }
+            Rectangle card = content().getBounds();
+            Shape corners = new java.awt.geom.RoundRectangle2D.Double(card.x, card.y, card.width, card.height, CORNER, CORNER);
+            Graphics2D g = MenuStyle.smooth(graphics);
+            g.clip(corners);
+            super.paintChildren(g);
+            g.dispose();
+            Graphics2D line = MenuStyle.smooth(graphics);         // a clip has hard steps: a thin line makes them smooth
+            line.setColor(Theme.Tone.BUTTON_EDGE.color());
+            line.setStroke(new BasicStroke(2));
+            line.draw(corners);
+            line.dispose();
         }
 
         private JRootPane content() { return GameDialog.this.getRootPane(); }

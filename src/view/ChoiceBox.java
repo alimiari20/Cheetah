@@ -16,10 +16,13 @@ public final class ChoiceBox extends BasicComboBoxUI {
     @Override protected void installDefaults() {
         super.installDefaults();
         comboBox.setOpaque(false);
-        comboBox.setBorder(new EmptyBorder(4, 8, 4, 6));
+        comboBox.setBorder(round() ? new EmptyBorder(8, 20, 8, 16) : new EmptyBorder(4, 8, 4, 6));
         comboBox.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         padding = new Insets(0, 0, 0, 0);
     }
+
+    /** On the history page the box is as round as the buttons beside it. */
+    private boolean round() { return Boolean.TRUE.equals(comboBox.getClientProperty(SoftUi.ROUND)); }
 
     @Override protected JButton createArrowButton() {
         JButton arrow = new JButton() {
@@ -48,7 +51,12 @@ public final class ChoiceBox extends BasicComboBoxUI {
     @Override public void paint(Graphics graphics, JComponent box) {
         Graphics2D g = MenuStyle.smooth(graphics);
         Color edge = comboBox.hasFocus() ? PRIMARY_EDGE.color() : BUTTON_EDGE.color();
-        UiKit.frame(g, 0, 0, box.getWidth(), box.getHeight(), 12, 1.5, edge, BUTTON.color());
+        if (round()) {
+            double s = SoftUi.SHADOW_SPACE, w = box.getWidth() - 2 * s, h = box.getHeight() - 2 * s;
+            SoftUi.shadow(g, s, s, w, h, h);
+            SoftUi.fill(g, s, s, w, h, h, BUTTON.color());
+            SoftUi.edge(g, s, s, w, h, h, comboBox.hasFocus() ? 2.4 : 1.6, edge);
+        } else UiKit.frame(g, 0, 0, box.getWidth(), box.getHeight(), 12, 1.5, edge, BUTTON.color());
         g.dispose();
         paintCurrentValue(graphics, rectangleForCurrentValue(), false);
     }
