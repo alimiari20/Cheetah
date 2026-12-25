@@ -20,7 +20,7 @@ The badges show the state of the main branch. Every push runs these checks on a 
 
 | Check | Result on 25 December 2026 | On every push |
 |---|---|---|
-| Automatic tests (JUnit 5) | 2,495 tests, 0 failed | A failed test turns the run red |
+| Automatic tests (JUnit 5) | 2,496 tests, 0 failed | A failed test turns the run red |
 | Code coverage (JaCoCo) | 94.3% of the lines, 82.1% of the branches | Under 92% of the lines turns the run red |
 | Mutation test of the game rules (PIT) | 1,133 of 1,172 planted mistakes caught | Started by hand in the Actions page |
 | Static analysis (SpotBugs and FindSecBugs) | 263 findings: 2 high, 152 medium, 109 low | A new high-priority finding turns the run red |

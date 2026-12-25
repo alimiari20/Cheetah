@@ -41,10 +41,10 @@ class HebrewScreenAuditTest {
     database.DatabaseManager.start(home.resolve(".cheetah-ludo"));
     wasHebrew = Messages.isHebrew();
     wasReduced = FamilySettings.reduced;
-    FamilySettings.reduced = true;
     onEdt(
         () -> {
           Theme.install();
+          FamilySettings.reduced = true; // after install, which loads the saved settings
           Messages.apply(true);
           frame = new GameFrame();
           frame.setSize(1280, 820);
