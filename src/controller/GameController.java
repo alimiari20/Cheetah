@@ -89,6 +89,8 @@ public final class GameController
 
     private boolean matchSaved;
     private GameSession handledCompletion;
+    private SetupDialog.Config startingSeats;
+    private boolean startingMatch;
 
     private boolean resolvingDialog;
     private boolean isSelectingOpponentPiece() {
@@ -159,14 +161,17 @@ public final class GameController
             Dialogs.showMessageDialog(view, "The question workbook was recovered from its authenticated backup.",
                     "Question bank", JOptionPane.WARNING_MESSAGE);
         }
-        questions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
-        session = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
+        var nextQuestions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
+        var nextSession = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
+        if (config.cheetah()) GameEngine.releaseCheetah(nextSession, random);
+        var nextCheckpoint = config.cheetah() ? null : history.checkpoint(nextSession);
 
-        if (config.cheetah()) GameEngine.releaseCheetah(session, random);
-
+        aiDelay.stop();
         closeCheckpoint();
-        // The history knows only matches with a winner and a loser, so a team match is not stored there yet.
-        checkpoint = config.cheetah() ? null : history.checkpoint(session);
+        session = nextSession;
+        startingSeats = config;
+        questions = nextQuestions;
+        checkpoint = nextCheckpoint;
         matchSaved = false;
         handledCompletion = null;
         playerControls.clear();
@@ -264,42 +269,46 @@ view.setOpponentSelectionIds(Set.of());
 
     @Override
 
-    public void startConfiguredGame(
+    public void startConfiguredGame(SetupDialog.Config config) {
+        begin(config, false);
+    }
 
-            SetupDialog.Config config) {
+    @Override public boolean canRematch(GameSession completed) {
+        return completed != null && completed == session && completed == handledCompletion
+                && completed.phase() == GameSession.Phase.FINISHED && startingSeats != null
+                && view.isGameVisible() && !startingMatch;
+    }
+
+    @Override public boolean rematch(GameSession completed) {
+        if (!canRematch(completed)) return false;
+        begin(startingSeats, true);
+        return session != completed;
+    }
+
+    private void begin(SetupDialog.Config config, boolean rematch) {
+        if (startingMatch) return;
 
         if (view.isCapturePlaying() || resolvingDialog || isSelectingOpponentPiece()) {
     	    return;
     	}
 
-        tryAction(() -> {
-
-            var selection = FirstPlayerDialog.chooseRecordedStarter(
-
-                view,
-
-                config.players(),
-
-                config.colors(),
-
-                config.controls(),
-
-                random
-
-            );
-
-            if (selection.starter() >= 0) {
-
+        startingMatch = true;
+        try {
+            tryAction(() -> {
+                var selection = FirstPlayerDialog.chooseRecordedStarter(
+                        view, config.players(), config.colors(), config.controls(), random);
+                if (selection.starter() < 0 || !view.isDisplayable()) return;
                 var rolls = selection.rolls().stream()
                         .map(roll -> "First-player roll: " + roll.player() + " rolled " + roll.die() + ".").toList();
                 startSession(config, selection.starter(), rolls);
 
                 view.showGame();
                 if (config.cheetah()) view.showCheetahOpening();
-
-            }
-
-        });
+                if (!rematch) view.setupStarted(config.players());
+            });
+        } finally {
+            startingMatch = false;
+        }
 
     }
 

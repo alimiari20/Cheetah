@@ -109,6 +109,8 @@ public final class QuestionDialog {
         answerScroll.getVerticalScrollBar().setUnitIncrement(16);
         center.add(answerScroll,BorderLayout.CENTER);
         JLabel feedback=Theme.label("Select one answer to continue.",12,Font.BOLD,MUTED);
+        boolean concealed=FamilySettings.privateAnswers && givenAnswer<0;
+        if(concealed) conceal(radio,feedback);
         JTextArea explanation=UiKit.area("",2);explanation.setEditable(false);explanation.setFocusable(false);
         Messages.bind(explanation, () -> {
             explanation.setText(question.rationale(Messages.isHebrew()));
@@ -129,6 +131,7 @@ public final class QuestionDialog {
         int[] choice = {-1}, automaticAnswer = {givenAnswer};
         Consumer<GameEvent.QuestionAnswered> showFeedback=result->{
             int selected=result.selected();
+            if(concealed) reveal(radio);
             choice[0]=selected;
             boolean success=result.correct();correct.set(success);
             for(int i=0;i<4;i++){
@@ -159,6 +162,7 @@ public final class QuestionDialog {
                     submitting.set(false);
                 }
                 if (!answered.get()) {
+                    if(concealed) reveal(radio);
                     var recorded = session.submittedAnswer(pending);
                     choice[0] = recorded.selected();
                     correct.set(recorded.correct());
@@ -220,6 +224,38 @@ public final class QuestionDialog {
             if(observer!=null) observer.clearQuestionFeedback(showFeedback);
         }
         return new Result(choice[0],correct.get());
+    }
+
+    // The ButtonGroup remains the sole selection model, including for keyboard and assistive technology.
+    static void conceal(JRadioButton[] options, JLabel status) {
+        Icon neutral = new Icon() {
+            public int getIconWidth(){return 16;}
+            public int getIconHeight(){return 16;}
+            public void paintIcon(Component c, Graphics g, int x, int y){
+                Graphics copy=g.create();
+                try {
+                    copy.setColor(c.getForeground());
+                    copy.drawOval(x+2,y+2,11,11);
+                } finally {copy.dispose();}
+            }
+        };
+        Messages.set(status,"Privacy mode • Choose an answer");
+        for(var option:options){
+            option.setIcon(neutral);
+            option.setSelectedIcon(neutral);
+            option.setRolloverEnabled(false);
+            option.addItemListener(e->{
+                if(option.isSelected() && option.isEnabled() && option.getIcon()==neutral)
+                    Messages.set(status,"Answer hidden • Change it or confirm");
+            });
+        }
+    }
+
+    private static void reveal(JRadioButton[] options) {
+        for(var option:options){
+            option.setIcon(null);
+            option.setSelectedIcon(null);
+        }
     }
 
     /** Asks a silent player whether they are still here, in the line above the buttons. A question has no time limit. */

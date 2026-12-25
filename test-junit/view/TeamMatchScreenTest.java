@@ -338,7 +338,7 @@ class TeamMatchScreenTest {
             boolean large = FamilySettings.large;
             for (String answer : List.of("Cancel", "OK")) {
                 pressBesideTheBoard("Settings");
-                player.await("the settings", () -> ScreenPlayer.all(player.front(), JCheckBox.class).size() == 6);
+                player.await("the settings", () -> ScreenPlayer.all(player.front(), JCheckBox.class).size() == 7);
                 ScreenPlayer.get(() -> {
                     ScreenPlayer.all(player.front(), JCheckBox.class).get(2).setSelected(!large);
                     return null;
