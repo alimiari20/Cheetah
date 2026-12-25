@@ -18,6 +18,101 @@
       <activation><os><family>mac</family><arch>x86_64</arch></os></activation>
       <properties><djl.version>0.29.0</djl.version></properties>
     </profile>
+    <!-- Quality reports, on request only:
+         mvn -Pcoverage test                                   (JaCoCo: target/site/jacoco/index.html)
+         mvn -Pmutation test-compile pitest:mutationCoverage   (PIT: target/pit-reports/index.html) -->
+    <profile>
+      <id>coverage</id>
+      <build><plugins><plugin>
+        <groupId>org.jacoco</groupId><artifactId>jacoco-maven-plugin</artifactId>
+        <version>0.8.13</version>
+        <executions>
+          <execution><id>agent</id><goals><goal>prepare-agent</goal></goals></execution>
+          <execution><id>report</id><phase>test</phase><goals><goal>report</goal></goals></execution>
+        </executions>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
+      <id>mutation</id>
+      <build><plugins><plugin>
+        <groupId>org.pitest</groupId><artifactId>pitest-maven</artifactId>
+        <version>1.31.1</version>
+        <dependencies><dependency>
+          <groupId>org.pitest</groupId><artifactId>pitest-junit5-plugin</artifactId><version>1.2.3</version>
+        </dependency></dependencies>
+        <configuration>
+          <!-- the rules of the game: moves, blocks, captures, dice, surprises, computer players and the cheetah -->
+          <targetClasses>
+            <param>model.CheetahHunt*</param><param>model.GameEngine*</param><param>model.D13Game*</param>
+            <param>model.Board</param><param>model.Piece</param><param>model.*Dice*</param>
+            <param>model.*Command*</param><param>model.SurpriseOutcome</param><param>model.AiMoveStrategy*</param>
+          </targetClasses>
+          <!-- without the long Ludo 13 simulation, and with a short cheetah one: they repeat for every single change -->
+          <targetTests>
+            <param>model.AiDecisionTest</param>
+            <param>model.AiSelectionTest</param>
+            <param>model.AliUS8Test</param>
+            <param>model.BoardFactoryTemplateTest</param>
+            <param>model.BoardFactoryTest</param>
+            <param>model.BoardLayoutTest</param>
+            <param>model.BoardLocaleTest</param>
+            <param>model.BusyGameFileTest</param>
+            <param>model.CheetahModeTest</param>
+            <param>model.CheetahSimulationTest</param>
+            <param>model.GameRulesGapTest</param>
+            <param>model.CommandChainRegressionTest</param>
+            <param>model.CoreEffectPersistenceTest</param>
+            <param>model.CoreGameplayAuditTest</param>
+            <param>model.CoreModelDefectReproTest</param>
+            <param>model.DicePolicyRefinementTest</param>
+            <param>model.DiceStateMatrixTest</param>
+            <param>model.DiceStrategyContractTest</param>
+            <param>model.EasyBoardIntegrationTest</param>
+            <param>model.ForcedExactFinishTest</param>
+            <param>model.GameSetupTurnTest</param>
+            <param>model.HistoryWriteRecoveryTest</param>
+            <param>model.HomeEntryBlockRegressionTest</param>
+            <param>model.LoseNextTurnRotationTest</param>
+            <param>model.MatchStatisticsTest</param>
+            <param>model.MoveBlockTest</param>
+            <param>model.MovementClosureTest</param>
+            <param>model.MovementIntegrityRegressionTest</param>
+            <param>model.MovementPriorityRegressionTest</param>
+            <param>model.ObserverDeliveryRegressionTest</param>
+            <param>model.OpponentBackwardPriorityTest</param>
+            <param>model.PlayTimeTest</param>
+            <param>model.QuestionAnswerOrderTest</param>
+            <param>model.QuestionDoubleBlockRegressionTest</param>
+            <param>model.QuestionRulesTest</param>
+            <param>model.QuestionSubmissionSecurityTest</param>
+            <param>model.RaghadKabiyaGameEngineTest</param>
+            <param>model.ReplayFileTest</param>
+            <param>model.ReturnSummaryTest</param>
+            <param>model.RouteInteractionRegressionTest</param>
+            <param>model.SpecialSquareTopologyTest</param>
+            <param>model.StubsAndDriverTest</param>
+            <param>model.SurpriseActivationTest</param>
+            <param>model.SurpriseCommandArchitectureTest</param>
+            <param>model.SurpriseIntegrationRegressionTest</param>
+            <param>model.SurpriseRulesTest</param>
+            <param>model.TacticalRulesTest</param>
+            <param>model.TeamPersistenceTest</param>
+            <param>model.TeamRecoveryTest</param>
+            <param>model.TerminalEffectRegressionTest</param>
+            <param>model.TurnInsideAnEffectTest</param>
+            <param>model.US10AcceptanceTest</param>
+            <param>model.US7AcceptanceTest</param>
+            <param>model.US8AcceptanceTest</param>
+            <param>model.US9AcceptanceTest</param>
+            <param>model.ZeroQuestionArrivalDefectReproTest</param>
+          </targetTests>
+          <threads>4</threads>
+          <timestampedReports>false</timestampedReports>
+          <outputFormats><param>HTML</param><param>CSV</param><param>XML</param></outputFormats>
+          <jvmArgs><jvmArg>-Djava.awt.headless=true</jvmArg><jvmArg>-Dcheetah.simulation.matches=4</jvmArg></jvmArgs>
+        </configuration>
+      </plugin></plugins></build>
+    </profile>
   </profiles>
   <dependencies>
     <dependency>
