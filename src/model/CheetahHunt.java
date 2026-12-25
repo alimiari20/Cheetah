@@ -69,11 +69,11 @@ public final class CheetahHunt {
     /** The newest run, also a run backward; null before the first one. */
     public Run lastRun() { return lastRun; }
 
-    /** How many squares it runs: faster on a harder board. */
+    /** How many squares it runs. The Medium board is crowded, so it is not faster there than on Easy. */
     static int speed(Difficulty difficulty) {
         return switch (difficulty) {
             case EASY -> 2;
-            case MEDIUM -> 3;
+            case MEDIUM -> 2;
             case HARD -> 4;
         };
     }
