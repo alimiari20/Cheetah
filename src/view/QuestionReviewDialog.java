@@ -15,7 +15,7 @@ public final class QuestionReviewDialog {
     private QuestionReviewDialog() {}
 
     public static boolean confirmDifficulty(JFrame owner,QuestionAnalysis.DifficultySuggestion suggestion) {
-        JDialog dialog=new JDialog(owner,"Difficulty recommendation",true);
+        JDialog dialog=new GameDialog(owner,"Difficulty recommendation");
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel root=new UiKit.GradientPage(new BorderLayout(0,12));
         root.setBorder(new EmptyBorder(18,20,18,20));
@@ -45,7 +45,7 @@ public final class QuestionReviewDialog {
     }
 
     public static boolean confirmDuplicate(JFrame owner,Question draft,QuestionAnalysis.Match match) {
-        JDialog dialog = new JDialog(owner, "Duplicate question review", true);
+        JDialog dialog = new GameDialog(owner, "Duplicate question review");
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel root = new UiKit.GradientPage(new BorderLayout(0,12));
         root.setBorder(new EmptyBorder(18,20,18,20));

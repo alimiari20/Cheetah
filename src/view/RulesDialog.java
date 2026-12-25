@@ -15,7 +15,7 @@ final class RulesDialog {
             + "If a player misses two turns in a row, the game asks at the next turn, and without an answer Regular takes over.";
 
     static void show(GameFrame owner, String rules) {
-        var dialog = new JDialog(owner, Dialog.ModalityType.APPLICATION_MODAL);
+        var dialog = GameDialog.page(owner, "HOW TO PLAY");
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         var body = new UiKit.GradientPage(new BorderLayout(10, 12));
         body.setBorder(new EmptyBorder(14, 20, 16, 20));

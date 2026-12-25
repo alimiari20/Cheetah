@@ -6,13 +6,13 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
-public final class AdminAccountDialog extends JDialog {
+public final class AdminAccountDialog extends GameDialog.Page {
     private final JLabel emailLabel = MenuStyle.label("ACCOUNT EMAIL", 13, Font.BOLD, ACCENT);
     private final JTextField emailField = new JTextField(32);
     public AdminAccountDialog(JFrame parent, String currentEmail, boolean configured,
                               java.util.function.UnaryOperator<String> saveEmail,
                               java.util.function.BiPredicate<Component, Boolean> updateCode) {
-        super(parent, "Cheetah Ludo — Account Settings", true);
+        super(parent, "Cheetah Ludo — Account Settings");
         JPanel content = dialogContent("Account Settings");
         JPanel profile = MenuStyle.card(new BorderLayout(0, 12), 18);
         JPanel details = MenuStyle.column();
@@ -77,7 +77,7 @@ public final class AdminAccountDialog extends JDialog {
     }
 
     static void showSecurity(JFrame parent, int attempts, long minutes) {
-        JDialog dialog = new JDialog(parent, "Cheetah Ludo — Security Settings", true);
+        JDialog dialog = GameDialog.page(parent, "Cheetah Ludo — Security Settings");
         JPanel content = dialogContent("Security Settings");
         JPanel card = MenuStyle.card(new BorderLayout(), 18);
         JPanel details = MenuStyle.column();

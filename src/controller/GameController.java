@@ -295,6 +295,7 @@ view.setOpponentSelectionIds(Set.of());
                 startSession(config, selection.starter(), rolls);
 
                 view.showGame();
+                if (config.cheetah()) view.showCheetahOpening();
 
             }
 
@@ -451,7 +452,7 @@ view.setOpponentSelectionIds(Set.of());
 
     private boolean readyForAi() {
         return actionDepth == 0 && !resolvingDialog && view.isGameVisible() && !view.isPaused()
-                && !view.isCapturePlaying() && session != null && session.phase() != GameSession.Phase.FINISHED
+                && !view.isCapturePlaying() && !view.isCheetahOpening() && session != null && session.phase() != GameSession.Phase.FINISHED
                 && activeControl().automated();
     }
 
@@ -1201,6 +1202,17 @@ private void resolveOpponentSelection(String opponentPieceId) {
  postMatchCheck();
 }
 
+/** A human presses to roll the die of a surprise. A computer player rolls by itself. */
+private void askForSurpriseRoll(PlayerColor roller, String message) {
+    if (effectControl(roller).automated()) return;
+    resolvingDialog = true;
+    try {
+        view.askSurpriseRoll(message);
+    } finally {
+        resolvingDialog = false;
+    }
+}
+
 private void resolveSpecial(
         String pieceId,
         String squareId) {
@@ -1295,7 +1307,9 @@ private void resolveSpecial(
     SurpriseOutcome outcome = SurpriseOutcome.draw(random);
 
     if (outcome == SurpriseOutcome.OPPONENT_BACKWARD && session.cheetah() != null) {
-        String message = engine.pushCheetahBack(session, pieceId, random).message();
+        askForSurpriseRoll(piece.color(), "Roll the die to push the cheetah back.");
+        int die = random.nextInt(6) + 1;
+        String message = "Die result: " + die + "\n" + engine.pushCheetahBack(session, pieceId, die).message();
         recorder.record(Replay.Kind.SURPRISE, null, null, outcome, 0);
         refresh();
         resolvingDialog = true;
@@ -1308,6 +1322,7 @@ private void resolveSpecial(
     }
 
     if (outcome == SurpriseOutcome.OPPONENT_BACKWARD) {
+        askForSurpriseRoll(piece.color(), "Roll the die to move an opponent's piece backward.");
         var selection = engine.beginOpponentBackward(session, pieceId, random);
         int die = selection.die();
         view.setOpponentSelectionIds(selection.targets());

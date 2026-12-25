@@ -94,4 +94,17 @@ public class TeamPersistenceTest {
     assertEquals(match.game.winners(), TeamMatch.restore(rows.get(0)).game.winners());
     assertTrue(MatchStore.history(restored).isEmpty());
   }
+
+  @Test
+  void teamNamesSurviveSavingAndOlderMatchesOpenWithoutThem() {
+    var colors = List.of(PlayerColor.values());
+    var controls = new EnumMap<PlayerColor, AiLevel>(PlayerColor.class);
+    for (var color : colors) controls.put(color, AiLevel.HUMAN);
+    var names = List.of("Maya", "Omar", "Adam", "Noa");
+    var named = new TeamMatch(names, colors, D13Game.defaultTeams(), controls, List.of("Tigers", ""));
+    var saved = named.frame("Start", new QuestionBank(new Random(1)));
+    assertEquals(List.of("Tigers", ""), TeamMatch.restore(saved).teamNames);
+    saved.remove("title1");
+    assertEquals(List.of("", ""), TeamMatch.restore(saved).teamNames);
+  }
 }

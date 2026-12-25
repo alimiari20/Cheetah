@@ -20,7 +20,7 @@ import java.util.List;
  * ties are re-rolled by the tied players only. Each player is shown as a card with their knight and a big die.
  * The rules are in model.FirstPlayerSelection (MVC); this dialog only shows them and animates the dice.
  */
-public final class FirstPlayerDialog extends JDialog {
+public final class FirstPlayerDialog extends GameDialog.Page {
     public record StarterRoll(String player, int die) {}
     public record Selection(int starter, List<StarterRoll> rolls) {}
     private final List<StarterRoll> recordedRolls = new ArrayList<>();
@@ -46,7 +46,7 @@ public final class FirstPlayerDialog extends JDialog {
     }
 
     private FirstPlayerDialog(JFrame owner,List<String> names,List<PlayerColor> colors,List<AiLevel> controls,Random random){
-        super(owner,"CHEETAH LUDO  •  First Player Selection",true);
+        super(owner,"CHEETAH LUDO  •  First Player Selection");
         this.names=List.copyOf(names);this.colors=List.copyOf(colors);this.controls=List.copyOf(controls);this.random=random;
         aiRoll.setRepeats(false);
         this.selection=new FirstPlayerSelection(names.size());this.shown=new int[names.size()];this.cards=new RollCard[names.size()];
@@ -68,6 +68,11 @@ public final class FirstPlayerDialog extends JDialog {
         aiRoll.stop();
         if (rolling != null) rolling.stop();
         super.dispose();
+    }
+    /** The back arrow leaves without a game, also when the starter is already known. */
+    @Override protected void processWindowEvent(WindowEvent event) {
+        if (event.getID() == WindowEvent.WINDOW_CLOSING) cancelled = true;
+        super.processWindowEvent(event);
     }
     private JPanel build(){
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,18));root.setBorder(new EmptyBorder(26,35,26,35));
@@ -164,9 +169,12 @@ public final class FirstPlayerDialog extends JDialog {
             while(fm.stringWidth(name)>w-50 && name.length()>3) name=name.substring(0,name.length()-2)+"…";
             d.drawString(name,(w-6)/2-fm.stringWidth(name)/2,top+37);
             // the player's knight
-            BoardPanel.paintHero(d,0,team,(w-6)/2.0,top+108,88,false);   // three whole pixels per art pixel; the feet stay above the die
+            // three whole pixels per art pixel, more on a tall card; the feet stay above the die
+            int pixel=h>=520?5:h>=420?4:3;
+            double hero=pixel*88/3.0;
+            BoardPanel.paintHero(d,0,team,(w-6)/2.0,top+48+hero*.68+(pixel-3)*7,hero,false);
             // the die
-            int s=64, dx=(w-6)/2-s/2, dy=h-s-30;
+            int s=pixel*64/3, dx=(w-6)/2-s/2, dy=h-s-30;
             drawDie(d,dx,dy,s,shown[index],rollingCard==index);
             if(out){                                                                     // dim players who are out
                 d.setColor(SCRIM.color());d.fill(new RoundRectangle2D.Double(2,top,w-6,h-top-6,22,22));
@@ -184,13 +192,13 @@ public final class FirstPlayerDialog extends JDialog {
             d.dispose();
         }
         private void drawDie(Graphics2D d,int x,int y,int s,int value,boolean rolling){
-            Color ink=ON_PRIMARY.color();
+            Color ink=Theme.INK;
             d.setColor(SHADOW.color());d.fill(new RoundRectangle2D.Double(x+4,y+5,s,s,14,14));
-            d.setColor(rolling?Theme.blend(PRIMARY.color(),Color.WHITE,.24f):Color.WHITE);d.fill(new RoundRectangle2D.Double(x,y,s,s,14,14));
+            d.setColor(rolling?Theme.DIE:Color.WHITE);d.fill(new RoundRectangle2D.Double(x,y,s,s,14,14));
             d.setColor(ink);d.setStroke(new BasicStroke(2.5f));d.draw(new RoundRectangle2D.Double(x,y,s,s,14,14));
             if(value<=0){
-                d.setFont(Theme.font(32,Font.BOLD));
-                FontMetrics fm=d.getFontMetrics();d.drawString("?",x+s/2-fm.stringWidth("?")/2,y+s/2+12);return;
+                d.setFont(Theme.font(s/2,Font.BOLD));
+                FontMetrics fm=d.getFontMetrics();d.drawString("?",x+s/2-fm.stringWidth("?")/2,y+s/2+s*3/16);return;
             }
             int[][] pts={{1,1},{2,1},{3,1},{1,2},{2,2},{3,2},{1,3},{2,3},{3,3}};
             int[][] index={{4},{0,8},{0,4,8},{0,2,6,8},{0,2,4,6,8},{0,2,3,5,6,8}};

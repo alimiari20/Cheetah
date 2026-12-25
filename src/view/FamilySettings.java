@@ -86,10 +86,10 @@ final class FamilySettings {
       p.add(c);
     }
     p.applyComponentOrientation(Messages.orientation());
-    if (JOptionPane.showConfirmDialog(
+    if (Dialogs.showConfirmDialog(
             owner,
             p,
-            Messages.get("Game settings"),
+            "Game settings",
             JOptionPane.OK_CANCEL_OPTION,
             JOptionPane.PLAIN_MESSAGE)
         == JOptionPane.OK_OPTION) {
@@ -159,7 +159,7 @@ final class FamilySettings {
     practice.addActionListener(e -> FirstPlayPractice.open(SwingUtilities.getWindowAncestor(body)));
     body.add(practice, BorderLayout.SOUTH);
     body.setPreferredSize(new Dimension(640, 420));
-    JOptionPane.showMessageDialog(
-        owner, body, Messages.get("Learn LUDO 13"), JOptionPane.PLAIN_MESSAGE);
+    body.applyComponentOrientation(Messages.orientation());
+    Dialogs.showPage(owner, body, "Learn LUDO 13");
   }
 }

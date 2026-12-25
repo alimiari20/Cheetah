@@ -122,7 +122,7 @@ final class SubstituteChoice extends JPanel {
      */
     static AiLevel choose(Window owner, String player) {
         AiLevel[] chosen = {null};
-        JDialog dialog = new JDialog(owner, "LEAVING FOR A MOMENT", Dialog.ModalityType.APPLICATION_MODAL);
+        JDialog dialog = new GameDialog(owner, "LEAVING FOR A MOMENT");
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         var root = new UiKit.GradientPage(new BorderLayout(0, 14));
         root.setBorder(new EmptyBorder(18, 24, 18, 24));

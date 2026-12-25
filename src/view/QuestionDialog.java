@@ -56,7 +56,7 @@ public final class QuestionDialog {
     private static Result askRecorded(JFrame owner, Question question, int givenAnswer,
                                       GameSession session, GameSession.PendingQuestion pending, Absence absence,
                                       AnswerCommit commit) {
-        JDialog dialog=new JDialog(owner,"QUESTION SQUARE",true);
+        JDialog dialog=new GameDialog(owner,"QUESTION SQUARE");
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,8));
         root.setBorder(new EmptyBorder(12,24,14,24));
