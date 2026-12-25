@@ -195,6 +195,7 @@ class TurnHelpTest {
     /** Opens a game window whose actions are only written down, so the screen is tested without the controller. */
     private void onGameScreen(ScreenCheck check) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a Swing window");
+        FrontWindow.prepare();
         onEdt(() -> {
             Theme.install();
             Messages.apply(false);

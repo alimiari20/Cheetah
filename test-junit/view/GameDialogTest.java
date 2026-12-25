@@ -24,6 +24,7 @@ class GameDialogTest {
     @BeforeEach
     void open() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a Swing window");
+        FrontWindow.prepare();
         SwingUtilities.invokeAndWait(() -> {
             Theme.install();
             hebrew = Messages.isHebrew();
