@@ -92,13 +92,21 @@ final class CheetahCard {
                     "Everyone is one team. After every round the cheetah runs to the orange square, and a hero alone there goes back to its castle. Protected squares and two heroes together are safe.")+"</div></html>"));
             setVisible(false);
         }
-        void show(CheetahHunt cheetah) {
+        /** What it does next, or a warning when heroes of the player whose turn it is are in danger. */
+        void show(CheetahHunt cheetah,java.util.List<CheetahHunt.Danger> dangers) {
             setVisible(cheetah!=null);
             if(cheetah==null) return;
             hearts.set(cheetah.livesLeft(),cheetah.lives());
             Messages.set(left,"Hearts left: "+cheetah.livesLeft());
             int steps=cheetah.plan().size();
+            CheetahHunt.Danger worst=dangers.stream().filter(CheetahHunt.Danger::target).findFirst()
+                    .orElse(dangers.isEmpty()?null:dangers.get(0));
+            Theme.foreground(next,worst==null?TEXT:ACCENT);
+            String piece=worst==null?"":""+(Integer.parseInt(worst.pieceId().substring(worst.pieceId().indexOf('-')+1))+1);
             String text=cheetah.hasWon()?"The cheetah won"
+                    :worst!=null && worst.target()?"Careful! Piece "+piece+" will be caught if it stays there alone"
+                    :dangers.size()>1?"Careful! The cheetah is close to "+dangers.size()+" of your heroes"
+                    :worst!=null?"Careful! The cheetah is close to piece "+piece
                     :steps==0?"It stays where it is this round"
                     :steps==1?"After this round it runs one square"
                     :"After this round it runs "+steps+" squares";

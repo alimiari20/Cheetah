@@ -926,6 +926,10 @@ public final class HebrewMessages extends ListResourceBundle {
         It stays where it is this round=>היא נשארת במקומה בסיבוב הזה
         After this round it runs one square=>בסוף הסיבוב היא תרוץ משבצת אחת
         After this round it runs {0} squares=>בסוף הסיבוב היא תרוץ {0} משבצות
+        Careful!=>זהירות!
+        Careful! Piece {0} will be caught if it stays there alone=>זהירות! כלי {0} ייתפס אם יישאר שם לבד
+        Careful! The cheetah is close to piece {0}=>זהירות! הצ׳יטה קרובה לכלי {0}
+        Careful! The cheetah is close to {0} of your heroes=>זהירות! הצ׳יטה קרובה ל־{0} מהגיבורים שלכם
         CHEETAH LUDO  •  TEAM RESULT=>צ׳יטה לודו • תוצאת הקבוצה
         ★  YOUR TEAM WON!  ★=>★ הקבוצה שלכם ניצחה! ★
         THE CHEETAH WON THIS TIME=>הפעם הצ׳יטה ניצחה
