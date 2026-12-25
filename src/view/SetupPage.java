@@ -31,6 +31,7 @@ public final class SetupPage extends UiKit.GradientPage {
     private final BoardPanel preview=new BoardPanel();
     private BiFunction<Difficulty,List<PlayerColor>,GameSession> previewProvider;
     private final Consumer<SetupDialog.Config> onStart;
+    private final CheetahCard.Choice cheetah=new CheetahCard.Choice(this::updatePreview);
 
     public SetupPage(Runnable onBack, Consumer<SetupDialog.Config> onStart) {
         super(new BorderLayout(8,8));this.onStart=onStart;
@@ -104,7 +105,7 @@ public final class SetupPage extends UiKit.GradientPage {
             modeButtons[i].setFont(Theme.font(11,Font.BOLD));
             modeButtons[i].addActionListener(e->chooseDifficulty(diff));modes.add(modeButtons[i]);}
         mode.add(modes,BorderLayout.CENTER);
-        stack.add(mode);
+        stack.add(mode);stack.add(Box.createVerticalStrut(7));stack.add(cheetah);
         root.add(stack,BorderLayout.CENTER);
         JButton proceed=Theme.button("PROCEED TO FIRST PLAYER ROLL   →",true);
         proceed.setPreferredSize(new Dimension(380,40));
@@ -155,7 +156,7 @@ public final class SetupPage extends UiKit.GradientPage {
         }
     }
     private void chooseDifficulty(Difficulty d) {
-        difficulty=d;
+        difficulty=d;cheetah.show(d);
         for(int i=0;i<modeButtons.length;i++){
             Messages.set(modeButtons[i],Difficulty.values()[i].name()+(d.ordinal()==i?"  ✓":""));
             if (modeButtons[i] instanceof UiKit.GlowButton glow) glow.setActive(d.ordinal()==i);
@@ -167,7 +168,9 @@ public final class SetupPage extends UiKit.GradientPage {
     private void updatePreview(){
         if(previewProvider!=null){
             List<PlayerColor> active=new ArrayList<>();for(int i=0;i<playerCount;i++)active.add(selectedColors[i]);
-            preview.setSession(previewProvider.apply(difficulty,active));
+            GameSession shown=previewProvider.apply(difficulty,active);
+            if(cheetah.chosen() && shown!=null)GameEngine.releaseCheetah(shown,new Random());
+            preview.setSession(shown);
         }
     }
     private void submit(){
@@ -187,7 +190,7 @@ public final class SetupPage extends UiKit.GradientPage {
         if(!levels.contains(AiLevel.HUMAN)){
             Dialogs.showMessageDialog(this,SetupDialog.NEEDS_HUMAN);controls.get(0).requestFocusInWindow();return;
         }
-        onStart.accept(new SetupDialog.Config(difficulty,list,active,levels));
+        onStart.accept(new SetupDialog.Config(difficulty,list,active,levels,cheetah.chosen()));
     }
     private static final class ColorDotButton extends JButton {
         private final PlayerColor color;

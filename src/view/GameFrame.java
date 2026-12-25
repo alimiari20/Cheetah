@@ -163,6 +163,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private static final String EMPTY_HINT="<html><center>&nbsp;<br>&nbsp;</center></html>";   // keeps the two lines, so nothing jumps
     private final JLabel specialDieLabel =
             Theme.label("BOOST DIE", 11, Font.BOLD, MUTED);
+    private final CheetahCard.Status cheetahStatus=new CheetahCard.Status();
     /** Move history: one short, coloured line per event, newest first, grouped by turn. */
     private final JPanel history=new JPanel();
     private final AdminDashboardPage dashboard;
@@ -254,6 +255,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         currentScreen = "MENU";
         stopTurnTimer();
         syncIdleTimer();
+        warningSound.stop();
+        sounds.close();
         replayPage.close();
         boardPanel.cancelCapture();
         boardPanel.cancelHop();
@@ -427,6 +430,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         infoCard.setBorder(new EmptyBorder(10,14,10,14));
         infoCard.add(boardGuide,BorderLayout.CENTER);
         JPanel rightCards=UiKit.transparent(new BorderLayout(0,12));
+        rightCards.add(cheetahStatus,BorderLayout.NORTH);
         rightCards.add(historyCard,BorderLayout.CENTER);rightCards.add(infoCard,BorderLayout.SOUTH);
         root.add(sideColumn(gameTopRight,rightPlayers,rightCards,rightBottomPlayers),BorderLayout.LINE_END);
         return root;
@@ -519,8 +523,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(rest.startsWith("answered ")) return "<span style='color:"+hex((rest.contains("incorrectly")?DANGER:SUCCESS).color())+"'>"+esc(rest)+"</span>";
         if(full.startsWith("Surprise: ")) return "<b style='color:" + hex(SURPRISE.color()) + "'>Surprise!</b> "+esc(full.substring(10));
         if(rest.startsWith("rolled three consecutive")) return "rolled three 6s in a row — roll canceled";
-        if(rest.startsWith("finished in place")) return "<b style='color:" + hex(ACCENT.color()) + "'>"+esc(rest)+"</b>";
+        if(rest.startsWith("finished in place") || rest.startsWith("brought all four")) return "<b style='color:" + hex(ACCENT.color()) + "'>"+esc(rest)+"</b>";
         if(full.startsWith("Game over")) return "<b style='color:" + hex(ACCENT.color()) + "'>"+esc(full)+"</b>";
+
+        if((m=java.util.regex.Pattern.compile("(The cheetah caught .+'s) piece (\\d)(.*)").matcher(full)).matches())
+            return "<b style='color:"+hex(DANGER.color())+"'>"+esc(m.group(1))+" "+hero(m.group(2))+esc(m.group(3))+"</b>";
         return esc(rest);
     }
     /** Captures and reaching home, written after a move. */
@@ -687,6 +694,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         });
         Theme.foreground(instruction,color);
 
+        warnOfCheetah(session,automated);
         updateHistory(session);
         updateTurnTimer(session,automated);
         updatePlayers(session);
@@ -696,6 +704,32 @@ public final class GameFrame extends JFrame implements GameObserver {
         else if(!clock.isRunning())clock.start();
         followIdleTurn();
         arenaRepaint();
+    }
+    // Team mode: a person whose hero is within reach of the cheetah sees it, and hears it once in a turn.
+    private final D13Soundscape sounds=new D13Soundscape();
+    private GameSession warnedSession;
+    private int warnedTurn;
+    private boolean targetWarning;
+    private final javax.swing.Timer warningSound=new javax.swing.Timer(80,e->soundWarning());
+    private void warnOfCheetah(GameSession session,boolean automated){
+        boolean choosing=session.phase()==GameSession.Phase.ROLL || session.phase()==GameSession.Phase.SELECT_PIECE;
+        List<CheetahHunt.Danger> dangers=session.cheetah()==null || automated || !choosing ? List.of()
+                : session.cheetah().dangers(session,session.current().color());
+        cheetahStatus.show(session.cheetah(),dangers);
+        boardPanel.setDangers(dangers);
+        if(dangers.isEmpty()){warningSound.stop();return;}
+        if(!isGameVisible() || (warnedSession==session && warnedTurn==session.turn()))return;
+        warnedSession=session;warnedTurn=session.turn();
+        targetWarning=dangers.stream().anyMatch(CheetahHunt.Danger::target);
+        warningSound.restart();
+    }
+    /** Waits for the cheetah to finish its run, then plays the warning; it follows the "Sound effects" setting. */
+    private void soundWarning(){
+        if(boardPanel.cheetahRunning())return;
+        warningSound.stop();
+        if(!isGameVisible() || paused)return;
+        sounds.setEnabled(FamilySettings.sound);
+        sounds.cue(targetWarning?D13Soundscape.Cue.DANGER:D13Soundscape.Cue.CAUTION);
     }
     /** Lets a centred label wrap onto two lines instead of being cut with "...". */
     private static void wrap(JLabel label,int width){
@@ -1295,6 +1329,48 @@ public final class GameFrame extends JFrame implements GameObserver {
         saved.getAccessibleContext().setAccessibleName(Messages.get(persistenceMessage));
         board.add(saved,BorderLayout.SOUTH);
         root.add(board,BorderLayout.CENTER);
+        openMatchEnd(dialog,root,absences,540);
+    }
+    /** The end of a match against the cheetah: one result for the whole team, without places, a winner or a loser. */
+    public void showTeamEnd(GameSession session,List<ReturnSummary> absences){
+        if(boardPanel.cheetahRunning()){                       // first show the run that ended the match
+            Timer wait=new Timer(100,null);
+            wait.addActionListener(e->{
+                if(!isGameVisible() || clockSession!=session){wait.stop();return;}
+                if(boardPanel.cheetahRunning())return;
+                wait.stop();showTeamEnd(session,absences);
+            });
+            wait.start();
+            return;
+        }
+        CheetahHunt cheetah=session.cheetah();
+        boolean lost=cheetah.hasWon();
+        JDialog dialog=new JDialog(this,"CHEETAH LUDO  •  TEAM RESULT",true);
+        UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,16));
+        root.setBorder(new EmptyBorder(25,30,25,30));
+        JPanel title=UiKit.transparent(new GridLayout(3,1,0,6));
+        title.add(UiKit.title(lost?"THE CHEETAH WON THIS TIME":"★  YOUR TEAM WON!  ★",27));
+        title.add(UiKit.sub(lost?"The team has no hearts left. Try again together!":"All your heroes are Home. You won together!"));
+        title.add(UiKit.sub(matchSummary(session,clockText(session.playTime(java.time.Instant.now())))));
+        root.add(title,BorderLayout.NORTH);
+        JPanel board=new UiKit.GlassCard(new BorderLayout(0,14));board.setBorder(new EmptyBorder(20,23,20,23));
+        JPanel top=UiKit.transparent(new BorderLayout(0,12));
+        JLabel picture=new JLabel(CheetahArt.icon(108));picture.setHorizontalAlignment(SwingConstants.CENTER);
+        CheetahArt.Hearts hearts=new CheetahArt.Hearts(24);hearts.set(cheetah.livesLeft(),cheetah.lives());
+        top.add(picture,BorderLayout.CENTER);top.add(hearts,BorderLayout.SOUTH);
+        board.add(top,BorderLayout.NORTH);
+        JPanel team=UiKit.transparent(new GridLayout(session.players().size(),1,0,4));
+        for(Player player:session.players()){
+            long home=player.pieces().stream().filter(piece->piece.state()==Piece.State.FINISHED).count();
+            JLabel line=Theme.label(player.name()+"'s heroes Home: "+home+"/4",14,Font.BOLD,Theme.playerText(player.color()));
+            line.setHorizontalAlignment(SwingConstants.CENTER);team.add(line);
+        }
+        board.add(team,BorderLayout.CENTER);
+        board.add(UiKit.sub("Matches against the cheetah are not saved in the history yet."),BorderLayout.SOUTH);
+        root.add(board,BorderLayout.CENTER);
+        openMatchEnd(dialog,root,absences,630);
+    }
+    private void openMatchEnd(JDialog dialog,JPanel root,List<ReturnSummary> absences,int height){
         JPanel controls=UiKit.transparent(new GridLayout(1,2,12,0));
         JButton again=Theme.button("↺  PLAY AGAIN",true);
         JButton menu=Theme.button("⌂  MAIN MENU",false);
@@ -1309,7 +1385,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             foot.add(absence,BorderLayout.NORTH);foot.add(controls,BorderLayout.CENTER);
             root.add(foot,BorderLayout.SOUTH);
         }
-        GlobalHeader.install(dialog,root);dialog.setSize(570,absences.isEmpty()?540:595);dialog.setLocationRelativeTo(this);
+        GlobalHeader.install(dialog,root);dialog.setSize(570,absences.isEmpty()?height:height+55);dialog.setLocationRelativeTo(this);
         dialog.setVisible(true);
     }
     public void showInfo(String heading,String message){

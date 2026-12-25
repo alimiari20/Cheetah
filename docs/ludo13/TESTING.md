@@ -12,7 +12,8 @@
 | Tested source | `92c1f8257edbb169174790a4c1e2909fe990c164` |
 | Binary commit | `c5526c9426ce0c6bcade3b2a07dbeaf075d0c00b` |
 | JAR SHA-256 (qualification build) | `f63a2d50d29033d63e12be85c79946e9aa61792b1918de874abb4ddbbed86dff` |
-| JAR SHA-256 (current, localization update) | `2436065a7630c9e3a55ec1c01f4256f5ea8805130ee491e4010768a8b76bcbf8`, see [English and Hebrew localization](#english-and-hebrew-localization--24-december-2026) |
+| JAR SHA-256 (localization update) | `2436065a7630c9e3a55ec1c01f4256f5ea8805130ee491e4010768a8b76bcbf8`, see [English and Hebrew localization](#english-and-hebrew-localization--24-december-2026) |
+| JAR SHA-256 (current, cheetah mode) | `7f0fc92a543d4d2588662b3ea34dc5428bd39fec2381f1542145a34faa7849dc` |
 | Build | Clean single-branch local clone, JDK 23.0.2 with release 17, Ant 1.10.12, Maven 3.9.12 |
 | Runtime | Temurin Java 17, Intel macOS, graphical desktop |
 

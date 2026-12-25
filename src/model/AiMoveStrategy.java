@@ -36,6 +36,8 @@ public interface AiMoveStrategy {
         private static final double CAPTURE_BONUS = 30;
         private static final double HARD_THREAT_PENALTY = 55;
         private static final double MEDIUM_THREAT_PENALTY = 20;
+        /** Team mode: standing alone where the cheetah will arrive. */
+        private static final double CHEETAH_DANGER = 55;
         /** Medium AI: flat threat when any opponent can reach the square within one die. */
         private static final double MEDIUM_THREAT = .20;
         /** Hard AI: base bonus for a piece on its home path close to the finish. */
@@ -147,6 +149,8 @@ public interface AiMoveStrategy {
         if (piece.state() == Piece.State.CASTLE) value += Weights.LEAVE_CASTLE_BONUS;
         if (safe) value += Weights.SAFE_SQUARE_BONUS;
         if (homePath) value += Weights.HOME_PATH_BONUS;
+        if (game.cheetah() != null) return value + cheetahScore(game, piece, square, homePath)
+                + (hard ? finishPotential(board, piece, index) : 0);
         long allies = occupying(game.current(), board, square, piece);
         if (hard && allies == 1) value += Weights.DOUBLE_BLOCK_BONUS;
         if (hard && allies > 1) value -= Weights.CROWDING_PENALTY;
@@ -159,6 +163,18 @@ public interface AiMoveStrategy {
                     * (hard ? Weights.HARD_THREAT_PENALTY : Weights.MEDIUM_THREAT_PENALTY);
         }
         return value + (hard ? finishPotential(board, piece, index) : 0);
+    }
+
+    /** Against the cheetah: leave the square it runs to, do not stop there alone, and prefer company. */
+    private static double cheetahScore(GameSession game, Piece piece, String square, boolean homePath) {
+        String danger = game.cheetah().target();
+        double value = 0;
+        if (CheetahHunt.isExposed(game, piece) && piece.squareId(game.board()).equals(danger)) {
+            value += Weights.CHEETAH_DANGER;
+        }
+        if (homePath || game.board().isSafe(square)) return value;
+        if (!CheetahHunt.heroesOn(game, square).isEmpty()) return value + Weights.SAFE_SQUARE_BONUS;
+        return square.equals(danger) ? value - Weights.CHEETAH_DANGER : value;
     }
 
     /** How many of the player's pieces on the board stand on {@code square}, not counting {@code exclude}. */

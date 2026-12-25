@@ -56,6 +56,11 @@ public final class GameSession implements GameSubject {
     }
 
     private final List<TurnState> suspendedTurns = new ArrayList<>();
+    private CheetahHunt cheetah;   // only in the team mode; null in an ordinary match
+
+    /** The cheetah everyone plays against together, or null in an ordinary match. */
+    public CheetahHunt cheetah() { return cheetah; }
+    void cheetah(CheetahHunt value) { cheetah = value; }
 
     void suspendCurrentTurn() {
         suspendedTurns.add(new TurnState(

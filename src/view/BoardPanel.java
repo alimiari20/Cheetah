@@ -53,6 +53,7 @@ public final class BoardPanel extends JPanel {
         lifeTimer.stop();
         glowTimer.stop();
         cancelHop();
+        cheetahTimer.stop();
         super.removeNotify();
     }
 
@@ -273,11 +274,93 @@ public final class BoardPanel extends JPanel {
 
     public void setSession(GameSession value) {
         if (session != value) cancelCapture();
-        if(value!=watchedSession){cancelHop();watchedSession=value;lastPathIndex.clear();}
+        boolean another=value!=watchedSession;
+        if(another){cancelHop();watchedSession=value;lastPathIndex.clear();}
         else if(value!=null) startHopIfMoved(value);
+        watchCheetah(value,another);
         if(value!=null) for(Player player:value.players()) for(Piece piece:player.pieces()) lastPathIndex.put(piece.id(),piece.pathIndex());
         session=value;
         repaint();
+    }
+    // Team mode: the cheetah runs over the board after every round. It waits until a walking hero has arrived.
+    private CheetahHunt.Run cheetahRun;                               // the run that is shown now, or was shown last
+    private double cheetahSteps;                                      // how many squares of it are already shown
+    private static final double CHEETAH_STEP=.11;                     // squares in each frame: about 150 ms a square
+    private final javax.swing.Timer cheetahTimer=new javax.swing.Timer(16,e->tickCheetah());
+
+    private void watchCheetah(GameSession value,boolean another) {
+        CheetahHunt.Run run=value==null || value.cheetah()==null ? null : value.cheetah().lastRun();
+        if(run==cheetahRun) return;
+        cheetahRun=run;
+        cheetahSteps=run==null || another || reducedMotion() ? Double.MAX_VALUE : 0;
+        if(cheetahRunning()) cheetahTimer.start(); else cheetahTimer.stop();
+    }
+    boolean cheetahRunning() { return cheetahRun!=null && cheetahSteps<cheetahRun.route().size()-1; }
+    private void tickCheetah() {
+        if(hopPieceId==null) cheetahSteps+=CHEETAH_STEP;
+        if(!cheetahRunning()) cheetahTimer.stop();
+        repaint();
+    }
+    /** A caught hero stays on its square until the cheetah arrives there. */
+    private boolean waitsForCheetah(Piece piece) { return cheetahRunning() && cheetahRun.caught().contains(piece.id()); }
+    private boolean sharesItsSquare() {
+        for(Player player:session.players()) for(Piece piece:player.pieces())
+            if(piece.state()==Piece.State.TRACK && session.cheetah().square().equals(piece.squareId(session.board()))) return true;
+        return false;
+    }
+    /** Where it will go after this round: every square on its way, and a thick frame where it will arrive. */
+    private void drawCheetahPlan(Graphics2D d,double x,double y,double s) {
+        if(cheetahRunning()) return;
+        List<String> plan=session.cheetah().plan();
+        for(int i=0;i<plan.size();i++) {
+            Board.Position at=Board.Position.parse(plan.get(i));
+            boolean last=i==plan.size()-1;
+            double inset=s*.1;
+            var frame=new RoundRectangle2D.Double(x+(at.column()-1)*s+inset,y+(at.row()-1)*s+inset,s-2*inset,s-2*inset,s*.3,s*.3);
+            d.setColor(new Color(242,140,40,70));d.fill(frame);
+            d.setColor(CheetahArt.FORECAST);
+            d.setStroke(last?new BasicStroke((float)(s*.1)):new BasicStroke((float)(s*.05),BasicStroke.CAP_ROUND,
+                    BasicStroke.JOIN_ROUND,1f,new float[]{(float)(s*.14),(float)(s*.12)},0));
+            d.draw(frame);
+        }
+    }
+    private List<CheetahHunt.Danger> dangers=List.of();                // heroes of the player whose turn it is
+    void setDangers(List<CheetahHunt.Danger> value) { dangers=List.copyOf(value); repaint(); }
+    /** A frame and "Careful!" on every hero in danger: red when the cheetah will arrive there, yellow when it only could. */
+    private void drawDangers(Graphics2D d,double x,double y,double s) {
+        if(cheetahRunning() || hopPieceId!=null) return;
+        for(CheetahHunt.Danger danger:dangers) {
+            Piece piece=session.findPiece(danger.pieceId());
+            if(piece==null || piece.state()!=Piece.State.TRACK) continue;
+            Board.Position at=Board.Position.parse(piece.squareId(session.board()));
+            Color fill=danger.target()?new Color(200,24,40):new Color(255,212,59), ink=danger.target()?Color.WHITE:new Color(24,27,47);
+            double left=x+(at.column()-1)*s, top=y+(at.row()-1)*s;
+            var frame=new RoundRectangle2D.Double(left+s*.05,top+s*.05,s*.9,s*.9,s*.3,s*.3);
+            d.setColor(new Color(24,27,47));d.setStroke(new BasicStroke((float)(s*.15)));d.draw(frame);
+            d.setColor(fill);d.setStroke(new BasicStroke((float)(s*.09)));d.draw(frame);
+            String text=Messages.get("Careful!");
+            d.setFont(Theme.font(Math.max(10,(int)Math.round(s*.28)),Font.BOLD));
+            FontMetrics m=d.getFontMetrics();
+            double width=m.stringWidth(text)+s*.26, height=m.getHeight()+2, board=s*session.board().size();
+            double boxX=Math.max(x,Math.min(left+(s-width)/2,x+board-width));
+            double boxY=top-height*.75<y ? top+s-height*.25 : top-height*.75;       // above the hero, or below it in the top row
+            var box=new RoundRectangle2D.Double(boxX,boxY,width,height,height*.6,height*.6);
+            d.setColor(fill);d.fill(box);
+            d.setColor(new Color(24,27,47));d.setStroke(new BasicStroke(1.4f));d.draw(box);
+            d.setColor(ink);d.drawString(text,(float)(boxX+s*.13),(float)(boxY+1+m.getAscent()));
+        }
+    }
+    private void drawCheetah(Graphics2D d,double x,double y,double s) {
+        String from=session.cheetah().square(), to=from;
+        double part=0;
+        if(cheetahRunning()) {
+            int step=(int)cheetahSteps;
+            from=cheetahRun.route().get(step);to=cheetahRun.route().get(step+1);part=cheetahSteps-step;
+        }
+        Board.Position a=Board.Position.parse(from), b=Board.Position.parse(to);
+        double column=a.column()+(b.column()-a.column())*part, row=a.row()+(b.row()-a.row())*part;
+        double leap=cheetahRunning() ? Math.sin(Math.PI*part)*s*.18 : 0;
+        CheetahArt.paint(d,x+(column-.5)*s,y+(row-.5)*s-leap,s*1.45);
     }
     /** Finds a hero that moved forward since the last update and starts its hop animation. */
     private void startHopIfMoved(GameSession value){
@@ -365,7 +448,14 @@ public final class BoardPanel extends JPanel {
                 d.draw(outline);
             }
         }
-        drawPieces(d,board,x,y,square);
+        if(session.cheetah()!=null) {
+            drawCheetahPlan(d,x,y,square);
+            boolean behind=!cheetahRunning() && sharesItsSquare();      // heroes safe beside it stay visible
+            if(behind) drawCheetah(d,x,y,square);
+            drawPieces(d,board,x,y,square);
+            if(!behind) drawCheetah(d,x,y,square);
+            drawDangers(d,x,y,square);
+        } else drawPieces(d,board,x,y,square);
         paintTutorial(d,x,y,square);
         if (playback != null) playback.animation.paint(d, x, y, square, playback.progress());
         d.setColor(new Color(66,87,114));
@@ -758,6 +848,10 @@ private void drawCastles(Graphics2D d, Board board,
                 if(piece.state()!=Piece.State.CASTLE && yard!=null) drawCastleShadow(d,piece,yard,s);
                 if(hopping && piece.id().equals(hopPieceId)) continue;      // drawn by the hop animation
                 if ((playback != null && playback.animation.hides(piece)) || hidesTutorialPiece(piece)) continue;
+                if(waitsForCheetah(piece)) {
+                    grouped.computeIfAbsent(session.cheetah().square(),id->new ArrayList<>()).add(piece);
+                    continue;
+                }
                 if(piece.state()==Piece.State.CASTLE && yard!=null) {
                     // heroes waiting at home stand in a neat 2x2 group in the middle of their castle
                     double[] c=castleSpot(yard,piece.number(),s,Math.abs(d.getTransform().getScaleX()));

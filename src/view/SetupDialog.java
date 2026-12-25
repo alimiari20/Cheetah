@@ -17,7 +17,9 @@ import model.AiLevel;
 public final class SetupDialog {
     static final String NEEDS_HUMAN = "At least one player must be human.";
 
-    public record Config(Difficulty difficulty, List<String> players, List<PlayerColor> colors, List<AiLevel> controls) {
+    /** @param cheetah the team mode: everyone plays together against the cheetah */
+    public record Config(Difficulty difficulty, List<String> players, List<PlayerColor> colors, List<AiLevel> controls,
+                         boolean cheetah) {
         public Config {
             players = List.copyOf(players); colors = List.copyOf(colors);
             controls = List.copyOf(controls);
@@ -29,6 +31,9 @@ public final class SetupDialog {
                 throw new IllegalArgumentException(NEEDS_HUMAN); // computer players only fill the other seats
         }
 
+        public Config(Difficulty difficulty,List<String> players,List<PlayerColor> colors,List<AiLevel> controls) {
+            this(difficulty,players,colors,controls,false);
+        }
         public Config(Difficulty difficulty,List<String> players,List<PlayerColor> colors) {
             this(difficulty,players,colors,Collections.nCopies(players.size(),AiLevel.HUMAN));
         }
