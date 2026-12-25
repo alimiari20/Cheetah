@@ -13,7 +13,9 @@ final class D13Soundscape implements AutoCloseable {
     HOME,
     SWAP,
     SKIP,
-    WIN
+    WIN,
+    CAUTION,
+    DANGER
   }
 
   static final int RATE = 22050;
@@ -84,6 +86,8 @@ final class D13Soundscape implements AutoCloseable {
           case SWAP -> .38;
           case SKIP -> .25;
           case WIN -> 1.7;
+          case CAUTION -> .42;
+          case DANGER -> .62;
         };
     double[] a = new double[(int) (RATE * duration)];
     switch (cue) {
@@ -120,6 +124,13 @@ final class D13Soundscape implements AutoCloseable {
         for (int i = 0; i < notes.length; i++) tone(a, i * .18, .72, notes[i], .14);
         tone(a, .72, .88, 523, .10);
         tone(a, .72, .88, 659, .10);
+      }
+      case CAUTION -> {
+        tone(a, 0, .18, 587, .15);
+        tone(a, .19, .22, 587, .15);
+      }
+      case DANGER -> {
+        for (int i = 0; i < 3; i++) tone(a, i * .18, i == 2 ? .26 : .16, i == 1 ? 698 : 932, .20);
       }
     }
     return pcm(a);

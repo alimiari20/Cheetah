@@ -324,6 +324,32 @@ public final class BoardPanel extends JPanel {
             d.draw(frame);
         }
     }
+    private List<CheetahHunt.Danger> dangers=List.of();                // heroes of the player whose turn it is
+    void setDangers(List<CheetahHunt.Danger> value) { dangers=List.copyOf(value); repaint(); }
+    /** A frame and "Careful!" on every hero in danger: red when the cheetah will arrive there, yellow when it only could. */
+    private void drawDangers(Graphics2D d,double x,double y,double s) {
+        if(cheetahRunning() || hopPieceId!=null) return;
+        for(CheetahHunt.Danger danger:dangers) {
+            Piece piece=session.findPiece(danger.pieceId());
+            if(piece==null || piece.state()!=Piece.State.TRACK) continue;
+            Board.Position at=Board.Position.parse(piece.squareId(session.board()));
+            Color fill=danger.target()?new Color(200,24,40):new Color(255,212,59), ink=danger.target()?Color.WHITE:new Color(24,27,47);
+            double left=x+(at.column()-1)*s, top=y+(at.row()-1)*s;
+            var frame=new RoundRectangle2D.Double(left+s*.05,top+s*.05,s*.9,s*.9,s*.3,s*.3);
+            d.setColor(new Color(24,27,47));d.setStroke(new BasicStroke((float)(s*.15)));d.draw(frame);
+            d.setColor(fill);d.setStroke(new BasicStroke((float)(s*.09)));d.draw(frame);
+            String text=Messages.get("Careful!");
+            d.setFont(Theme.font(Math.max(10,(int)Math.round(s*.28)),Font.BOLD));
+            FontMetrics m=d.getFontMetrics();
+            double width=m.stringWidth(text)+s*.26, height=m.getHeight()+2, board=s*session.board().size();
+            double boxX=Math.max(x,Math.min(left+(s-width)/2,x+board-width));
+            double boxY=top-height*.75<y ? top+s-height*.25 : top-height*.75;       // above the hero, or below it in the top row
+            var box=new RoundRectangle2D.Double(boxX,boxY,width,height,height*.6,height*.6);
+            d.setColor(fill);d.fill(box);
+            d.setColor(new Color(24,27,47));d.setStroke(new BasicStroke(1.4f));d.draw(box);
+            d.setColor(ink);d.drawString(text,(float)(boxX+s*.13),(float)(boxY+1+m.getAscent()));
+        }
+    }
     private void drawCheetah(Graphics2D d,double x,double y,double s) {
         String from=session.cheetah().square(), to=from;
         double part=0;
@@ -428,6 +454,7 @@ public final class BoardPanel extends JPanel {
             if(behind) drawCheetah(d,x,y,square);
             drawPieces(d,board,x,y,square);
             if(!behind) drawCheetah(d,x,y,square);
+            drawDangers(d,x,y,square);
         } else drawPieces(d,board,x,y,square);
         paintTutorial(d,x,y,square);
         if (playback != null) playback.animation.paint(d, x, y, square, playback.progress());

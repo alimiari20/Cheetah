@@ -255,6 +255,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         currentScreen = "MENU";
         stopTurnTimer();
         syncIdleTimer();
+        warningSound.stop();
+        sounds.close();
         replayPage.close();
         boardPanel.cancelCapture();
         boardPanel.cancelHop();
@@ -692,7 +694,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         });
         Theme.foreground(instruction,color);
 
-        cheetahStatus.show(session.cheetah());
+        warnOfCheetah(session,automated);
         updateHistory(session);
         updateTurnTimer(session,automated);
         updatePlayers(session);
@@ -702,6 +704,32 @@ public final class GameFrame extends JFrame implements GameObserver {
         else if(!clock.isRunning())clock.start();
         followIdleTurn();
         arenaRepaint();
+    }
+    // Team mode: a person whose hero is within reach of the cheetah sees it, and hears it once in a turn.
+    private final D13Soundscape sounds=new D13Soundscape();
+    private GameSession warnedSession;
+    private int warnedTurn;
+    private boolean targetWarning;
+    private final javax.swing.Timer warningSound=new javax.swing.Timer(80,e->soundWarning());
+    private void warnOfCheetah(GameSession session,boolean automated){
+        boolean choosing=session.phase()==GameSession.Phase.ROLL || session.phase()==GameSession.Phase.SELECT_PIECE;
+        List<CheetahHunt.Danger> dangers=session.cheetah()==null || automated || !choosing ? List.of()
+                : session.cheetah().dangers(session,session.current().color());
+        cheetahStatus.show(session.cheetah(),dangers);
+        boardPanel.setDangers(dangers);
+        if(dangers.isEmpty()){warningSound.stop();return;}
+        if(!isGameVisible() || (warnedSession==session && warnedTurn==session.turn()))return;
+        warnedSession=session;warnedTurn=session.turn();
+        targetWarning=dangers.stream().anyMatch(CheetahHunt.Danger::target);
+        warningSound.restart();
+    }
+    /** Waits for the cheetah to finish its run, then plays the warning; it follows the "Sound effects" setting. */
+    private void soundWarning(){
+        if(boardPanel.cheetahRunning())return;
+        warningSound.stop();
+        if(!isGameVisible() || paused)return;
+        sounds.setEnabled(FamilySettings.sound);
+        sounds.cue(targetWarning?D13Soundscape.Cue.DANGER:D13Soundscape.Cue.CAUTION);
     }
     /** Lets a centred label wrap onto two lines instead of being cut with "...". */
     private static void wrap(JLabel label,int width){

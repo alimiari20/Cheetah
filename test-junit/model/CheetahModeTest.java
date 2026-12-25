@@ -155,12 +155,45 @@ class CheetahModeTest {
                     assertEquals(plan.get(plan.size() - 1), cheetah.square(), "nothing moves it after it arrived");
                     assertEquals(events, game.events().size());
                     assertEquals(0, game.pendingExtraRolls());
-                    seen.add(String.valueOf(board.cell(cheetah.square()).symbol()));
+                    for (String at : plan) seen.add(String.valueOf(board.cell(at).symbol()));    // crossed or stopped on
                 }
                 assertEquals(path.get(i), cheetah.square());
             }
         }
         if (difficulty != Difficulty.EASY) assertTrue(seen.containsAll(Set.of("question", "surprise")), seen.toString());
+    }
+
+    /** The warning and the cheetah agree: red heroes are caught after the round, and no other hero is. */
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void theWarningNamesExactlyTheHeroesInReach(Difficulty difficulty) {
+        int red = 0, yellow = 0, safe = 0;
+        for (int seed = 0; seed < 400; seed++) {
+            Random random = new Random(seed);
+            GameSession game = engine.startNewGame(difficulty, NAMES, 0, List.of(PlayerColor.values()), new Random(seed));
+            GameEngine.releaseCheetah(game, new Random(seed));
+            CheetahHunt cheetah = game.cheetah();
+            Board board = game.board();
+            for (PlayerColor color : PlayerColor.values()) for (Piece piece : game.findPlayer(color).pieces()) {
+                int near = board.path(color).indexOf(cheetah.square());
+                if (near >= 0 && random.nextInt(3) > 0) piece.place(board, Math.max(0, near - 6 + random.nextInt(13)));
+            }
+            cheetah.planNextRun(game);
+            if (random.nextBoolean()) {                                 // a teammate moves after the plan was announced
+                Piece moved = game.findPlayer(RED).pieces().get(0);
+                moved.place(board, Math.max(0, board.path(RED).indexOf(cheetah.square()) - 6 + random.nextInt(13)));
+            }
+            Set<String> targets = new HashSet<>();
+            for (PlayerColor color : PlayerColor.values()) for (CheetahHunt.Danger danger : cheetah.dangers(game, color)) {
+                Piece piece = game.findPiece(danger.pieceId());
+                assertEquals(color, piece.color());
+                assertTrue(CheetahHunt.isExposed(game, piece), "a protected hero is not in danger");
+                if (danger.target()) { targets.add(piece.id()); red++; } else yellow++;
+            }
+            if (targets.isEmpty()) safe++;
+            assertEquals(targets, new HashSet<>(cheetah.run(game).caught()));
+        }
+        assertTrue(red > 20 && yellow > 20 && safe > 20, red + " " + yellow + " " + safe);
     }
 
     /** An answer moves only the hero that answered, as in the ordinary game. */
@@ -233,12 +266,12 @@ class CheetahModeTest {
         assertEquals(0, cheetah.goBack(game, 3), "it has not moved yet");
         int at = board.path(GREEN).indexOf(start);
         Piece prey = game.findPiece("green-0");
-        prey.place(board, at + 3);
+        prey.place(board, at + 2);
         cheetah.planNextRun(game);
         cheetah.run(game);
         assertEquals(1, cheetah.caught());
         prey.place(board, at);                                  // alone on the square it goes back to
-        assertEquals(3, cheetah.goBack(game, 3));
+        assertEquals(2, cheetah.goBack(game, 3), "its trail is only two squares long");
         assertEquals(start, cheetah.square());
         assertEquals(1, cheetah.caught());
         assertEquals(Piece.State.TRACK, prey.state());

@@ -139,6 +139,51 @@ class CheetahModeViewTest {
         });
     }
 
+    /** The warning belongs to the person whose turn it is; it is marked on the board, written, and heard once in the turn. */
+    @Test
+    void aHeroInDangerIsMarkedAndTheWarningIsHeardOnceInATurn(@TempDir Path directory) throws Exception {
+        onScreen(() -> {
+            Messages.apply(false);
+            boolean sound = FamilySettings.sound;
+            FamilySettings.sound = false;
+            var match = new Match(directory, new Random(4), Difficulty.MEDIUM);
+            try {
+                var game = match.game;
+                var hunt = game.cheetah();
+                var path = game.board().path(PlayerColor.RED);
+                var status = (CheetahCard.Status) field(match.frame, "cheetahStatus");
+                var board = field(match.frame, "boardPanel");
+                var sounding = (Timer) field(match.frame, "warningSound");
+                assertEquals(List.of(), field(board, "dangers"));
+                place(game, "red-1", path.indexOf(hunt.square()) + 1);
+                match.frame.render(game);
+                assertEquals(List.of(new CheetahHunt.Danger("red-1", false)), field(board, "dangers"));
+                assertTrue(texts(status).toString().contains("Careful! The cheetah is close to piece 2"));
+                assertTrue(sounding.isRunning());
+                sounding.stop();
+                match.frame.render(game);
+                assertFalse(sounding.isRunning(), "once in a turn");
+                var plan = CheetahHunt.class.getDeclaredMethod("planNextRun", GameSession.class);
+                plan.setAccessible(true);
+                plan.invoke(hunt, game);
+                match.frame.render(game);
+                assertEquals(List.of(new CheetahHunt.Danger("red-1", true)), field(board, "dangers"));
+                assertTrue(texts(status).toString().contains("Careful! Piece 2 will be caught"));
+                match.frame.render(game, true);
+                assertEquals(List.of(), field(board, "dangers"), "not for a computer player");
+                install(game, "currentPlayer", 1);
+                install(game, "turn", 2);
+                match.frame.render(game);
+                assertEquals(List.of(), field(board, "dangers"), "not for a teammate's hero");
+                assertFalse(sounding.isRunning());
+                install(game, "currentPlayer", 0);
+                install(game, "turn", 3);
+                match.frame.render(game);
+                assertTrue(sounding.isRunning(), "again in the next turn");
+            } finally { FamilySettings.sound = sound; match.close(); }
+        });
+    }
+
     /** A match of two people; every window that opens is read and closed. */
     private static final class Match {
         final GameFrame frame = new GameFrame();
@@ -188,7 +233,9 @@ class CheetahModeViewTest {
                     "Surprise: The cheetah goes back 3 squares!", "Omar brought all four heroes Home!",
                     "Game over! The team won.", "Game over! The cheetah won.", "Omar's heroes Home: 3/4",
                     "10 hearts for the whole team", "After this round it runs 4 squares", "After this round it runs one square",
-                    "It stays where it is this round", "Hearts left: 3"))
+                    "It stays where it is this round", "Hearts left: 3", "Careful!",
+                    "Careful! Piece 2 will be caught if it stays there alone", "Careful! The cheetah is close to piece 3",
+                    "Careful! The cheetah is close to 2 of your heroes"))
                 assertFalse(ENGLISH.matcher(Messages.get(text).replace("Omar", "")).find(), Messages.get(text));
         });
     }

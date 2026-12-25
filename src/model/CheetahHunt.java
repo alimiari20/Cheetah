@@ -72,9 +72,9 @@ public final class CheetahHunt {
     /** How many squares it runs: faster on a harder board. */
     static int speed(Difficulty difficulty) {
         return switch (difficulty) {
-            case EASY -> 4;
-            case MEDIUM -> 2;     // this board is the most crowded one: more heroes are stuck behind a block
-            case HARD -> 5;
+            case EASY -> 2;
+            case MEDIUM -> 3;
+            case HARD -> 4;
         };
     }
 
@@ -93,6 +93,26 @@ public final class CheetahHunt {
             }
         }
         return heroes;
+    }
+
+    /** A hero in danger: {@code target} when it is caught after this round if it stays alone where it is. */
+    public record Danger(String pieceId, boolean target) {}
+
+    /** The heroes of one player that the cheetah can catch: alone, not protected, and within one run of it. */
+    public List<Danger> dangers(GameSession session, PlayerColor color) {
+        Set<String> blocks = GameEngine.opponentDoubleBlocks(session, null);
+        List<String> way = beforeBlock(plan, blocks);
+        String end = way.isEmpty() ? square : way.get(way.size() - 1);
+        Map<String, List<String>> open = routes(blocks);
+        List<Danger> found = new ArrayList<>();
+        for (Piece piece : session.findPlayer(color).pieces()) {
+            if (!isExposed(session, piece)) continue;
+            String at = piece.squareId(board);
+            List<String> route = open.get(at);
+            if (at.equals(end)) found.add(new Danger(piece.id(), true));
+            else if (route != null && route.size() <= speed(board.difficulty())) found.add(new Danger(piece.id(), false));
+        }
+        return found;
     }
 
     /** Decides the next run from the board as it is now. */
