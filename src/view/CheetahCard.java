@@ -21,34 +21,54 @@ final class CheetahCard {
         private final JLabel explanation=leading("",12,Font.PLAIN,MUTED);
         private final JLabel state=leading("",13,Font.BOLD,TEXT);
         private final JLabel hearts=chip("");
-        private final JPanel rules=UiKit.transparent(new GridLayout(1,3,8,0));
+        private final JPanel rules=UiKit.transparent(new GridBagLayout());
+        private final CheetahMedal medal=new CheetahMedal(SMALL);
+        private static final int SMALL=66, LARGE=90;
+        private int lives=1;
 
         Choice(Runnable changed) {
-            super(new BorderLayout(14,2));
-            setBorder(new EmptyBorder(8,12,12,12));
-            add(UiKit.goldLabel("SPECIAL GAME MODE"),BorderLayout.NORTH);
-            add(new JLabel(CheetahArt.icon(60)),BorderLayout.LINE_START);
+            super(new BorderLayout(14,0));
+            setBorder(new EmptyBorder(6,12,9,14));
+            add(medal,BorderLayout.LINE_START);
             JPanel words=UiKit.transparent(new GridLayout(2,1));
             words.add(leading(NAME,17,Font.BOLD,TEXT));words.add(explanation);
-            add(words,BorderLayout.CENTER);
             JPanel control=UiKit.transparent(new BorderLayout(8,0));
             control.add(state,BorderLayout.LINE_START);control.add(toggle,BorderLayout.CENTER);
-            JPanel middle=UiKit.transparent(new GridBagLayout());middle.add(control);
-            add(middle,BorderLayout.LINE_END);
-            rules.setBorder(new EmptyBorder(6,0,0,0));
-            for(JLabel rule:new JLabel[]{chip("No captures between players"),chip("Win or lose together"),hearts}) rules.add(framed(rule));
-            add(rules,BorderLayout.SOUTH);
-            toggle.addActionListener(e->{update();changed.run();});
+            JPanel top=UiKit.transparent(new BorderLayout(8,0));
+            top.add(words,BorderLayout.CENTER);
+            JPanel side=UiKit.transparent(new GridBagLayout());side.add(control);
+            top.add(side,BorderLayout.LINE_END);
+            hearts.setIcon(CheetahMedal.heart(2,true));
+            GridBagConstraints share=new GridBagConstraints();            // the longest rule gets the most room
+            share.weightx=1;share.fill=GridBagConstraints.HORIZONTAL;
+            for(JLabel rule:new JLabel[]{chip("No captures between players"),chip("Win or lose together"),hearts}) {
+                rules.add(framed(rule),share);share.insets=new Insets(0,6,0,0);
+            }
+            JPanel content=UiKit.transparent(new GridBagLayout());
+            GridBagConstraints line=new GridBagConstraints();
+            line.gridx=0;line.weightx=1;line.fill=GridBagConstraints.HORIZONTAL;
+            content.add(top,line);
+            line.insets=new Insets(6,0,0,0);
+            content.add(rules,line);
+            add(content,BorderLayout.CENTER);
+            toggle.addActionListener(e->{update();if(chosen())medal.fill();changed.run();});
             update();
         }
+        @Override protected void paintComponent(Graphics g) { UiKit.softFrame(g,this,32,SURFACE.color()); }
         boolean chosen() { return toggle.isSelected(); }
-        void show(Difficulty difficulty) { Messages.set(hearts,CheetahHunt.lives(difficulty)+" hearts for the whole team"); }
+        void show(Difficulty difficulty) {
+            lives=CheetahHunt.lives(difficulty);
+            Messages.set(hearts,lives+" hearts for the whole team");
+            if(chosen()) medal.set(lives,lives); else medal.set(0,lives);
+        }
         private void update() {
             boolean on=chosen();
             Messages.set(explanation,on?"You are one team, and the computer plays the cheetah":"Off: the usual game, everyone for themselves");
             Messages.set(state,on?"ON":"OFF");
             Theme.foreground(state,on?ACCENT:TEXT);
             rules.setVisible(on);
+            medal.setPreferredSize(on?new Dimension(LARGE,LARGE):new Dimension(SMALL,SMALL));
+            medal.set(on?lives:0,lives);
             revalidate();repaint();
         }
         @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE,getPreferredSize().height); }
@@ -63,34 +83,47 @@ final class CheetahCard {
                 @Override protected void paintComponent(Graphics g) {
                     Graphics2D d=(Graphics2D)g.create();
                     d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-                    d.setColor(SECONDARY.color());d.fillRoundRect(0,0,getWidth()-1,getHeight()-1,14,14);d.dispose();
+                    int h=getHeight()-1;
+                    d.setColor(SECONDARY.color());d.fillRoundRect(0,0,getWidth()-1,h,h,h);
+                    d.setColor(CheetahMedal.faint(BORDER.color(),115));d.drawRoundRect(0,0,getWidth()-1,h,h,h);d.dispose();
                 }
             };
-            chip.setOpaque(false);chip.setBorder(new EmptyBorder(6,4,6,4));chip.add(label);
+            chip.setOpaque(false);chip.setBorder(new EmptyBorder(5,8,5,8));chip.add(label);
             return chip;
         }
     }
 
     /** During the match: how many hearts are left and what the cheetah does next. Hidden in an ordinary match. */
     static final class Status extends UiKit.GlassCard {
-        private final CheetahArt.Hearts hearts=new CheetahArt.Hearts(17);
-        private final JLabel left=leading("",12,Font.BOLD,ACCENT);
+        private final CheetahMedal hearts=new CheetahMedal(64);
+        private final JLabel left=leading("",13,Font.BOLD,ACCENT);
         private final JLabel next=new JLabel();
 
         Status() {
-            super(new BorderLayout(8,6));
-            setBorder(new EmptyBorder(10,12,12,12));
+            super(new BorderLayout(8,3));
+            setBorder(new EmptyBorder(6,10,10,12));
             JPanel head=UiKit.transparent(new BorderLayout(8,0));
-            head.add(new JLabel(CheetahArt.icon(50)),BorderLayout.LINE_START);
-            JPanel words=UiKit.transparent(new GridLayout(2,1));
+            head.add(hearts,BorderLayout.LINE_START);
+            JPanel words=UiKit.transparent(new GridLayout(2,1,0,2));
+            left.setIcon(CheetahMedal.heart(2,true));
             words.add(leading("The cheetah",15,Font.BOLD,TEXT));words.add(left);
-            head.add(words,BorderLayout.CENTER);
-            add(head,BorderLayout.NORTH);add(hearts,BorderLayout.CENTER);
+            JPanel middle=UiKit.transparent(new GridBagLayout());
+            GridBagConstraints wide=new GridBagConstraints();wide.weightx=1;wide.fill=GridBagConstraints.HORIZONTAL;
+            middle.add(words,wide);
+            head.add(middle,BorderLayout.CENTER);
+            add(head,BorderLayout.NORTH);
             next.setFont(Theme.font(12,Font.PLAIN));Theme.foreground(next,TEXT);
             add(next,BorderLayout.SOUTH);
             Messages.bind(this,()->setToolTipText("<html><div style='width:240px'>"+Messages.get(
                     "Everyone is one team. After every round the cheetah runs to the orange square, and a hero alone there goes back to its castle. Protected squares and two heroes together are safe.")+"</div></html>"));
             setVisible(false);
+        }
+        @Override protected void paintComponent(Graphics g) { UiKit.softFrame(g,this,32,SURFACE.color()); }
+        /** During the opening the cheetah is not here yet: its place stays empty until it lands. */
+        void away(boolean on) { hearts.away(on); }
+        /** Where the opening puts the cheetah down, or null when the card is not on the screen. */
+        Rectangle medalIn(Component other) {
+            return hearts.isShowing()?SwingUtilities.convertRectangle(hearts.getParent(),hearts.getBounds(),other):null;
         }
         /** What it does next, or a warning when heroes of the player whose turn it is are in danger. */
         void show(CheetahHunt cheetah,java.util.List<CheetahHunt.Danger> dangers) {

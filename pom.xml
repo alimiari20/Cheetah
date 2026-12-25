@@ -33,6 +33,20 @@
       </plugin></plugins></build>
     </profile>
     <profile>
+      <!-- Reads the code without running it: mvn -Panalysis compile spotbugs:spotbugs, then open target/reports/spotbugs.html -->
+      <id>analysis</id>
+      <build><plugins><plugin>
+        <groupId>com.github.spotbugs</groupId><artifactId>spotbugs-maven-plugin</artifactId>
+        <version>4.10.5.0</version>
+        <configuration>
+          <effort>Max</effort><threshold>Low</threshold><htmlOutput>true</htmlOutput>
+          <plugins><plugin>
+            <groupId>com.h3xstream.findsecbugs</groupId><artifactId>findsecbugs-plugin</artifactId><version>1.14.0</version>
+          </plugin></plugins>
+        </configuration>
+      </plugin></plugins></build>
+    </profile>
+    <profile>
       <id>mutation</id>
       <build><plugins><plugin>
         <groupId>org.pitest</groupId><artifactId>pitest-maven</artifactId>
@@ -131,6 +145,9 @@
     <dependency>
       <groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId>
       <version>${junit.version}</version><scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId><artifactId>archunit</artifactId><version>1.5.1</version><scope>test</scope>
     </dependency>
   </dependencies>
   <build>

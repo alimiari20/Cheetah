@@ -28,6 +28,12 @@ public final class UiKit {
     public static class GlassCard extends JPanel {
         private final int arc;
         public GlassCard(LayoutManager layout){this(layout,20);}
+        /** The softer card of the cheetah screens: rounder, with a thin edge and a little light at the top. */
+        static GlassCard soft(LayoutManager layout){
+            return new GlassCard(layout){
+                @Override protected void paintComponent(Graphics g){softFrame(g,this,32,SURFACE.color());}
+            };
+        }
         public GlassCard(LayoutManager layout,int arc){super(layout);this.arc=arc;setOpaque(false);}
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
@@ -43,6 +49,19 @@ public final class UiKit {
             double in=inset[i], corner=Math.max(2,arc-in);
             g.setColor(color[i]);g.fill(new RoundRectangle2D.Double(x+in,y+in,w-2*in,h-2*in,corner,corner));
         }
+    }
+    /** A round shape with a thin edge, for the cards of the cheetah screens. */
+    static void softFrame(Graphics graphics,JComponent part,int arc,Color fill){
+        Color top=Theme.blend(fill,Color.WHITE,Theme.isDarkMode()?.06f:Theme.isSunset()?.35f:.1f);
+        Graphics2D g=MenuStyle.smooth(graphics);
+        int w=part.getWidth(),h=part.getHeight()-3;                      // the last pixels are for the shadow
+        g.setColor(CheetahMedal.faint(OUTLINE.color(),46));
+        g.fill(new RoundRectangle2D.Double(0,2,w,h+1,arc,arc));
+        g.setPaint(new GradientPaint(0,0,top,0,h,fill));
+        g.fill(new RoundRectangle2D.Double(0,0,w,h,arc,arc));
+        g.setColor(BORDER.color());g.setStroke(new BasicStroke(1.8f));
+        g.draw(new RoundRectangle2D.Double(.9,.9,w-1.8,h-1.8,arc-1.8,arc-1.8));
+        g.dispose();
     }
     public static class GlowButton extends JButton {
         private final Kind kind;
