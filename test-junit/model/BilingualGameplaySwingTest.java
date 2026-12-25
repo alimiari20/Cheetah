@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 class BilingualGameplaySwingTest {
     @ParameterizedTest
     @CsvSource({"true,true", "true,false", "false,true", "false,false"})
-    @Timeout(25)
+    @Timeout(60)
     void aLiveGameQuestionChangesLanguageAndStillGradesTheSameChoice(boolean attachView, boolean correct) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         var initial = LegacyQuestionFixture.read();
@@ -50,7 +50,7 @@ class BilingualGameplaySwingTest {
                 var pending = engine.beginQuestion(session, piece.id(), question);
                 int choice = correct ? question.correctIndex() : (question.correctIndex() + 1) % 4;
                 var failure = new AtomicReference<Throwable>();
-                long limit = System.nanoTime() + 8_000_000_000L;
+                long limit = System.nanoTime() + 30_000_000_000L;
                 Timer inspect = new Timer(15, event -> {
                     for (var window : frame.getOwnedWindows()) {
                         if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;

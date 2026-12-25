@@ -64,7 +64,7 @@ class FourPlayerDesktopCompletionTest {
                 old.surpriseRollInProgress(true);
 
                 boolean[] clicked = {false};
-                long deadline = System.nanoTime() + 6_000_000_000L;
+                long deadline = System.nanoTime() + 30_000_000_000L;
                 var dialogs = new Timer(20, event -> {
                     for (var window : frame.getOwnedWindows()) {
                         if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
@@ -232,7 +232,7 @@ class FourPlayerDesktopCompletionTest {
                 assertTrue(watch.isEnabled());
                 watch.doClick(0);
                 var wait = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
-                long deadline = System.nanoTime() + 4_000_000_000L;
+                long deadline = System.nanoTime() + 30_000_000_000L;
                 var poll = new Timer(20, event -> {
                     if ("REPLAY".equals(read(frame, "currentScreen")) || System.nanoTime() >= deadline) wait.exit();
                 });

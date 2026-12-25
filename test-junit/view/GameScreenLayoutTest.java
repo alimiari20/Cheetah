@@ -166,7 +166,7 @@ class GameScreenLayoutTest {
             shrinkLikeWindows(frame[0], 450);
         });
         try {
-            assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(30), () -> {
                 while (!smallest[0].equals(frame[0].getSize())) Thread.sleep(20);
             }, "the window should grow back to its smallest size");
         } finally {

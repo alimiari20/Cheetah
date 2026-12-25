@@ -27,7 +27,7 @@ The badges show the state of the main branch. These checks run on a clean comput
 | Static analysis (SpotBugs and FindSecBugs) | 286 findings: 4 high, 162 medium, 120 low; the high ones were read and are harmless | A new high-priority finding turns the run red |
 | MVC layers (ArchUnit) | 11 tests, no departure from the layers | A departure turns the run red |
 | Desktop and question-model programs (Ant) | The programs of the `test` folder | A failed program turns the run red |
-| Windows and Mac | The same tests on both | Each has its own badge |
+| Windows and Mac | The same tests on both; on a Mac, a test that needs the game window in front is skipped, with its reason, if macOS keeps the window behind | Each has its own badge |
 
 - The static analysis led to a real bug: on a computer set to Arabic, LAST MOVES lost the names of the players. It is fixed, and [ArabicComputerTest](test-junit/view/ArabicComputerTest.java) guards it.
 - The Windows run led to another one: a player who ran the game as administrator could not open the questions or the saved games. It is fixed, and [FileOwnerTest](test-junit/model/FileOwnerTest.java) guards it.

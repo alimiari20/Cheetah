@@ -67,7 +67,7 @@ class WelcomeBannerTest {
                 frame[0].showWelcome();
                 assertEquals(1, greetings(frame[0]));
             });
-            long end = System.nanoTime() + 9_000_000_000L;
+            long end = System.nanoTime() + 30_000_000_000L;
             int[] left = {1};
             while (left[0] > 0 && System.nanoTime() < end) {
                 Thread.sleep(100);

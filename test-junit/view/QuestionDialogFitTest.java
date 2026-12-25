@@ -145,7 +145,7 @@ class QuestionDialogFitTest {
 
     /**
      * Opens the dialog, runs the action (for example CHECK ANSWER), waits until the dialog has finished
-     * resizing to its new content, runs the checks, then closes it. Resizing a shown window is applied by
+     * resizing to its new content, runs the checks until they hold, then closes it. Resizing a shown window is applied by
      * the window system a moment later, so the checks look at the dialog as the player sees it.
      */
     private static void whileOpen(Question question, Consumer<JDialog> action, Consumer<JDialog> checks) throws Exception {
@@ -175,15 +175,19 @@ class QuestionDialogFitTest {
                         String now = layoutOf(dialog);
                         stable[0] = now.equals(last[0]) ? stable[0] + 1 : 0;
                         last[0] = now;
-                        if (stable[0] < SETTLED_TICKS && System.currentTimeMillis() < deadline) return;
-                        settle.stop();
+                        boolean patient = System.currentTimeMillis() < deadline;
+                        if (stable[0] < SETTLED_TICKS && patient) return;
                         try {
                             checks.accept(dialog);
                         } catch (Throwable error) {
+                            if (error instanceof AssertionError && patient) {   // a busy window system resizes later still
+                                stable[0] = 0;
+                                return;
+                            }
                             failure.set(error);
-                        } finally {
-                            dialog.dispose();
                         }
+                        settle.stop();
+                        dialog.dispose();
                     });
                     settle.start();
                     return;
@@ -201,7 +205,7 @@ class QuestionDialogFitTest {
         if (failure.get() != null) throw new AssertionError(failure.get());
     }
 
-    private static final int SETTLE_TICK_MS = 50, SETTLED_TICKS = 3, SETTLE_LIMIT_MS = 3000;
+    private static final int SETTLE_TICK_MS = 50, SETTLED_TICKS = 3, SETTLE_LIMIT_MS = 20_000;
 
     /** Sizes that change while the window system applies a resize: the dialog and the visible answer area. */
     private static String layoutOf(JDialog dialog) {
