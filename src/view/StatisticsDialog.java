@@ -1,6 +1,7 @@
 package view;
 
 import java.awt.*;
+import java.util.Locale;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import model.MatchStatistics;
@@ -78,6 +79,7 @@ final class StatisticsDialog {
     summary.setEditable(false);
     summary.setText(
         String.format(
+            Locale.ROOT,
             TeamBoard.t(
                 "Games %d · Average duration %.1f s · Team wins %d%nSeat wins %d · Losses %d · Win"
                     + " rate %s%nCaptures %d · Home %d · Correct %d · Incorrect %d · Accuracy"

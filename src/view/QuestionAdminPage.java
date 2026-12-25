@@ -17,17 +17,7 @@ import java.util.function.Consumer;
 /** Editable question administration screen; validation and persistence stay in service/controller. */
 public final class QuestionAdminPage extends MenuStyle.Page {
     private final DefaultListModel<Question> entries=new DefaultListModel<>();
-    private final JList<Question> list=new JList<>(entries) {
-        @Override public boolean getScrollableTracksViewportWidth() {
-            return true;
-        }
-
-        @Override public String getToolTipText(java.awt.event.MouseEvent event) {
-            int index=locationToIndex(event.getPoint());
-            return index>=0 && getCellBounds(index,index).contains(event.getPoint())
-                    ? entries.get(index).text() : null;
-        }
-    };
+    private final QuestionList list=new QuestionList(entries,this::editQuestion,this::deleteQuestion);
     private final JTextField search=UiKit.field("");
     private final JTextField category=UiKit.field("Software Engineering");
     private final JTextArea prompt=UiKit.area("",3),explanation=UiKit.area("",2);
@@ -145,7 +135,6 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         c.gridx=0;c.weightx=.46;content.add(buildListPane(),c);
         c.gridx=1;c.weightx=.54;content.add(buildEditor(),c);
         add(content,BorderLayout.CENTER);
-        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.addListSelectionListener(e->{if(!e.getValueIsAdjusting())selectQuestion();});
         search.getDocument().addDocumentListener(new DocumentListener(){
             public void insertUpdate(DocumentEvent e){filter();}public void removeUpdate(DocumentEvent e){filter();}
@@ -165,19 +154,6 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         MenuStyle.field(search);
         header.add(search,BorderLayout.CENTER);header.add(note,BorderLayout.SOUTH);
         outer.add(header,BorderLayout.NORTH);
-        Theme.background(list,BACKGROUND);Theme.foreground(list,TEXT);
-        Theme.listSelection(list);
-        list.setFixedCellHeight(66);list.setFont(Theme.font(12,Font.BOLD));
-        list.setToolTipText("");
-        list.setCellRenderer((lst,q,index,selected,focus)->{
-            JPanel row=UiKit.transparent(new BorderLayout(0,3));row.setBorder(new EmptyBorder(8,11,8,8));
-            row.setOpaque(true);row.setBackground((selected?SECONDARY:BACKGROUND).color());
-            String text=q.text().replaceAll("\\s+"," ");if(text.length()>86)text=text.substring(0,83)+"…";
-            JLabel promptLabel=new JLabel(text);promptLabel.setFont(Theme.font(12,Font.BOLD));Theme.foreground(promptLabel,TEXT);
-            row.add(promptLabel,BorderLayout.CENTER);
-            row.add(MenuStyle.label(Messages.get(q.difficulty().name())+"   •   "+Messages.get(q.category()),10,Font.PLAIN,MUTED),BorderLayout.SOUTH);
-            return row;
-        });
         JScrollPane scroll=new JScrollPane(list);
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createEmptyBorder());
@@ -229,19 +205,56 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         JPanel buttons=UiKit.transparent(new GridLayout(1,2,10,0));
         delete=MenuStyle.button("DELETE",false);
         save=MenuStyle.button("SAVE QUESTION",true,this::save);
-        delete.addActionListener(e->{
-            if(editId==null){Dialogs.showMessageDialog(this,"Select an existing question to delete.");return;}
-            if(all.size()<=30){Dialogs.showMessageDialog(this,"Cannot delete: the bank must contain at least 30 questions.");return;}
-            String deleting = editId;
-            long version = formVersion;
-            String warning = formValues().equals(cleanForm) ? "Delete this question? This cannot be undone."
-                    : "Delete this question and discard unsaved changes in both languages? This cannot be undone.";
-            int answer=Dialogs.showConfirmDialog(this,warning,"Confirm deletion",JOptionPane.YES_NO_OPTION);
-            if(answer==JOptionPane.YES_OPTION && isShowing() && version == formVersion) deleteAction.accept(deleting);
-        });
+        delete.setIcon(ActionIcon.TRASH);
+        delete.addActionListener(e->deleteOpenQuestion());
         buttons.add(delete);buttons.add(save);outer.add(buttons,BorderLayout.SOUTH);
         return outer;
     }
+    /** Opens this question in the form, after the usual question about unsaved changes to another one. */
+    private void open(Question question, Runnable then) {
+        if (!question.id().equals(editId)) {
+            // After a save the list holds new entries, so the question is looked up again.
+            if (!confirmDiscard(() -> all.stream().filter(q -> q.id().equals(question.id())).findFirst()
+                    .ifPresent(q -> open(q, then)))) return;
+            restoringSelection = true;
+            try {
+                list.setSelectedValue(question, true);
+            } finally {
+                restoringSelection = false;
+            }
+            fill(question);
+        }
+        then.run();
+    }
+
+    private void editQuestion(Question question) {
+        open(question, () -> {
+            prompt.requestFocusInWindow();
+            prompt.setCaretPosition(prompt.getDocument().getLength());
+        });
+    }
+
+    private void deleteQuestion(Question question) {
+        if (canDelete()) open(question, this::deleteOpenQuestion);
+    }
+
+    private boolean canDelete() {
+        if (all.size() > 30) return true;
+        Dialogs.showMessageDialog(this,"Cannot delete: the bank must contain at least 30 questions.");
+        return false;
+    }
+
+    private void deleteOpenQuestion() {
+        if(editId==null){Dialogs.showMessageDialog(this,"Select an existing question to delete.");return;}
+        if(!canDelete())return;
+        String deleting = editId;
+        long version = formVersion;
+        String warning = formValues().equals(cleanForm) ? "Delete this question? This cannot be undone."
+                : "Delete this question and discard unsaved changes in both languages? This cannot be undone.";
+        int answer=Dialogs.showConfirmDialog(this,warning,"Confirm deletion",JOptionPane.YES_NO_OPTION);
+        if(answer==JOptionPane.YES_OPTION && isShowing() && version == formVersion) deleteAction.accept(deleting);
+    }
+
     private JLabel label(String t){JLabel l=MenuStyle.label(t,12,Font.BOLD,ACCENT);l.setAlignmentX(Component.LEFT_ALIGNMENT);return l;}
     private JScrollPane scroll(JTextArea area,int height){JScrollPane sc=new JScrollPane(area);sc.setPreferredSize(new Dimension(150,height));
        sc.setMaximumSize(new Dimension(Integer.MAX_VALUE,height));Theme.lineBorder(sc,null);return sc;}
@@ -249,6 +262,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         formVersion++;
         this.all=List.copyOf(questions);Messages.set(total,"QUESTION BANK  •  "+all.size()+" QUESTIONS");
         Messages.set(note,all.size()==30?"Minimum 30: deletion disabled":"Minimum 30 • "+(all.size()-30)+" above minimum");
+        list.setDeletable(all.size()>30);
         filter();
     }
 

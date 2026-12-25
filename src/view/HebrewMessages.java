@@ -369,6 +369,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Another hero can make a full move. Pick a glowing hero.=>כלי אחר יכול לבצע מהלך מלא. בחרו כלי מודגש.
         This hero is already Home.=>הכלי הזה כבר הגיע הביתה.
         {0} TRACK=>{0} במסלול
+        {0}/4 HOME=>{0}/4 בבית
         {0} HOME=>{0} בנתיב הבית
         NO LEGAL MOVES=>אין מהלכים חוקיים
         Boost die {0} − 1 = ×{1}=>קוביית בוסט {0} − 1 = ×{1}
@@ -506,6 +507,8 @@ public final class HebrewMessages extends ListResourceBundle {
         Filter by category, difficulty or question text=>סינון לפי קטגוריה, רמת קושי או טקסט השאלה
         Search questions=>חיפוש שאלות
         ADD / EDIT QUESTION=>הוספה או עריכה של שאלה
+        Edit question=>עריכת השאלה
+        Delete question=>מחיקת השאלה
         + NEW QUESTION=>+ שאלה חדשה
         CATEGORY=>קטגוריה
         QUESTION PROMPT=>נוסח השאלה
@@ -770,6 +773,10 @@ public final class HebrewMessages extends ListResourceBundle {
         AI is thinking…=>המחשב חושב…
         AI is choosing an opponent piece.=>המחשב בוחר כלי של יריב.
         WATCH REPLAY=>צפייה בשידור חוזר
+        Total games=>סך כל המשחקים
+        Easy games=>משחקים קלים
+        Medium games=>משחקים בינוניים
+        Hard games=>משחקים קשים
         Replay unavailable=>השידור החוזר אינו זמין
         BACK TO GAME HISTORY=>חזרה להיסטוריית המשחקים
         GAME REPLAY=>שידור חוזר

@@ -191,7 +191,7 @@ public final class TeamMatch {
         + " · "
         + q.text()
         + " · "
-        + (index < 0 ? "—" : q.choices().get(index))
+        + q.choices().get(index)
         + " ["
         + index
         + "] · Correct: "

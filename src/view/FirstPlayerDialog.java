@@ -116,7 +116,7 @@ public final class FirstPlayerDialog extends GameDialog.Page {
         if(result==FirstPlayerSelection.Result.NEXT_PLAYER){update();return;}
         if(result==FirstPlayerSelection.Result.WINNER){
             int winner=selection.winner();
-            Messages.set(title,"★  "+names.get(winner).toUpperCase()+" STARTS!  ★");
+            Messages.set(title,"★  "+names.get(winner).toUpperCase(Locale.ROOT)+" STARTS!  ★");
             Theme.foreground(title,Theme.playerText(colors.get(winner)));
             Messages.set(subtitle,"Highest roll: "+selection.highestRoll()+". Turns go clockwise from here.");
             Messages.set(notice,"PRESS START GAME TO GO TO THE BOARD");Theme.foreground(notice,ACCENT);
@@ -133,7 +133,7 @@ public final class FirstPlayerDialog extends GameDialog.Page {
     private void update(){
         if(selection.finished())return;
         int index=selection.currentRoller();
-        Messages.set(notice,names.get(index).toUpperCase()+", CLICK YOUR DIE TO ROLL!");
+        Messages.set(notice,names.get(index).toUpperCase(Locale.ROOT)+", CLICK YOUR DIE TO ROLL!");
         Theme.foreground(notice,Theme.playerText(colors.get(index)));
         boolean automated=controls.get(index).automated();
         if (automated) aiRoll.restart();
