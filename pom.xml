@@ -58,6 +58,7 @@
             <param>model.BoardLocaleTest</param>
             <param>model.BusyGameFileTest</param>
             <param>model.CheetahModeTest</param>
+            <param>model.CheetahPathTest</param>
             <param>model.CheetahSimulationTest</param>
             <param>model.GameRulesGapTest</param>
             <param>model.CommandChainRegressionTest</param>
@@ -80,7 +81,9 @@
             <param>model.MovementPriorityRegressionTest</param>
             <param>model.ObserverDeliveryRegressionTest</param>
             <param>model.OpponentBackwardPriorityTest</param>
+            <param>model.PendingEffectsTest</param>
             <param>model.PlayTimeTest</param>
+            <param>model.RegularRulesReferenceTest</param>
             <param>model.QuestionAnswerOrderTest</param>
             <param>model.QuestionDoubleBlockRegressionTest</param>
             <param>model.QuestionRulesTest</param>
@@ -95,6 +98,7 @@
             <param>model.SurpriseCommandArchitectureTest</param>
             <param>model.SurpriseIntegrationRegressionTest</param>
             <param>model.SurpriseRulesTest</param>
+            <param>model.TacticalReferenceTest</param>
             <param>model.TacticalRulesTest</param>
             <param>model.TeamPersistenceTest</param>
             <param>model.TeamRecoveryTest</param>
