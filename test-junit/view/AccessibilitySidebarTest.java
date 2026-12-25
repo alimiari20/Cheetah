@@ -48,6 +48,7 @@ class AccessibilitySidebarTest {
 
     @Test
     void itOpensAtTheSideOfItsButtonAndTheButtonClosesItAgain() throws Exception {
+        waitUntilTheGameWindowStandsStill();
         for (boolean hebrew : new boolean[] {false, true}) {
             ScreenPlayer.get(() -> { Messages.apply(hebrew); return null; });
             JDialog panel = ScreenPlayer.get(() -> AccessibilityPanel.show(player.frame.getRootPane()));
@@ -60,6 +61,18 @@ class AccessibilitySidebarTest {
             });
             player.await("the closed sidebar", () -> !panel.isDisplayable());
         }
+    }
+
+    /** On a busy computer the window manager still moves the new game window for a moment. */
+    private void waitUntilTheGameWindowStandsStill() throws Exception {
+        var last = new Rectangle();
+        int[] calm = {0};
+        player.await("the game window in its place", () -> {
+            var now = player.frame.getBounds();
+            calm[0] = now.equals(last) ? calm[0] + 1 : 0;
+            last.setBounds(now);
+            return calm[0] == 20;
+        });
     }
 
     /** The strip of this width at one side of the game window, as tall as the window. */

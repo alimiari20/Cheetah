@@ -1,4 +1,4 @@
-# Runs the same tests on Windows. Five of them can run only there.
+# Runs the same tests on Windows.
 name: Windows tests
 
 on:

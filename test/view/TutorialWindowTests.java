@@ -22,10 +22,13 @@ public final class TutorialWindowTests {
         try {
             SwingUtilities.invokeAndWait(TutorialWindowTests::verify);
             try (var files = Files.list(isolatedHome)) {
-                check(files.findAny().isEmpty(), "tutorial wrote to the user data directory");
+                // Java itself keeps a list of the installed fonts in .java on Linux
+                check(files.allMatch(file -> file.endsWith(".java")), "tutorial wrote to the user data directory");
             }
         } finally {
-            Files.delete(isolatedHome);
+            try (var files = Files.walk(isolatedHome)) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(file);
+            }
         }
         System.out.println("Tutorial desktop tests passed: Rules, transport, RTL, themes, reopen and isolation.");
     }

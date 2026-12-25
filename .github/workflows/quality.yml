@@ -6,11 +6,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      mutation:
-        description: Also run the mutation test (PIT)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -70,10 +65,9 @@ jobs:
             target/spotbugsXml.xml
 
   mutation:
-    name: Mutation test of the game rules
-    if: github.event_name == 'workflow_dispatch' && inputs.mutation
+    name: Mutation test of the game rules (PIT)
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -81,9 +75,33 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - run: mvn -B -ntp -Pmutation test-compile pitest:mutationCoverage
+      - name: Plant mistakes in the rules and run the tests on each one
+        run: mvn -B -ntp -Pmutation test-compile pitest:mutationCoverage
+      - name: Summary and quality gate
+        run: python3 .github/quality_summary.py rules >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mutation-report
           path: target/pit-reports
+
+  programs:
+    name: Desktop and question-model programs (Ant)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v6
+        with:
+          path: target/question-ai-assets
+          key: question-model-${{ hashFiles('build.xml') }}
+      - name: Install a virtual screen and a window manager
+        run: sudo apt-get update && sudo apt-get install -y xvfb openbox ant
+      - name: Prepare the question model
+        run: ant prepare-question-ai
+      - name: Run the programs of the test folder
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" bash -c 'openbox & sleep 2; ant test-all'

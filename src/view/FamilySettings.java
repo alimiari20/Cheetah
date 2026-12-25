@@ -102,7 +102,7 @@ final class FamilySettings {
       var prefs = Theme.preferences();
       store(prefs);
       prefs.putBoolean("darkMode", d.isSelected());
-      database.ProfileSync.submit(prefs::flush);
+      model.SavedSettings.flush(prefs);
     }
   }
 

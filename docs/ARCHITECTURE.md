@@ -8,6 +8,8 @@
 
 **Repositories** → `src/model` (HistoryRepository, QuestionRepository): HistoryRepository saves/results/exports local history; QuestionRepository persists editable question bank and enforces 30-question minimum.
 
+**Between the layers**: `model/ScreenThread` is what the model may know about the drawing thread, and `view/SwingThread` supplies it. `model/SavedSettings` keeps the preferences and their copy in the database the same, so the view never opens the database. SQL is written only in `src/database`. `test-junit/com/cheetahludo/ArchitectureTest.java` checks these rules on every run.
+
 ## A typical move
 
 1. Player clicks Roll in `GameFrame`.

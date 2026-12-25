@@ -41,7 +41,7 @@ final class QuestionWorkbookStore {
 
     QuestionRepository.GameplayQuestions load() throws IOException {
         var db = database();
-        if (db != null && javax.swing.SwingUtilities.isEventDispatchThread() && !db.questions().isEmpty()
+        if (db != null && ScreenThread.get().isCurrent() && !db.questions().isEmpty()
                 && !exists(pending) && !exists(offline) && exists(primary)) {
             var cached = db.questions();
             try {
@@ -425,14 +425,12 @@ final class QuestionWorkbookStore {
 
     private <T> T locked(Operation<T> operation) throws IOException {
         // Preserve synchronous repository semantics without running JDBC or waiting for locks on Swing.
-        if (database() != null && javax.swing.SwingUtilities.isEventDispatchThread()) {
-            var loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+        if (database() != null && ScreenThread.get().isCurrent()) {
             var task = new java.util.concurrent.FutureTask<T>(() -> locked(operation));
-            database.ProfileSync.submit(() -> {
+            ScreenThread.get().awaitSignal(done -> database.ProfileSync.submit(() -> {
                 try { task.run(); }
-                finally { javax.swing.SwingUtilities.invokeLater(loop::exit); }
-            });
-            loop.enter();
+                finally { done.run(); }
+            }));
             try { return task.get(); }
             catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();

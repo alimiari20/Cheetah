@@ -1,6 +1,5 @@
-package controller;
+package model;
 
-import model.TutorialScript;
 import java.util.List;
 
 /** Playback clock and chapter navigation, driven by a single UI timer. */

@@ -223,7 +223,7 @@ public final class HistoryRepository {
             catch (IOException invalid) { damaged = true; continue; }
             var previous = merged.putIfAbsent(row.gameId(),row);
             if (!ids.add(row.gameId()) || previous != null && !previous.equals(row))
-                throw new database.DatabaseException(new java.sql.SQLException("Conflicting history " + row.gameId()));
+                throw new database.DatabaseException("Conflicting history " + row.gameId());
         }
         if (damaged && merged.isEmpty()) throw new IOException("No verified history rows available");
         if (!damaged && ids.size()==merged.size()) return new ArrayList<>(merged.values());

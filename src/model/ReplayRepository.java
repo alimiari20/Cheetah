@@ -130,7 +130,7 @@ public final class ReplayRepository {
         }
         var db = database.DatabaseManager.forFile(directory);
         if (db == null || !directory.endsWith("history.csv.replays")
-                || javax.swing.SwingUtilities.isEventDispatchThread()) return Optional.empty();
+                || ScreenThread.get().isCurrent()) return Optional.empty();
         try {
             var bytes = database.MatchStore.recording(db, entry.gameId());
             if (bytes == null) return Optional.empty();
@@ -234,7 +234,7 @@ public final class ReplayRepository {
             }
             var db=database.DatabaseManager.forFile(directory);
             if (db==null || !directory.endsWith("history.csv.replays") || !db.hasTranslation(id)
-                    || javax.swing.SwingUtilities.isEventDispatchThread()) return replay;
+                    || ScreenThread.get().isCurrent()) return replay;
             var bytes=database.MatchStore.translation(db,id);
             if (bytes==null) return replay;
             var result=translated(bytes,fingerprint,replay);

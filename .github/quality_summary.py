@@ -2,6 +2,7 @@
 
 quality_summary.py tests   the JUnit tests and, when it was measured, the coverage (JaCoCo)
 quality_summary.py code    the findings of the static analysis (SpotBugs)
+quality_summary.py rules   the deliberate mistakes in the rules of the game that the tests caught (PIT)
 
 The exit code is 1 when the gate is closed, so the run turns red.
 """
@@ -12,6 +13,8 @@ import xml.etree.ElementTree as ET
 
 # The gate: 94.3% of the lines were covered when it was set.
 LEAST_LINES_COVERED = 92.0
+# 96.7% of the deliberate mistakes were caught.
+LEAST_MISTAKES_CAUGHT = 95.0
 
 # The high-priority findings that were read and found harmless. Any other one closes the gate.
 READ_AND_HARMLESS = {
@@ -19,6 +22,8 @@ READ_AND_HARMLESS = {
         "the generator makes one key, once for each new profile",
     ("FE_FLOATING_POINT_EQUALITY", "view.MenuStyle$MenuButton"):
         "compares the animation with its exact last value",
+    ("FE_FLOATING_POINT_EQUALITY", "view.SoftUi$Pill"):
+        "the same comparison in the round button",
 }
 
 
@@ -82,6 +87,21 @@ def code():
     return bool(new)
 
 
+def rules():
+    with open("target/pit-reports/mutations.csv", encoding="utf-8") as file:
+        states = [row[5] for row in csv.reader(file)]
+    missed = sum(state in ("SURVIVED", "NO_COVERAGE") for state in states)
+    caught = len(states) - missed
+    percent = 100 * caught / len(states)
+    enough = percent >= LEAST_MISTAKES_CAUGHT
+    print("| Mutation test of the game rules (PIT) | Result |\n| --- | --- |")
+    print(f"| Deliberate mistakes in the code | {len(states):,} |")
+    print(f"| Caught by the tests | {caught:,} ({percent:.1f}%) |")
+    print(f"| Not caught | {missed} |")
+    print(f"| Quality gate: at least {LEAST_MISTAKES_CAUGHT:.0f}% caught | {'passed' if enough else '**FAILED**'} |")
+    return not enough
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    sys.exit(1 if {"tests": tests, "code": code}[sys.argv[1]]() else 0)
+    sys.exit(1 if {"tests": tests, "code": code, "rules": rules}[sys.argv[1]]() else 0)

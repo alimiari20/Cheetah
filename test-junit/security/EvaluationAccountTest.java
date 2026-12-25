@@ -1,6 +1,5 @@
 package security;
 
-import com.cheetahludo.Main;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -83,7 +82,7 @@ class EvaluationAccountTest {
     // UT-RT-147
     @Test
     void theBundleOfTheGameCreatesAnAccount() throws IOException {
-        auth.importEvaluationBundle(Main.evaluationBundlePath());
+        auth.importEvaluationBundle(EvaluationBundle.path());
         assertTrue(auth.isProvisioned());
     }
 

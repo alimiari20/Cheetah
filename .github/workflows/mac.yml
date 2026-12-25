@@ -1,0 +1,40 @@
+# Runs the same tests on a Mac.
+name: Mac tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: All tests on a Mac
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Run all tests
+        run: mvn -B -ntp test
+      - name: Summary
+        if: always()
+        run: |
+          echo "Mac screen: $(system_profiler SPDisplaysDataType | grep Resolution | xargs)" >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          python3 .github/quality_summary.py tests >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-test-reports
+          path: target/surefire-reports

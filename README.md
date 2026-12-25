@@ -2,6 +2,7 @@
 
 [![Quality checks](https://github.com/alimiari20/cheetah/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/alimiari20/cheetah/actions/workflows/quality.yml?query=branch%3Amain)
 [![Windows tests](https://github.com/alimiari20/cheetah/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/alimiari20/cheetah/actions/workflows/windows.yml?query=branch%3Amain)
+[![Mac tests](https://github.com/alimiari20/cheetah/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/alimiari20/cheetah/actions/workflows/mac.yml?query=branch%3Amain)
 
 A desktop Ludo game in Java 17 and Swing for 2 to 4 players, against people or the computer. Players answer questions, meet surprises, race on three boards, and can team up against the cheetah. A second mode, **Ludo x Jackaroo**, is played two against two. The whole game is in English and Hebrew.
 
@@ -21,14 +22,15 @@ The badges show the state of the main branch. Every push runs these checks on a 
 | Check | Result on 25 December 2026 | On every push |
 |---|---|---|
 | Automatic tests (JUnit 5) | 2,496 tests, 0 failed | A failed test turns the run red |
-| Code coverage (JaCoCo) | 94.3% of the lines, 82.1% of the branches | Under 92% of the lines turns the run red |
-| Mutation test of the game rules (PIT) | 1,133 of 1,172 planted mistakes caught | Started by hand in the Actions page |
-| Static analysis (SpotBugs and FindSecBugs) | 263 findings: 2 high, 152 medium, 109 low | A new high-priority finding turns the run red |
-| MVC layers (ArchUnit) | 11 tests, 9 known departures from the rules | A new departure turns the run red |
-| Windows | The same tests, and 5 that run only there | Its own badge |
+| Code coverage (JaCoCo) | 94.5% of the lines, 82.2% of the branches | Under 92% of the lines turns the run red |
+| Mutation test of the game rules (PIT) | 1,133 of 1,172 planted mistakes caught | Under 95% caught turns the run red |
+| Static analysis (SpotBugs and FindSecBugs) | 277 findings: 4 high, 158 medium, 115 low; the high ones were read and are harmless | A new high-priority finding turns the run red |
+| MVC layers (ArchUnit) | 11 tests, no departure from the layers | A departure turns the run red |
+| Desktop and question-model programs (Ant) | The programs of the `test` folder | A failed program turns the run red |
+| Windows and Mac | The same tests on both | Each has its own badge |
 
 - The static analysis led to a real bug: on a computer set to Arabic, LAST MOVES lost the names of the players. It is fixed, and [ArabicComputerTest](test-junit/view/ArabicComputerTest.java) guards it.
-- [ArchitectureTest](test-junit/com/cheetahludo/ArchitectureTest.java) names every place where the code departs from the layers today.
+- [ArchitectureTest](test-junit/com/cheetahludo/ArchitectureTest.java) checks that the rules of the game know no screen, that only the database layer speaks SQL, and that every screen stays in the view.
 
 Run them yourself:
 
