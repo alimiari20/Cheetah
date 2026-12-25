@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.nio.file.Path;
@@ -50,17 +51,22 @@ class AccessibilitySidebarTest {
         for (boolean hebrew : new boolean[] {false, true}) {
             ScreenPlayer.get(() -> { Messages.apply(hebrew); return null; });
             JDialog panel = ScreenPlayer.get(() -> AccessibilityPanel.show(player.frame.getRootPane()));
-            player.await("the sidebar", panel::isShowing);
+            // the window manager needs a moment to put a new window in its place
+            player.await("the sidebar at the " + (hebrew ? "right" : "left"),
+                    () -> panel.isShowing() && panel.getBounds().equals(side(hebrew, panel.getWidth())));
             ScreenPlayer.get(() -> {
-                var content = player.frame.getContentPane().getLocationOnScreen();
-                int right = content.x + player.frame.getContentPane().getWidth();
-                assertEquals(hebrew ? right : content.x, hebrew ? panel.getX() + panel.getWidth() : panel.getX());
-                assertEquals(player.frame.getContentPane().getHeight(), panel.getHeight());
                 assertNull(AccessibilityPanel.show(player.frame.getRootPane()), "the second press closes it");
                 return null;
             });
             player.await("the closed sidebar", () -> !panel.isDisplayable());
         }
+    }
+
+    /** The strip of this width at one side of the game window, as tall as the window. */
+    private Rectangle side(boolean right, int width) {
+        var content = player.frame.getContentPane();
+        var at = content.getLocationOnScreen();
+        return new Rectangle(right ? at.x + content.getWidth() - width : at.x, at.y, width, content.getHeight());
     }
 
     @Test
