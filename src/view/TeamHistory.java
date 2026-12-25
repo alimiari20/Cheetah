@@ -18,7 +18,7 @@ final class TeamHistory {
 
   static <T> void work(GameFrame owner, Callable<T> task, Consumer<T> show, Runnable failed) {
     // A modal progress window keeps Swing processing events and prevents a second launch.
-    JDialog wait = new JDialog(owner, Messages.get("Ludo 13"), true);
+    JDialog wait = new GameDialog(owner, DeluxePage.NAME);
     wait.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
     var bar = new JProgressBar();
     bar.setIndeterminate(true);
@@ -38,11 +38,11 @@ final class TeamHistory {
           failed.run();
           System.getLogger("Ludo13")
               .log(System.Logger.Level.WARNING, "Team match operation failed", e);
-          JOptionPane.showMessageDialog(
+          Dialogs.showMessageDialog(
               owner,
-              Messages.get("Cannot open or save match data. Check the profile and try again."),
-              Messages.get("Ludo 13"),
-              0);
+              "Cannot open or save match data. Check the profile and try again.",
+              DeluxePage.NAME,
+              JOptionPane.ERROR_MESSAGE);
         }
       }
     }.execute();
@@ -62,56 +62,100 @@ final class TeamHistory {
     if (chooser.showSaveDialog(owner) != JFileChooser.APPROVE_OPTION) return;
     Path file = chooser.getSelectedFile().toPath();
     if (Files.exists(file)) {
-      JOptionPane.showMessageDialog(
-          owner, Messages.get("Save to a new file. Existing files are preserved."));
+      Dialogs.showMessageDialog(owner, "Save to a new file. Existing files are preserved.");
       return;
     }
     work(
         owner,
         () -> Files.writeString(file, csv(rows), StandardOpenOption.CREATE_NEW),
-        path -> JOptionPane.showMessageDialog(owner, path.toString()));
+        path -> Dialogs.showMessageDialog(owner, path.toString()));
   }
 
-  static void resume(GameFrame owner) {
+  /** The page of the saved matches; false when the player goes back without opening one. */
+  static boolean resume(GameFrame owner) {
+    boolean[] opened = {false};
     work(
         owner,
         () -> new HistoryRepository().teamEntries(false),
         rows -> {
           if (rows.isEmpty()) {
-            JOptionPane.showMessageDialog(
-                owner, TeamBoard.t("No saved matches.", "אין משחקים שמורים."));
+            Dialogs.showMessageDialog(
+                owner, TeamBoard.t("No saved matches.", "אין משחקים שמורים."), DeluxePage.NAME, JOptionPane.PLAIN_MESSAGE);
             return;
           }
-          var list = new JList<>(rows.stream().map(TeamHistory::title).toArray(String[]::new));
-          list.setFixedCellHeight(38);
-          list.setFont(Theme.font(15, Font.BOLD));
-          var details = UiKit.area("", 8);
-          details.setEditable(false);
-          list.addListSelectionListener(
-              e -> {
-                if (list.getSelectedIndex() >= 0)
-                  details.setText(summary(rows.get(list.getSelectedIndex())));
-              });
-          list.setSelectedIndex(0);
-          JPanel panel = new JPanel(new BorderLayout(8, 8));
-          panel.add(new JScrollPane(list));
-          panel.add(new JScrollPane(details), BorderLayout.SOUTH);
-          panel.setPreferredSize(new Dimension(720, 400));
-          panel.applyComponentOrientation(Messages.orientation());
-          String[] buttons = {Messages.get("Resume"), Messages.get("Cancel")};
-          if (JOptionPane.showOptionDialog(
-                      owner,
-                      panel,
-                      Messages.get("LUDO 13"),
-                      JOptionPane.DEFAULT_OPTION,
-                      JOptionPane.PLAIN_MESSAGE,
-                      null,
-                      buttons,
-                      buttons[0])
-                  == 0
-              && list.getSelectedIndex() >= 0)
-            D13Mode.launch(owner, TeamMatch.restore(rows.get(list.getSelectedIndex())), true);
+          Properties saved = chooseSaved(owner, rows);
+          if (saved == null) return;
+          opened[0] = true;
+          D13Mode.launch(owner, TeamMatch.restore(saved), true);
         });
+    return opened[0];
+  }
+
+  private static Properties chooseSaved(GameFrame owner, List<Properties> rows) {
+    var list = new JList<>(rows.stream().map(TeamHistory::title).toArray(String[]::new));
+    list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+    list.setFixedCellHeight(42);
+    list.setFont(Theme.font(15, Font.BOLD));
+    Theme.background(list, Theme.Tone.BACKGROUND);
+    Theme.listSelection(list);
+    list.setCellRenderer(
+        new DefaultListCellRenderer() {
+          @Override
+          public Component getListCellRendererComponent(
+              JList<?> rowsList, Object value, int index, boolean selected, boolean focus) {
+            super.getListCellRendererComponent(rowsList, value, index, selected, focus);
+            setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 14));
+            return this;
+          }
+        });
+    Messages.bind(list, () -> list.getAccessibleContext().setAccessibleName(Messages.get("Continue a saved match")));
+    var details = UiKit.area("", 8);
+    details.setEditable(false);
+    details.setFont(Theme.font(14, Font.PLAIN));
+    list.addListSelectionListener(
+        e -> {
+          if (list.getSelectedIndex() >= 0) details.setText(summary(rows.get(list.getSelectedIndex())));
+        });
+    list.setSelectedIndex(0);
+    JPanel card = new UiKit.GlassCard(new BorderLayout(0, 12), 34);
+    card.setBorder(BorderFactory.createEmptyBorder(18, 22, 20, 22));
+    JLabel heading = Theme.label("Continue a saved match", 22, Font.BOLD, Theme.Tone.ACCENT);
+    heading.setHorizontalAlignment(SwingConstants.CENTER);
+    card.add(heading, BorderLayout.NORTH);
+    JPanel middle = UiKit.transparent(new GridLayout(2, 1, 0, 10));
+    for (JComponent part : new JComponent[] {list, details}) {
+      var scroll = new JScrollPane(part);
+      Theme.lineBorder(scroll, null);
+      middle.add(scroll);
+    }
+    card.add(middle, BorderLayout.CENTER);
+    JPanel body = UiKit.transparent(new BorderLayout());
+    body.setBorder(BorderFactory.createEmptyBorder(12, 24, 18, 24));
+    body.add(card);
+    Properties[] chosen = {null};
+    DeluxePage.show(
+        owner,
+        DeluxePage.NAME,
+        body,
+        900,
+        580,
+        page -> {
+          var open =
+              new DeluxeButton(
+                  "Resume",
+                  null,
+                  true,
+                  18,
+                  () -> {
+                    chosen[0] = rows.get(list.getSelectedIndex());
+                    page.dispose();
+                  });
+          JPanel holder = UiKit.transparent(new FlowLayout(FlowLayout.CENTER, 0, 0));
+          holder.add(open);
+          card.add(holder, BorderLayout.SOUTH);
+          page.getRootPane().setDefaultButton(open);
+        });
+    return chosen[0];
   }
 
   static String winners(Properties p) {
@@ -132,8 +176,9 @@ final class TeamHistory {
         + Long.parseLong(p.getProperty("elapsed")) / 1000
         + " s   ·   "
         + (p.containsKey("winner")
-            ? TeamBoard.t("Team ", "קבוצה ")
-                + p.getProperty("winner")
+            ? TeamBoard.team(
+                    Integer.parseInt(p.getProperty("winner")),
+                    TeamMatch.teamName(p, Integer.parseInt(p.getProperty("winner"))))
                 + TeamBoard.t(" won · ", " ניצחה · ")
                 + who
             : TeamBoard.t("Turn ", "תור ")
@@ -169,8 +214,7 @@ final class TeamHistory {
                   + p.getProperty("asked" + c, "0"));
         }
       text.append(
-          TeamBoard.t("Team ", "קבוצה ")
-              + team
+          TeamBoard.team(team, TeamMatch.teamName(p, team))
               + "    "
               + home
               + TeamBoard.t("/8 home", "/8 בבית")
@@ -352,8 +396,7 @@ final class TeamHistory {
     board.setComponentOrientation(ComponentOrientation.LEFT_TO_RIGHT);
     timer.start();
     try {
-      JOptionPane.showMessageDialog(
-          owner, panel, Messages.get("LUDO 13") + " · " + Messages.get("Replay"), JOptionPane.PLAIN_MESSAGE);
+      Dialogs.showPage(owner, panel, "Replay");
     } finally {
       timer.stop();
     }

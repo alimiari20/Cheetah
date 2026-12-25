@@ -112,7 +112,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JLabel turnLabel=Theme.label("Player 1",14,Font.BOLD,ACCENT);
     private final JLabel turnCounter=Theme.label("TURN 01",11,Font.BOLD,MUTED);
     /** Live total game duration (SRS 3.2.2.3.8), refreshed every second while a match is running. */
-    private final JLabel clockLabel=Theme.label("TIME  00:00",12,Font.BOLD,ACCENT);
+    private final JLabel clockLabel=Theme.label("TIME  00:00",12,Font.BOLD,ON_SCENE);
     private final Timer clock=new Timer(1000,e->updateClock());
     private GameSession clockSession;
     // pause: the screen is covered, buttons and keys do nothing, and the clock does not count the paused time
@@ -227,6 +227,27 @@ public final class GameFrame extends JFrame implements GameObserver {
         buildMenu();
         Messages.refresh(this);
     }
+    /** A short greeting with a melody when the game opens. It goes away by itself, or at once with a click or a key. */
+    public void showWelcome(){
+        if(!"MENU".equals(currentScreen))return;
+        WelcomeBanner.show(getLayeredPane());
+        sounds.setEnabled(FamilySettings.sound);
+        sounds.cue(D13Soundscape.Cue.WELCOME);
+    }
+    private CheetahOpening opening;
+    /** The start of a match against the cheetah: it walks over the screen and says "Try to beat me!". The match waits. */
+    public void showCheetahOpening(){
+        if(!isGameVisible() || isCheetahOpening())return;
+        opening=CheetahOpening.show(getLayeredPane(),()->{
+            opening=null;
+            sounds.hush();
+            if(actions!=null)actions.gameAvailabilityChanged();   // a computer player may start now
+        });
+        if(actions!=null)actions.gameAvailabilityChanged();
+        sounds.setEnabled(FamilySettings.sound);
+        sounds.cue(D13Soundscape.Cue.CHEETAH);
+    }
+    public boolean isCheetahOpening(){return opening!=null;}
     public void openCaptureLab(GameEngine engine) {
         setJMenuBar(null);
         JPanel shell=GlobalHeader.wrap(new CaptureLab(engine, boardPanel),header);
@@ -236,6 +257,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         setVisible(true);
     }
     private D13Mode tactical;
+    /** The pages before a 2 vs 2 match have its look too; after them the look is that of the screen below. */
+    void deluxe(boolean on){Theme.setDeluxe(on || "LUDO13".equals(currentScreen));}
     void openTeams(D13Mode mode,TeamBoard page) {
         tactical=mode;
         screens.add(page,"LUDO13");
@@ -253,6 +276,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(tactical!=null)tactical.close();
         stopObservingSession();
         currentScreen = "MENU";
+        if(opening!=null)opening.close();
+        Theme.setSunset(false);
+        Theme.setDeluxe(false);
         stopTurnTimer();
         syncIdleTimer();
         warningSound.stop();
@@ -270,6 +296,9 @@ public final class GameFrame extends JFrame implements GameObserver {
         if (!"ADMIN".equals(key) && !confirmQuestionExit(() -> show(key))) return;
         if (isGameVisible() && !"GAME".equals(key)) stopObservingSession();
         currentScreen=key;
+        if(!isGameVisible() && opening!=null)opening.close();
+        Theme.setSunset(isGameVisible() && clockSession!=null && clockSession.cheetah()!=null);
+        Theme.setDeluxe("LUDO13".equals(key));
         if(!"REPLAY".equals(key))replayPage.close();
         if(!isGameVisible()){
             stopTurnTimer();
@@ -337,6 +366,8 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
 
     @Override protected void processWindowEvent(java.awt.event.WindowEvent event) {
+        // The X of the window goes back from an open page or prompt; one that must be answered stays.
+        if(event.getID()==WindowEvent.WINDOW_CLOSING && GameDialog.top(this)!=null){GameDialog.top(this).goBack();return;}
         if(event.getID()==WindowEvent.WINDOW_CLOSING && tactical!=null){tactical.leave();return;}
         if (event.getID() == java.awt.event.WindowEvent.WINDOW_CLOSING && !confirmQuestionExit(() -> dispatchEvent(event))) return;
         super.processWindowEvent(event);
@@ -351,7 +382,7 @@ public final class GameFrame extends JFrame implements GameObserver {
                 "Are you sure you want to close the game?", "EXIT GAME")) dispose();
     }
     private JPanel buildGameScreen(){
-        UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(10,6));
+        UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(10,6),true);
         root.setBorder(new EmptyBorder(4,14,4,14));                // thin edges: the board gets the height
         // MENU leaves the game (the pause screen can leave it too), so there is no separate EXIT GAME button
         JButton menu=Theme.button("⌂  MENU",false);menu.addActionListener(e->{if(actions!=null)actions.showMenu();});
@@ -476,7 +507,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             String turnNo=m.matches()?m.group(1):"", body=m.matches()?m.group(2):events.get(i);
             if(!turnNo.equals(lastTurn)){
                 JLabel head=Theme.label("TURN "+Integer.parseInt(turnNo.isEmpty()?"0":turnNo),10,Font.BOLD,ACCENT);
-                head.setBorder(new EmptyBorder(history.getComponentCount()==0?0:8,0,3,0));head.setAlignmentX(LEFT_ALIGNMENT);
+                head.setBorder(new EmptyBorder(history.getComponentCount()==0?0:8,0,3,0));leading(head);
                 history.add(head);lastTurn=turnNo;
             }
             history.add(eventRow(session,body));
@@ -502,9 +533,15 @@ public final class GameFrame extends JFrame implements GameObserver {
         Theme.onAppearance(row, update);
         Messages.bind(row, update);
         row.setIconTextGap(7);
-        row.setVerticalTextPosition(SwingConstants.TOP);row.setAlignmentX(LEFT_ALIGNMENT);
+        row.setVerticalTextPosition(SwingConstants.TOP);leading(row);
         row.setBorder(new EmptyBorder(2,0,4,0));
         return row;
+    }
+    /** History lines start on the side where the language starts: in Hebrew at the right edge, clear of the scroll bar. */
+    private static void leading(JLabel line){
+        line.putClientProperty("cheetah.leadingAlignment",Boolean.TRUE);
+        line.setComponentOrientation(Messages.orientation());              // the marker stands on that side too
+        line.setAlignmentX(Messages.isHebrew()?RIGHT_ALIGNMENT:LEFT_ALIGNMENT);
     }
     /** Turns the engine's long event text into a short, clear sentence. */
     private static String describe(String rest,String full){
@@ -581,7 +618,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         public int getIconWidth(){return 18;} public int getIconHeight(){return 20;}
         public void paintIcon(Component c,Graphics g,int x,int y){
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            d.setColor(TEXT.color());d.fillRoundRect(x+1,y,6,20,3,3);d.fillRoundRect(x+11,y,6,20,3,3);d.dispose();
+            d.setColor(ON_BUTTON.color());d.fillRoundRect(x+1,y,6,20,3,3);d.fillRoundRect(x+11,y,6,20,3,3);d.dispose();
         }
     }
     /** Small round marker in the player's colour at the start of a history line. */
@@ -756,10 +793,14 @@ public final class GameFrame extends JFrame implements GameObserver {
         updateClock();
         followIdleTurn();
         pauseOverlay.explain("The timer is stopped. Continue the game or leave it.");
-        pauseOverlay.setVisible(pause);
+        pauseOverlay.setVisible(pause && GameDialog.top(this)==null);
         if(pause)pauseOverlay.focusResume();
         if(actions!=null)actions.gameAvailabilityChanged();
     }
+    /** A page or prompt opened or closed inside this window: it lies over the pause screen, which returns after it. */
+    void dialogsChanged(){pauseOverlay.setVisible(paused && GameDialog.top(this)==null);}
+    /** Behind a page or prompt the game stands still, as it does behind another window. */
+    @Override public boolean isActive(){return super.isActive() && GameDialog.top(this)==null;}
     /** The last human at the computer leaves: a match needs a human, so it waits instead of playing on alone. */
     public void pauseForLastPlayer(){
         setPaused(true);
@@ -1146,7 +1187,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         if(timerSession==null || !isGameVisible() || renderedAutomated || selectingOpponent
                 || !sameTimedTurn(timerSession) || timerSession.phase()!=timerPhase)return;
         // the time stands still while the game is paused or a window (question, surprise...) is open over the game
-        if(paused||!isActive()||isCapturePlaying()||actions==null)return;
+        if(paused||!isActive()||isCapturePlaying()||isCheetahOpening()||actions==null)return;
         turnElapsed+=passed;
         if(activeCard!=null){activeCard.remaining=turnRemaining();activeCard.repaint();}
         showCountdown();
@@ -1172,7 +1213,7 @@ public final class GameFrame extends JFrame implements GameObserver {
      * Player card: the name on a ribbon in the player's colour and the player's four heroes.
      * Heroes still in the castle are bright; a hero that left the castle is shown switched off (pale),
      * and one that reached home also gets a gold star.
-     * The player whose turn it is glows and has the timer line around the card; the others are dimmed.
+     * The player whose turn it is has the tag, the tinted card and the timer line around it.
      */
     private static final class PlayerCard extends JComponent {
         /** Card text grows with the text size up to 125 %: the card keeps its size, so its lines still fit. */
@@ -1203,23 +1244,15 @@ public final class GameFrame extends JFrame implements GameObserver {
             Graphics2D d=(Graphics2D)g.create();
             d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            float light=dimmed?.4f:1f;                                    // dimmed cards are drawn see-through
+            float light=dimmed?.94f:1f;                                   // the others stay easy to read
             d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,light));
             int w=getWidth()-4,h=getHeight()-6,top=6;
             Color team=Theme.player(player.color());
-            d.setColor(SHADOW.color());d.fill(new RoundRectangle2D.Double(1,top+4,w,h-2,16,16));
-            d.setColor(active?Theme.blend(SURFACE.color(),team,.18f):SURFACE.color());   // the active card is tinted with its team colour
-            d.fill(new RoundRectangle2D.Double(0,top,w,h-2,16,16));
-            if(active){                                                   // soft glow in the team colour
-                d.setColor(new Color(team.getRed(),team.getGreen(),team.getBlue(),70));d.setStroke(new BasicStroke(5f));
-                d.draw(new RoundRectangle2D.Double(1,top+1,w-2,h-4,16,16));
-                d.setColor(BORDER.color());d.setStroke(new BasicStroke(1f));
-                d.draw(new RoundRectangle2D.Double(1,top+1,w-2,h-4,16,16));
-                if(remaining>=0) drawTimerLine(d,team,1,top+1,w-2,h-4);
-            } else {
-                d.setColor(BORDER.color());d.setStroke(new BasicStroke(1f));
-                d.draw(new RoundRectangle2D.Double(1,top+1,w-2,h-4,16,16));
-            }
+            // the active card is tinted with its team colour; its wide edge is the track of the timer line
+            UiKit.frame(d,0,top-2,w+2,h+2,16,active?4:3,
+                    active?Theme.blend(team,SURFACE.color(),.62f):BORDER.color(),
+                    active?Theme.blend(SURFACE.color(),team,.14f):SURFACE.color());
+            if(active && remaining>=0) drawTimerLine(d,team,4,top+2,w-6,h-6);
             // name ribbon
             int ribbon=seat==null?top:top-3;
             d.setColor(team);d.fill(new RoundRectangle2D.Double(10,ribbon+8,w-20,24,10,10));
@@ -1303,7 +1336,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void showMatchEnd(GameSession session,String persistenceMessage){showMatchEnd(session,persistenceMessage,List.of());}
     /** @param absences what happened to the players who had not come back when the match ended */
     public void showMatchEnd(GameSession session,String persistenceMessage,List<ReturnSummary> absences){
-        JDialog dialog=new JDialog(this,"CHEETAH LUDO  •  FINAL RANKINGS",true);
+        JDialog dialog=new GameDialog(this,"CHEETAH LUDO  •  FINAL RANKINGS");
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,16));
         root.setBorder(new EmptyBorder(25,30,25,30));
         JPanel title=UiKit.transparent(new GridLayout(3,1,0,6));
@@ -1345,7 +1378,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         }
         CheetahHunt cheetah=session.cheetah();
         boolean lost=cheetah.hasWon();
-        JDialog dialog=new JDialog(this,"CHEETAH LUDO  •  TEAM RESULT",true);
+        JDialog dialog=new GameDialog(this,"CHEETAH LUDO  •  TEAM RESULT");
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,16));
         root.setBorder(new EmptyBorder(25,30,25,30));
         JPanel title=UiKit.transparent(new GridLayout(3,1,0,6));
@@ -1396,6 +1429,10 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void showSurprise(String message){
         // The effect already happened, so a message nobody reads does not hold the match.
         UiKit.notice(this,"SURPRISE EFFECT","✦  SURPRISE SQUARE  ✦",message,"APPLY SURPRISE EFFECT  →",0,seatsOpen?UNREAD_MILLIS:0);
+    }
+    /** Waits until the player presses to roll the die of a surprise; after the turn time the game rolls for them. */
+    public void askSurpriseRoll(String message){
+        UiKit.notice(this,"SURPRISE EFFECT","✦  SURPRISE SQUARE  ✦",message,"ROLL DICE  ⚄",TURN_SECONDS*1000);
     }
     /** How long a message that only needs a click may stay without any sign of life. */
     static final int UNREAD_MILLIS=45_000;
@@ -1494,9 +1531,9 @@ public final class GameFrame extends JFrame implements GameObserver {
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             if(tilt!=0 || shrink!=0){d.translate(31,31);d.rotate(tilt);d.scale(1-shrink,1-shrink);d.translate(-31,-31);}
             d.setColor(SHADOW.color());d.fillRoundRect(5,6,55,55,13,13);
-            d.setPaint(new GradientPaint(0,0,new Color(255,255,255),55,55,Theme.blend(PRIMARY.color(),Color.WHITE,.24f)));
-            d.fillRoundRect(2,1,55,55,12,12);d.setColor(ACCENT.color());d.setStroke(new BasicStroke(2));d.drawRoundRect(2,1,55,55,12,12);
-            d.setColor(ON_PRIMARY.color());
+            d.setPaint(new GradientPaint(0,0,new Color(255,255,255),55,55,Theme.DIE));
+            d.fillRoundRect(2,1,55,55,12,12);d.setColor(Theme.INK);d.setStroke(new BasicStroke(2));d.drawRoundRect(2,1,55,55,12,12);
+            d.setColor(Theme.INK);
             if(shown<=0){d.setFont(Theme.font(25,Font.BOLD));d.drawString("?",21,37);}
             else{int[][] pts={{15,14},{29,14},{43,14},{15,28},{29,28},{43,28},{15,42},{29,42},{43,42}};
                  int[][] index={{4},{0,8},{0,4,8},{0,2,6,8},{0,2,4,6,8},{0,2,3,5,6,8}};

@@ -89,6 +89,9 @@ final class MenuStyle {
             });
         }
 
+        /** The savanna behind a light veil; the main menu shows it without the veil. */
+        void paintBackground(Graphics2D g) { Savanna.paintVeiled(g, getWidth(), getHeight()); }
+
         private static Color tint(Color color, int alpha) {
             return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
         }
@@ -99,9 +102,9 @@ final class MenuStyle {
         }
 
         @Override protected void paintComponent(Graphics graphics) {
+            if (getClientProperty(GameDialog.BARE) != null) return;
             Graphics2D g = smooth(graphics);
-            g.setPaint(new GradientPaint(0, 0, PAGE_TOP.color(), getWidth(), getHeight(), PAGE_BOTTOM.color()));
-            g.fillRect(0, 0, getWidth(), getHeight());
+            paintBackground(g);
             if (reveal.isRunning()) {
                 float remaining = Math.max(0, 1 - (System.nanoTime() - enteredAt) / 220_000_000f);
                 g.setPaint(new GradientPaint(0, 0, tint(ACCENT.color(), (int) (28 * remaining)),
@@ -177,7 +180,7 @@ final class MenuStyle {
             UiKit.paintButton(g, this, primary, false, highlight);
             g.setFont(getFont());
             FontMetrics metrics = g.getFontMetrics();
-            g.setColor((!isEnabled() ? MUTED : primary ? ON_PRIMARY : TEXT).color());
+            g.setColor((!isEnabled() ? MUTED : primary ? ON_PRIMARY : ON_BUTTON).color());
             if (detail == null) {
                 Icon icon = getIcon();
                 int iconSpace = icon == null ? 0 : icon.getIconWidth() + getIconTextGap();
@@ -185,13 +188,11 @@ final class MenuStyle {
                 if (icon != null) icon.paintIcon(this, g, x, (height - icon.getIconHeight()) / 2);
                 g.drawString(getText(), x + iconSpace, (height - metrics.getHeight()) / 2 + metrics.getAscent());
             } else {
-                boolean ltr = getComponentOrientation().isLeftToRight();
-                g.drawString(getText(), ltr ? 19 : width - 19 - metrics.stringWidth(getText()), height / 2 - 3);
-                g.drawString(ltr ? "›" : "‹", ltr ? width - 27 : 19, height / 2 + 4);
+                g.drawString(getText(), (width - metrics.stringWidth(getText())) / 2, height / 2 - 3);
                 g.setFont(Theme.font(12, Font.PLAIN));
-                g.setColor((primary && isEnabled() ? ON_PRIMARY : MUTED).color());
+                g.setColor((!isEnabled() ? MUTED : primary ? ON_PRIMARY : ON_BUTTON).color());
                 String translated = Messages.get(detail);
-                g.drawString(translated, ltr ? 19 : width - 19 - g.getFontMetrics().stringWidth(translated), height / 2 + 17);
+                g.drawString(translated, (width - g.getFontMetrics().stringWidth(translated)) / 2, height / 2 + 17);
             }
             g.dispose();
         }

@@ -27,7 +27,7 @@ public final class TutorialWindowTests {
         } finally {
             Files.delete(isolatedHome);
         }
-        System.out.println("Tutorial desktop tests passed: Rules, transport, RTL, themes, fullscreen, reopen and isolation.");
+        System.out.println("Tutorial desktop tests passed: Rules, transport, RTL, themes, reopen and isolation.");
     }
 
     private static void verify() {
@@ -92,11 +92,8 @@ public final class TutorialWindowTests {
                 button(tutorial, "Restart").doClick(0);
                 check(slider.getValue() == 0, "restart");
 
-                Rectangle original = tutorial.getBounds();
-                button(tutorial, "Fullscreen").doClick(0);
-                check(tutorial.getBounds().equals(tutorial.getGraphicsConfiguration().getBounds()), "fullscreen");
-                button(tutorial, "Exit fullscreen").doClick(0);
-                check(tutorial.getBounds().equals(original), "restore window");
+                check(tutorial.getRootPane().getSize().equals(((JFrame) SwingUtilities.getWindowAncestor(
+                        tutorial.getRootPane())).getLayeredPane().getSize()), "the tutorial fills the game window");
                 int surpriseTime = 0;
                 for (var shot : new TutorialScript().shots()) {
                     if (shot.caption().equals(TutorialScript.LOSE_NEXT_TURN_RULE)) break;

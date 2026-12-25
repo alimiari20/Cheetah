@@ -11,14 +11,21 @@ import javax.swing.JComponent;
 /** The drawings of the team mode in the pixel style of the heroes: the cheetah and the hearts of the team. */
 final class CheetahArt {
     private static final int COLUMNS=36, ROWS=27;
-    private static final BufferedImage CHEETAH=new Sketch().image();
+    private static final BufferedImage CHEETAH=new Sketch().image(0);
+    /** One stride, picture by picture: its legs swing apart, pass under the body and swing the other way. */
+    private static final BufferedImage[] STRIDE={new Sketch().image(1),CHEETAH,new Sketch().image(-1),CHEETAH};
     private static final String[] HEART={".XX.XX.","XWXXXXX","XXXXXXX",".XXXXX.","..XXX..","...X..."};
     static final Color FORECAST=new Color(214,69,20);
 
     private CheetahArt() {}
 
     /** Paints the cheetah standing around (cx, cy), {@code width} pixels wide, with a soft shadow under its feet. */
-    static void paint(Graphics2D graphics,double cx,double cy,double width) {
+    static void paint(Graphics2D graphics,double cx,double cy,double width) { paint(graphics,cx,cy,width,CHEETAH); }
+    /** The same cheetah while it walks; {@code step} counts the pictures of its stride. */
+    static void paintWalking(Graphics2D graphics,double cx,double cy,double width,int step) {
+        paint(graphics,cx,cy,width,STRIDE[Math.floorMod(step,STRIDE.length)]);
+    }
+    private static void paint(Graphics2D graphics,double cx,double cy,double width,BufferedImage picture) {
         double height=width*ROWS/COLUMNS;
         Graphics2D d=(Graphics2D)graphics.create();
         d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
@@ -27,7 +34,7 @@ final class CheetahArt {
         d.fill(new Ellipse2D.Double(cx-width*.36,cy+height*.34,width*.72,height*.16));
         d.translate(cx-width/2,cy-height*.55);
         d.scale(width/COLUMNS,width/COLUMNS);
-        d.drawImage(CHEETAH,0,0,null);
+        d.drawImage(picture,0,0,null);
         d.dispose();
     }
 
@@ -78,14 +85,16 @@ final class CheetahArt {
             for(int j=0;j<height;j++) for(int i=0;i<width;i++)
                 if(Math.min(i,width-1-i)+Math.min(j,height-1-j)>=cut) dot(x+i,y+j,color);
         }
-        BufferedImage image() {
+        /** @param swing how far the legs are swung: 0 stands, 1 and -1 are the two halves of a stride */
+        BufferedImage image(int swing) {
             for(char[] row:grid) Arrays.fill(row,'.');
             int[][] tail={{6,12},{5,12},{4,11},{3,10},{2,9},{2,8},{2,7},{2,6},{3,5}};
             for(int i=0;i<tail.length;i++) box(tail[i][0],tail[i][1],2,1,i>6||i==4?'S':'Y',0);
             int[] legs={8,12,18,22};
             for(int i=0;i<legs.length;i++) {
-                box(legs[i],17,2,5,i%2==1?'D':'Y',0);
-                dot(legs[i]+2,21,'W');
+                int way=i%2==0?swing:-swing, lift=way>0?1:0;              // a leg that swings forward is off the ground
+                box(legs[i]+way,17,2,5-lift,i%2==1?'D':'Y',0);
+                dot(legs[i]+way+2,21-lift,'W');
             }
             box(6,10,18,8,'Y',2); box(9,16,12,2,'W',1);                                    // body
             for(int[] spot:new int[][]{{8,12},{11,11},{14,13},{10,14},{13,15},{17,14},{16,11},{7,15}})

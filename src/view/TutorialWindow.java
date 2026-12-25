@@ -16,7 +16,7 @@ import java.util.Locale;
 import static view.Theme.Tone.*;
 
 /** Dedicated player. The storyboard clock drives every animation and supports exact seeking. */
-final class TutorialWindow extends JDialog {
+final class TutorialWindow extends GameDialog.Page {
     private final TutorialScript script;
     private final TutorialPlayback playback;
     private final BoardPanel board = new BoardPanel(false);
@@ -30,7 +30,6 @@ final class TutorialWindow extends JDialog {
     private final JButton play = Theme.button("", true);
     private final JButton previous = Theme.button("", false);
     private final JButton next = Theme.button("", false);
-    private final JButton fullscreen = Theme.button("", false);
     private final JPanel demo = UiKit.transparent(new BorderLayout(0, 10));
     private final GameFrame.DieFace regular = new GameFrame.DieFace();
     private final GameFrame.DieFace special = new GameFrame.DieFace();
@@ -41,15 +40,13 @@ final class TutorialWindow extends JDialog {
     private int specialValue = -1;
     private int selectedChapter = -1;
     private boolean syncing;
-    private Rectangle normalBounds;
 
     TutorialWindow(Window owner) {
-        super(owner, ModalityType.APPLICATION_MODAL);
+        super(owner, "Cheetah Ludo Tutorial");
         script = new TutorialScript();
         playback = new TutorialPlayback(script);
         timeline = new JSlider(0, script.duration());
         chapters = new JComboBox<>(script.chapters().toArray(TutorialScript.Text[]::new));
-        setUndecorated(true);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         var root = new UiKit.GradientPage(new BorderLayout(14, 12));
         root.setBorder(new EmptyBorder(14, 19, 15, 19));
@@ -58,9 +55,6 @@ final class TutorialWindow extends JDialog {
         heading.setHorizontalAlignment(SwingConstants.LEADING);
         header.add(heading, BorderLayout.CENTER);
         var tools = UiKit.transparent(new FlowLayout(FlowLayout.TRAILING, 7, 0));
-        fullscreen.addActionListener(e -> fullscreen());
-        Messages.bind(fullscreen, this::updateFullscreenText);
-        tools.add(fullscreen);
         tools.add(button("Close", "סגירה", this::dispose));
         header.add(tools, BorderLayout.LINE_END);
         root.add(header, BorderLayout.NORTH);
@@ -128,11 +122,7 @@ final class TutorialWindow extends JDialog {
         GlobalHeader.install(this, root);
         Messages.bind(root, this::localize);
         getRootPane().setDefaultButton(play);
-        bind(KeyEvent.VK_ESCAPE, "exit", () -> {
-            if (normalBounds != null) fullscreen();
-            else dispose();
-        });
-        bind(KeyEvent.VK_F11, "fullscreen", this::fullscreen);
+        bind(KeyEvent.VK_ESCAPE, "exit", this::dispose);
         var available = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         setMinimumSize(new Dimension(Math.min(780, available.width), Math.min(560, available.height)));
         setSize(Math.min(1060, available.width), Math.min(765, available.height));
@@ -161,23 +151,6 @@ final class TutorialWindow extends JDialog {
         timeline.getAccessibleContext().setAccessibleName(language("Tutorial timeline", "ציר הזמן של ההדרכה"));
         displayed = null;
         render();
-    }
-
-    private void fullscreen() {
-        if (normalBounds == null) {
-            normalBounds = getBounds();
-            setBounds(getGraphicsConfiguration().getBounds());
-        } else {
-            Rectangle restore = normalBounds;
-            normalBounds = null;
-            setBounds(restore);
-        }
-        updateFullscreenText();
-    }
-
-    private void updateFullscreenText() {
-        fullscreen.setText(normalBounds == null ? language("Fullscreen", "מסך מלא")
-                : language("Exit fullscreen", "יציאה ממסך מלא"));
     }
 
     private void updatePlayText() {
@@ -281,9 +254,9 @@ final class TutorialWindow extends JDialog {
             }
             case PLAYERS -> {
                 tile(stack, "Number of players   ·   2", "מספר שחקנים   ·   2", ACCENT);
-                playerTile(stack, true, language("Human Player", "שחקן אנושי"));
-                playerTile(stack, false, stage == 0 ? language("Human Player", "שחקן אנושי")
-                        : language("Medium AI", "מחשב בינוני"));
+                playerTile(stack, true, language("Player", "שחקן"));
+                playerTile(stack, false, stage == 0 ? language("Player", "שחקן")
+                        : language("Computer: Medium", "מחשב: בינוני"));
             }
             case DIFFICULTY -> {
                 tile(stack, "Easy   ·   15 × 15", "קל   ·   15 × 15", stage == 0 ? ACCENT : MUTED);

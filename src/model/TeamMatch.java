@@ -12,6 +12,8 @@ public final class TeamMatch {
   public final Map<PlayerColor, Integer> membership;
   private final Map<PlayerColor, AiLevel> seats = new EnumMap<>(PlayerColor.class);
   public final Map<PlayerColor, AiLevel> controls = Collections.unmodifiableMap(seats);
+  /** What the players called team 1 and team 2; an empty name is shown as "Team 1" or "Team 2". */
+  public final List<String> teamNames;
   public final D13Game game;
   private final Properties meta = new Properties();
   private long prior;
@@ -23,7 +25,18 @@ public final class TeamMatch {
       List<PlayerColor> c,
       Map<PlayerColor, Integer> teams,
       Map<PlayerColor, AiLevel> ai) {
+    this(n, c, teams, ai, List.of("", ""));
+  }
+
+  public TeamMatch(
+      List<String> n,
+      List<PlayerColor> c,
+      Map<PlayerColor, Integer> teams,
+      Map<PlayerColor, AiLevel> ai,
+      List<String> called) {
     names = List.copyOf(n);
+    teamNames = List.copyOf(called);
+    if (teamNames.size() != 2) throw new IllegalArgumentException("Two teams required");
     colors = List.copyOf(c);
     membership = Map.copyOf(teams);
     seats.putAll(Map.copyOf(ai));
@@ -41,6 +54,16 @@ public final class TeamMatch {
       meta.setProperty("team" + color, teams.get(color).toString());
       meta.setProperty("ai" + color, ai.get(color).name());
     }
+    for (int team = 1; team <= 2; team++)
+      if (!teamNames.get(team - 1).isEmpty()) meta.setProperty(TITLE + team, teamNames.get(team - 1));
+  }
+
+  /** The key of a team's name in a saved match, followed by its number; older matches do not have it. */
+  private static final String TITLE = "title";
+
+  /** The name of a team in a saved match, or an empty text. */
+  public static String teamName(Properties saved, int team) {
+    return saved.getProperty(TITLE + team, "");
   }
 
   public static TeamMatch restore(Properties p) {
@@ -55,7 +78,7 @@ public final class TeamMatch {
       teams.put(c, Integer.valueOf(p.getProperty("team" + c)));
       ai.put(c, AiLevel.valueOf(p.getProperty("ai" + c)));
     }
-    var m = new TeamMatch(names, colors, teams, ai);
+    var m = new TeamMatch(names, colors, teams, ai, List.of(teamName(p, 1), teamName(p, 2)));
     m.game.restoreState(p);
     boolean finished = m.game.finished();
     if (!(finished ? "COMPLETED" : "ACTIVE").equals(p.getProperty("status"))

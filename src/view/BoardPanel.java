@@ -13,7 +13,16 @@ import java.util.function.Consumer;
 
 /** HiDPI-friendly scalable, clickable Ludo board. Painting never changes game state. */
 public final class BoardPanel extends JPanel {
-    private static final Color TRACK = new Color(251, 252, 255);
+    /** The colours around the heroes: blue in Day Mode, like the panels beside the board; gold in Dark Mode; wood at sunset. The 2 vs 2 match has its own, see gold and deluxe. */
+    private static Color around(int day, int dark, int sunset) {
+        return new Color(Theme.isSunset() ? sunset : Theme.isDarkMode() ? dark : day);
+    }
+    /** The board of the 2 vs 2 match: the blue-white squares of the usual game in Day Mode, midnight blue in Dark Mode. */
+    private static Color deluxe(int day, int dark) { return new Color(Theme.isDarkMode() ? dark : day); }
+    private static Color gold() { return deluxe(0xEDC05A, 0xB98A35); }
+    /** The floor of a castle, and the shapes of the heroes that left it, before the team colour is mixed in. */
+    private static Color floor() { return deluxe(0xF4F8FF, 0x0B1A3A); }
+    private static Color track() { return Theme.isDeluxe() ? deluxe(0xEAF4FF, 0x26406E) : around(0xEAF4FF, 0xFBFCFF, 0xFFF7E2); }
     private GameSession session;
     private CapturePlayback playback;
     private final boolean interactive;
@@ -482,7 +491,7 @@ public final class BoardPanel extends JPanel {
         int cells=0;
         for(int row=1;row<=n;row++)for(int col=1;col<=n;col++) cells=31*cells+board.cell(row,col).hashCode();
         List<Object> key=List.of(w,h,scale,at.getTranslateX()-left,at.getTranslateY()-top,
-                board.difficulty(),cells,Theme.isDarkMode(),Messages.isHebrew(),Accessibility.key());
+                board.difficulty(),cells,Theme.isDarkMode(),Theme.isSunset(),Theme.isDeluxe(),Messages.isHebrew(),Accessibility.key());
         if(!key.equals(stillKey)) {
             stillImage=new java.awt.image.BufferedImage(w,h,java.awt.image.BufferedImage.TYPE_INT_ARGB);
             stillKey=key;
@@ -504,27 +513,28 @@ public final class BoardPanel extends JPanel {
     private void drawStill(Graphics2D d,Board board,int n,double square,double size,double x,double y) {
         d.setColor(new Color(0,0,0,50));
         d.fill(new RoundRectangle2D.Double(x-6,y-2,size+18,size+19,16,16));
-        d.setColor(new Color(255,184,11));
+        d.setColor(Theme.isDeluxe() ? gold() : around(0x2560AE,0xFFB80B,0x8A4B20));
         d.fill(new RoundRectangle2D.Double(x-9,y-9,size+18,size+18,14,14));
-        d.setColor(new Color(26,44,91));
+        d.setColor(Theme.isDeluxe() ? deluxe(0x040F2C,0x01040E) : around(0x0B2450,0x1A2C5B,0x3A1A0C));
         d.fill(new RoundRectangle2D.Double(x-4,y-4,size+8,size+8,7,7));
         d.setColor(Color.WHITE);
         d.fill(new RoundRectangle2D.Double(x,y,size,size,3,3));
+        boolean night=Theme.isDeluxe() && Theme.isDarkMode();              // dark squares need a softer light edge
         for(int row=1;row<=n;row++)for(int col=1;col<=n;col++) {
             Board.Cell cell=board.cell(row,col);
             double xx=x+(col-1)*square, yy=y+(row-1)*square;
             Color fill=cellFill(cell);
             double bevel=Math.max(1,Math.round(square*.1));
             d.setColor(fill); d.fill(new Rectangle2D.Double(xx,yy,square,square));
-            d.setColor(Theme.blend(fill,Color.WHITE,.65f));                     // pixel bevel: light top-left
+            d.setColor(Theme.blend(fill,Color.WHITE,night?.20f:.65f));                     // pixel bevel: light top-left
             d.fill(new Rectangle2D.Double(xx,yy,square,bevel)); d.fill(new Rectangle2D.Double(xx,yy,bevel,square));
-            d.setColor(Theme.blend(fill,new Color(20,30,70),.08f));             // soft shade bottom-right
+            d.setColor(Theme.blend(fill,new Color(20,30,70),night?.35f:.08f));             // soft shade bottom-right
             d.fill(new Rectangle2D.Double(xx,yy+square-bevel,square,bevel)); d.fill(new Rectangle2D.Double(xx+square-bevel,yy,bevel,square));
             if(Accessibility.on(Accessibility.Option.PATTERNS) && "homePath".equals(cell.type())) {
                 PlayerColor team=parseColor(cell.color());
                 if(team!=null) PlayerSymbols.pattern(d,team,new Rectangle2D.Double(xx,yy,square,square),square,fill);
             }
-            d.setColor(new Color(120,134,170));
+            d.setColor(night ? new Color(0x0A1838) : around(0x86A9D6,0x7886AA,0xD2B283));
             d.setStroke(new BasicStroke(.8f));
             d.draw(new Rectangle2D.Double(xx,yy,square,square));
         }
@@ -540,6 +550,10 @@ public final class BoardPanel extends JPanel {
     }
 
     private Color cellFill(Board.Cell c) {
+        if (Theme.isDeluxe()) {
+            PlayerColor team = "homePath".equals(c.type()) || "start".equals(c.symbol()) ? parseColor(c.color()) : null;
+            return team == null ? track() : Theme.blend(Theme.player(team), track(), Theme.isDarkMode() ? .38f : .42f);
+        }
         if ("homeCenter".equals(c.type())) return new Color(246,247,251);
         if ("castle".equals(c.type())) return new Color(251,252,255);
         if ("homePath".equals(c.type())) {
@@ -550,7 +564,7 @@ public final class BoardPanel extends JPanel {
             PlayerColor color = parseColor(c.color());
             if (color!=null) return Theme.blend(Theme.player(color),Color.WHITE,.27f);
         }
-        return TRACK;
+        return track();
     }
     private static PlayerColor parseColor(String value) {
         try { return PlayerColor.valueOf(value.toUpperCase(Locale.ROOT)); }
@@ -626,7 +640,7 @@ private void drawCastles(Graphics2D d, Board board,
             // White inner castle
             double margin = CASTLE_MARGIN * s;
 
-            d.setColor(Color.WHITE);
+            d.setColor(Theme.isDeluxe() && Theme.isDarkMode() ? gold() : Color.WHITE);
             d.fill(new RoundRectangle2D.Double(
                 x + margin, y + margin,
                 6 * s - 2 * margin,
@@ -787,7 +801,7 @@ private void drawCastles(Graphics2D d, Board board,
                 drawPixelIcon(d,GIFT_ART,colors,cx,cy,u,0,false);
             }
             case "start" -> {
-                colors.put('X',new Color(77,88,104));
+                colors.put('X',!Theme.isDeluxe()?new Color(77,88,104):Theme.isDarkMode()?new Color(0xF4F1FA):ink);
                 drawPixelIcon(d,HASH_ART,colors,cx,cy,s*.62/7,0,false);
             }
             case "arrow" -> {
@@ -1016,14 +1030,15 @@ private void drawCastles(Graphics2D d, Board board,
         if(box<4) return;
         if(shadowCache.size()>64) shadowCache.clear();              // window was resized many times
         Color team=Theme.player(piece.color());
-        java.awt.image.BufferedImage ghost=shadowCache.computeIfAbsent(piece.number()+"/"+box+"/"+scale+"/"+team.getRGB(),key->{
+        Color light=Theme.isDeluxe()?Theme.blend(team,floor(),Theme.isDarkMode()?.62f:.56f):Theme.blend(team,Color.WHITE,.80f);
+        java.awt.image.BufferedImage ghost=shadowCache.computeIfAbsent(piece.number()+"/"+box+"/"+scale+"/"+light.getRGB(),key->{
             java.awt.image.BufferedImage img=new java.awt.image.BufferedImage(box,box,java.awt.image.BufferedImage.TYPE_INT_ARGB);
             Graphics2D g=img.createGraphics();
             g.scale(scale,scale);
             paintHero(g,piece.number(),Color.GRAY,box/2.0/scale,box/2.0/scale,diameter,false);
             g.setTransform(new AffineTransform());
             g.setComposite(AlphaComposite.SrcIn);                     // keep the hero's shape, paint it one light team colour
-            g.setColor(Theme.blend(team,Color.WHITE,.80f));
+            g.setColor(light);
             g.fillRect(0,0,box,box);
             g.dispose();
             return img;
@@ -1085,7 +1100,7 @@ private void drawCastles(Graphics2D d, Board board,
         Shape rug=new RoundRectangle2D.Double(left,top,rugW,rugH,s*.5,s*.5);
         Graphics2D g=(Graphics2D)d.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(Theme.blend(team,Color.WHITE,.90f));
+        g.setColor(Theme.isDeluxe()?Theme.blend(team,floor(),Theme.isDarkMode()?.78f:.76f):Theme.blend(team,Color.WHITE,.90f));
         g.fill(rug);
         g.dispose();
     }

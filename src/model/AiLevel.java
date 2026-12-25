@@ -2,7 +2,7 @@ package model;
 
 /** Player control and, for computers, strategy strength. Independent of board difficulty. */
 public enum AiLevel {
-    HUMAN("Human Player"), EASY("Easy AI"), MEDIUM("Medium AI"), HARD("Hard AI");
+    HUMAN("Player"), EASY("Computer: Easy"), MEDIUM("Computer: Medium"), HARD("Computer: Hard");
 
     /** Plays for a player who is silent and does not choose a level: neither gives the match away nor wins it for them. */
     public static final AiLevel SUBSTITUTE = MEDIUM;

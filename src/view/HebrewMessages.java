@@ -18,7 +18,20 @@ public final class HebrewMessages extends ListResourceBundle {
     }
 
     private static final String CATALOG = """
-        LUDO 13  •  2 vs 2=>לודו 13  •  זוגות
+        LUDO X JACKAROO  •  2 VS 2=>לודו X ג׳קרו  •  2 נגד 2
+        LUDO X JACKAROO=>לודו X ג׳קרו
+        LUDO X JACKAROO  ·  DELUXE=>לודו X ג׳קרו  ·  דלוקס
+        2 VS 2  •  DELUXE=>2 נגד 2  •  דלוקס
+        Two teams, eight heroes each.=>שתי קבוצות, שמונה גיבורים בכל אחת.
+        New match=>משחק חדש
+        Name your teams and choose your heroes=>תנו שמות לקבוצות ובחרו גיבורים
+        Continue a saved match=>המשך משחק שמור
+        Practice=>תרגול
+        Learn it in three short turns=>לומדים בשלושה תורות קצרים
+        Choose your teams=>בחירת הקבוצות
+        Name each team, then its two players. Pick a marble for each player's color.=>תנו שם לכל קבוצה ולשני השחקנים שלה, ובחרו גולה בצבע של כל שחקן.
+        Enter two different team names, up to 20 characters each.=>הזינו שני שמות שונים לקבוצות, עד 20 תווים לכל שם.
+        Start match=>מתחילים לשחק
         LUDO 13 HISTORY=>היסטוריית לודו 13
         Choose who plays together=>בחירת השותפים לקבוצה
         Four players, two teams. Each team has eight heroes.=>ארבעה שחקנים, שתי קבוצות ושמונה גיבורים בכל קבוצה.
@@ -27,10 +40,6 @@ public final class HebrewMessages extends ListResourceBundle {
         Hero color=>צבע הגיבור
         Who plays?=>מי משחק?
         Teammate=>שותף לקבוצה
-        Person=>אדם
-        Computer (easy)=>מחשב (קל)
-        Computer (medium)=>מחשב (בינוני)
-        Computer (hard)=>מחשב (קשה)
         TEAM 1=>קבוצה 1
         TEAM 2=>קבוצה 2
         Choosing a teammate pairs both players. Picking a used color swaps colors.=>בחירת שותף מחברת אתכם לקבוצה. בחירת צבע תפוס מחליפה בין הצבעים.
@@ -199,6 +208,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Cheetah Ludo — Capture Lab=>צ׳יטה לודו — מעבדת לכידות
         LOCAL MULTIPLAYER  /  2–4 PLAYERS=>משחק מקומי ל־2–4 שחקנים
         Race your rivals to Home.=>התחרו על ההגעה הביתה.
+        Welcome to the Ludo game!=>ברוכים הבאים למשחק הלודו!
         NEW GAME=>משחק חדש
         Choose a board and set up your match=>בחרו לוח והגדירו את המשחק
         GAME HISTORY=>היסטוריית משחקים
@@ -587,6 +597,8 @@ public final class HebrewMessages extends ListResourceBundle {
         Opponent die: {0}\\nChoose a red highlighted opponent piece on the board.=>תוצאת קוביית היריב: {0}\\nבחרו בלוח כלי יריב שמודגש באדום.
         Opponent die: {0}\\nAI is choosing an opponent piece.=>תוצאת קוביית היריב: {0}\\nהמחשב בוחר כלי של יריב.
         Opponent die: {0}\\nNo eligible opponent piece. Surprise canceled.=>תוצאת קוביית היריב: {0}\\nאין כלי יריב מתאים. ההפתעה בוטלה.
+        Roll the die to move an opponent's piece backward.=>הטילו את הקובייה כדי להזיז כלי של יריב אחורה.
+        Roll the die to push the cheetah back.=>הטילו את הקובייה כדי להרחיק את הצ׳יטה אחורה.
         Surprise: Direct finish! Piece {0} reached HOME.=>הפתעה: הגעה מיידית! כלי {0} הגיע הביתה.
         Surprise: Piece {0} returned to the castle!=>הפתעה: כלי {0} חזר לטירה!
         Surprise: {0} squares backward.=>הפתעה: חזרה של {0} משבצות.
@@ -751,10 +763,9 @@ public final class HebrewMessages extends ListResourceBundle {
         The credential check could not complete.=>בדיקת פרטי האימות לא הושלמה.
         No login attempts in this period.=>אין ניסיונות כניסה בתקופה זו.
         Security activity could not be read.=>לא ניתן לקרוא את פעילות האבטחה.
-        Human Player=>שחקן אנושי
-        Easy AI=>מחשב קל
-        Medium AI=>מחשב בינוני
-        Hard AI=>מחשב קשה
+        Computer: Easy=>מחשב: קל
+        Computer: Medium=>מחשב: בינוני
+        Computer: Hard=>מחשב: קשה
         Player {0} control=>סוג שליטה לשחקן {0}
         AI is thinking…=>המחשב חושב…
         AI is choosing an opponent piece.=>המחשב בוחר כלי של יריב.
@@ -938,6 +949,7 @@ public final class HebrewMessages extends ListResourceBundle {
         {0}'s heroes Home: {1}/4=>הגיבורים של {0} בבית: {1}/4
         Matches against the cheetah are not saved in the history yet.=>משחקים נגד הצ׳יטה עדיין לא נשמרים בהיסטוריה.
         The cheetah caught {0}'s piece {1}. Hearts left: {2}.=>הצ׳יטה תפסה את כלי {1} של {0}. נשארו לבבות: {2}.
+        Die result: {0}\\n{1}=>תוצאת הקובייה: {0}\\n{1t}
         Surprise: The cheetah stays where it is.=>הפתעה: הצ׳יטה נשארת במקומה.
         Surprise: The cheetah goes back one square!=>הפתעה: הצ׳יטה חוזרת משבצת אחת לאחור!
         Surprise: The cheetah goes back {0} squares!=>הפתעה: הצ׳יטה חוזרת {0} משבצות לאחור!

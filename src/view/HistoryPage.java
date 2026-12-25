@@ -47,7 +47,7 @@ public final class HistoryPage extends UiKit.GradientPage {
         JButton exp=Theme.button("EXPORT CSV ↗",true);exp.addActionListener(e->{
             int selected=mode.getSelectedIndex();
             if(selected==1){
-                int choice=JOptionPane.showOptionDialog(this,Messages.get("Choose export"),Messages.get("EXPORT CSV ↗"),JOptionPane.DEFAULT_OPTION,JOptionPane.PLAIN_MESSAGE,null,new String[]{Messages.get("Regular CSV"),Messages.get("Team CSV")},null);
+                int choice=Dialogs.choose(this,"Choose export","EXPORT CSV ↗","Regular CSV","Team CSV");
                 if(choice<0)return;
                 selected=choice*2;
             }

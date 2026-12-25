@@ -170,19 +170,19 @@ final class FirstPlayPractice extends JPanel {
     return root;
   }
 
+  /** The lesson fills the game window; the back arrow of the page leaves it. */
   static void open(Window owner) {
-    JDialog dialog =
-        new JDialog(
-            owner, Messages.get("Learn by playing · LUDO 13"), Dialog.ModalityType.APPLICATION_MODAL);
-    dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-    dialog.setContentPane(content(new FirstPlayPractice(dialog::dispose)));
-    Messages.refresh(dialog.getRootPane()); // current language and reading direction; the board stays left to right
-    dialog.pack();
-    Rectangle work = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-    dialog.setSize(
-        Math.min(dialog.getWidth(), work.width), Math.min(dialog.getHeight(), work.height));
-    dialog.setLocationRelativeTo(owner);
-    dialog.setVisible(true);
+    var page = GameDialog.page(owner, "Learn by playing · LUDO 13");
+    page.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+    page.getRootPane()
+        .registerKeyboardAction(
+            event -> page.goBack(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    var lesson = new FirstPlayPractice(page::dispose);
+    lesson.close.setVisible(false);
+    GlobalHeader.install(page, content(lesson));
+    page.pack();
+    page.setLocationRelativeTo(owner);
+    page.setVisible(true);
   }
 
   private void reset() {

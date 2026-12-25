@@ -13,10 +13,14 @@ public final class UiKit {
     public enum Kind { GOLD, BLUE, DARK, GREEN, RED }
 
     public static class GradientPage extends JPanel {
-        public GradientPage(LayoutManager layout){super(layout);setOpaque(false);}
+        private final boolean scenic;
+        public GradientPage(LayoutManager layout){this(layout,false);}
+        /** @param scenic shows the savanna itself; other pages have text on it, so there it lies behind a light veil */
+        GradientPage(LayoutManager layout,boolean scenic){super(layout);this.scenic=scenic;setOpaque(false);}
         @Override protected void paintComponent(Graphics g){
+            if(getClientProperty(GameDialog.BARE)!=null)return;
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            d.setPaint(new GradientPaint(0,0,PAGE_TOP.color(),getWidth(),getHeight(),PAGE_BOTTOM.color()));d.fillRect(0,0,getWidth(),getHeight());
+            if(scenic)Savanna.paint(d,getWidth(),getHeight(),0);else Savanna.paintVeiled(d,getWidth(),getHeight());
             d.dispose();
             super.paintComponent(g);
         }
@@ -27,10 +31,17 @@ public final class UiKit {
         public GlassCard(LayoutManager layout,int arc){super(layout);this.arc=arc;setOpaque(false);}
         @Override protected void paintComponent(Graphics g){
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            d.setColor(SHADOW.color());d.fillRoundRect(1,4,getWidth()-3,getHeight()-6,arc,arc);
-            d.setColor(SURFACE.color());d.fillRoundRect(1,1,getWidth()-3,getHeight()-5,arc,arc);
-            d.setColor(BORDER.color());d.setStroke(new BasicStroke(1f));d.drawRoundRect(1,1,getWidth()-3,getHeight()-5,arc,arc);
+            frame(d,0,0,getWidth(),getHeight(),arc,3,BORDER.color(),SURFACE.color());
             d.dispose();super.paintComponent(g);
+        }
+    }
+    /** The frame of every card and button: a dark outline, a coloured edge and the fill, as thick as pixel art. */
+    static void frame(Graphics2D g,double x,double y,double w,double h,double arc,double edge,Color border,Color fill){
+        double[] inset={0,2,2+edge};
+        Color[] color={OUTLINE.color(),border,fill};
+        for(int i=0;i<3;i++){
+            double in=inset[i], corner=Math.max(2,arc-in);
+            g.setColor(color[i]);g.fill(new RoundRectangle2D.Double(x+in,y+in,w-2*in,h-2*in,corner,corner));
         }
     }
     public static class GlowButton extends JButton {
@@ -42,7 +53,7 @@ public final class UiKit {
             repaint();
         }
         private boolean isPrimary(){return active || kind==Kind.GOLD || kind==Kind.GREEN;}
-        private void updateTextColor(){Theme.foreground(this,isPrimary()?ON_PRIMARY:TEXT);}
+        private void updateTextColor(){Theme.foreground(this,isPrimary()?ON_PRIMARY:ON_BUTTON);}
         public GlowButton(String text,Kind kind){
             super();Messages.set(this,text);this.kind=kind;setFont(Theme.font(13,Font.BOLD));setOpaque(false);setBorderPainted(false);
             setContentAreaFilled(false);setFocusPainted(false);setRolloverEnabled(true);updateTextColor();
@@ -67,20 +78,16 @@ public final class UiKit {
     }
     static void paintButton(Graphics2D g, JButton button, boolean primary, boolean destructive, float hover) {
         int w = button.getWidth(), h = button.getHeight();
-        Color base = (primary ? PRIMARY : SECONDARY).color();
-        Color highlight = primary ? Theme.blend(base, Color.WHITE, .24f) : Theme.blend(base, BORDER.color(), .55f);
+        Color base = (primary ? PRIMARY : BUTTON).color();
+        Color highlight = primary ? Theme.blend(base, Color.WHITE, .14f) : Theme.blend(base, BUTTON_EDGE.color(), .45f);
         Color fill = button.isEnabled() ? Theme.blend(base, highlight, hover) : SURFACE.color();
         if (button.getModel().isPressed() && button.getModel().isArmed()) fill = fill.darker();
         Color border = destructive && button.isEnabled() ? DANGER.color()
-                : primary && button.isEnabled() ? ACCENT.color() : Theme.blend(BORDER.color(), ACCENT.color(), hover * .5f);
-        Shape shape = new RoundRectangle2D.Float(2, 2, w - 5, h - 5, 15, 15);
-        g.setColor(fill);
-        g.fill(shape);
-        g.setColor(border);
-        g.draw(shape);
+                : !button.isEnabled() ? BORDER.color() : (primary ? PRIMARY_EDGE : BUTTON_EDGE).color();
+        frame(g, 0, 0, w, h, 16, h < 38 ? 1.5 : 2.5, border, fill);
         if (button.hasFocus()) {
-            g.setColor((primary ? ON_PRIMARY : ACCENT).color());
-            g.drawRoundRect(5, 5, w - 11, h - 11, 12, 12);
+            g.setColor((primary ? ON_PRIMARY : ON_BUTTON).color());
+            g.drawRoundRect(6, 6, w - 13, h - 13, 8, 8);
         }
     }
 
@@ -113,7 +120,7 @@ public final class UiKit {
     }
     /** @param dismissUnread closes after this long without a key, a click or a mouse movement; 0 waits for the button */
     static void notice(JFrame owner,String title,String headline,String message,String closeLabel,int dismissAfter,int dismissUnread){
-        JDialog dialog=new JDialog(owner,title,true);
+        GameDialog dialog=new GameDialog(owner,title);
         GradientPage root=new GradientPage(new BorderLayout(0,18));
         root.setBorder(new EmptyBorder(22,25,22,25));
         root.add(UiKit.title(headline,22),BorderLayout.NORTH);
@@ -134,7 +141,7 @@ public final class UiKit {
         try { dialog.setVisible(true); } finally { timer.stop(); unread.stop(); stopListening.run(); }
     }
     public static boolean confirm(JFrame owner,String title,String headline,String message,String positive){
-        JDialog dialog=new JDialog(owner,title,true);final boolean[] confirmed={false};
+        GameDialog dialog=new GameDialog(owner,title);final boolean[] confirmed={false};
         GradientPage root=new GradientPage(new BorderLayout(0,18));
         root.setBorder(new EmptyBorder(24,26,22,26));
         root.add(UiKit.title(headline,21),BorderLayout.NORTH);

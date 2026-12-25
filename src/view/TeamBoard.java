@@ -5,6 +5,7 @@ import java.util.List;
 import javax.swing.*;
 import model.*;
 
+/** The screen of the 2 vs 2 match, in royal blue and gold (see Theme.isDeluxe). */
 final class TeamBoard extends UiKit.GradientPage {
   final BoardPanel board = new BoardPanel();
   final JLabel turn = Theme.label("", 22, Font.BOLD, Theme.Tone.ACCENT),
@@ -48,8 +49,13 @@ final class TeamBoard extends UiKit.GradientPage {
     return Messages.isHebrew() ? he : en;
   }
 
+  /** The name of a team, or "Team 1" when the players gave it none. */
+  static String team(int number, String name) {
+    return name.isEmpty() ? t("Team ", "קבוצה ") + number : name;
+  }
+
   TeamBoard() {
-    super(new BorderLayout(10, 8));
+    super(new BorderLayout(10, 8), true);
     setBorder(BorderFactory.createEmptyBorder(8, 14, 12, 14));
   }
 
@@ -80,7 +86,10 @@ final class TeamBoard extends UiKit.GradientPage {
     button(actions, "Settings", mode::settings);
     button(actions, "Pause [Esc]", mode::pause);
     button(actions, "Save & exit", mode::leave);
-    bar.add(UiKit.goldLabel("LUDO 13   /   2 × 2"), BorderLayout.LINE_START);
+    JPanel name = UiKit.transparent(new BorderLayout(12, 0));
+    name.add(UiKit.goldLabel("LUDO 13   /   2 × 2"), BorderLayout.LINE_START);
+    name.add(new JackarooArt.Mark(), BorderLayout.CENTER);
+    bar.add(name, BorderLayout.LINE_START);
     bar.add(last);
     bar.add(actions, BorderLayout.LINE_END);
     add(bar, BorderLayout.NORTH);
@@ -133,7 +142,7 @@ final class TeamBoard extends UiKit.GradientPage {
     p.add(b);
   }
 
-  void renderTactical(int team, GameSession s, String text, boolean enabled) {
+  void renderTactical(String team, GameSession s, String text, boolean enabled) {
     board.setSession(s);
     if (FamilySettings.reduced) board.cancelHop();
     Messages.bind(
@@ -143,7 +152,6 @@ final class TeamBoard extends UiKit.GradientPage {
         t("Turn ", "תור ")
             + s.turn()
             + " · "
-            + t("Team ", "קבוצה ")
             + team
             + " · "
             + Messages.get(s.current().color().label());

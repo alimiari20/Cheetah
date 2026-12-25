@@ -76,6 +76,7 @@ public final class Main {
                 controller.start();
                 frame.toFront();
                 frame.requestFocus();
+                SwingUtilities.invokeLater(frame::showWelcome);
                 System.out.println("Cheetah Ludo Swing launched successfully.");
                 if (bankNotice != null) {
                     Dialogs.showMessageDialog(frame, bankNotice, "Question bank", JOptionPane.WARNING_MESSAGE);

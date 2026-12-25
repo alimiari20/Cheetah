@@ -17,40 +17,7 @@ class MovementPriorityRegressionTest {
     private final GameEngine engine = new GameEngine(new BoardRepository());
 
     @ParameterizedTest
-    @EnumSource(value = Difficulty.class, names = "HARD")
-    void hardUltraBoostSixRetainsCastleExitPriority(Difficulty difficulty) {
-        var game = game(difficulty, RED);
-        var board = game.board();
-        int block = placeMovementBlock(game, 2, false);
-        var die = engine.roll(game, dice(6));
-        var full = Set.of("red-1", "red-2", "red-3");
-        assertEquals(full, game.legalPieceIds());
-        assertTrue(die.ultraBoost());
-        assertEquals(6, die.movement());
-        assertEquals(1, game.pendingExtraRolls());
-
-        var before = snapshot(game);
-        assertThrows(IllegalArgumentException.class, () -> engine.move(game, "red-0"));
-        assertEquals(before, snapshot(game));
-
-        for (var level : List.of(AiLevel.EASY, AiLevel.MEDIUM, AiLevel.HARD)) {
-            assertTrue(full.contains(AiMoveStrategy.forLevel(level).choose(engine, game, new Random(7))));
-            assertEquals(before, snapshot(game), "AI selection must be read-only");
-        }
-
-        var exit = engine.move(game, "red-1");
-        assertEquals(board.start(RED), exit.squareId());
-        assertEquals(0, game.findPiece("red-1").pathIndex());
-        assertEquals(block - 2, game.findPiece("red-0").pathIndex());
-        assertEquals(1, game.pendingExtraRolls());
-        engine.completeMove(game);
-        assertEquals(RED, game.current().color());
-        assertEquals(GameSession.Phase.ROLL, game.phase());
-        assertEquals(0, game.pendingExtraRolls(), "The queued bonus is now the available roll");
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = Difficulty.class, names = {"EASY", "MEDIUM"})
+    @EnumSource(Difficulty.class)
     void sixOffersBothCastleExitAndPartialMovementAndEitherPreservesTheBonus(Difficulty difficulty) {
         for (String selection : List.of("red-0", "red-1")) {
             var game = game(difficulty, RED);
@@ -93,7 +60,7 @@ class MovementPriorityRegressionTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Difficulty.class, names = {"EASY", "MEDIUM"})
+    @EnumSource(Difficulty.class)
     void sixOffersMultipleCastleAndPartialTargets(Difficulty difficulty) {
         var game = game(difficulty, RED);
         int block = placeMovementBlock(game, 2, false);
@@ -103,6 +70,61 @@ class MovementPriorityRegressionTest {
         assertEquals(Set.of("red-0", "red-1", "red-2", "red-3"), game.legalPieceIds());
         assertEquals(2, engine.move(game, "red-1").steps());
         assertEquals(block - 1, game.findPiece("red-1").pathIndex());
+    }
+
+    /** A surprise UltraBoost roll gives the same choice, with any multiplier that moves the piece. */
+    @ParameterizedTest
+    @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
+    void ultraBoostSixWithALargeMultiplierOffersTheSameChoice(Difficulty difficulty) {
+        for (String selection : List.of("red-0", "red-1")) {
+            var game = game(difficulty, RED);
+            int block = placeMovementBlock(game, 2, true);
+            game.scheduleUltraBoost();
+            var die = engine.roll(game, dice(6, 4));
+            assertTrue(die.ultraBoost());
+            assertEquals(18, die.movement());
+            assertEquals(Set.of("red-0", "red-1", "red-2", "red-3"), game.legalPieceIds());
+            engine.move(game, selection);
+            assertEquals(selection.equals("red-0") ? block - 1 : block - 2, game.findPiece("red-0").pathIndex());
+            assertEquals(selection.equals("red-1") ? 0 : -1, game.findPiece("red-1").pathIndex());
+            assertEquals(1, game.pendingExtraRolls());
+        }
+    }
+
+    /** With a zero multiplier the stuck piece cannot move at all, so only the castle exit is offered. */
+    @ParameterizedTest
+    @EnumSource(value = Difficulty.class, names = {"MEDIUM", "HARD"})
+    void zeroMultiplierSixOffersOnlyTheCastleExit(Difficulty difficulty) {
+        var game = game(difficulty, RED);
+        placeMovementBlock(game, 2, false);
+        assertEquals(0, engine.roll(game, dice(6, 1)).movement());
+        assertEquals(Set.of("red-1", "red-2", "red-3"), game.legalPieceIds());
+    }
+
+    /** Every six without a legal move earns another roll; the third six in a row ends the turn. */
+    @ParameterizedTest
+    @EnumSource(Difficulty.class)
+    void secondSixWithoutALegalMoveEarnsAnotherRollAndTheThirdEndsTheTurn(Difficulty difficulty) {
+        for (int thirdRoll : List.of(1, 6)) {
+            var game = game(difficulty, RED);
+            String start = game.board().start(RED);
+            place(game, "blue-0", BLUE, start);
+            place(game, "blue-1", BLUE, start);
+            int turn = game.turn();
+            for (int six = 1; six <= 2; six++) {
+                engine.roll(game, dice(6, 1));
+                assertTrue(game.legalPieceIds().isEmpty());
+                engine.pass(game);
+                assertEquals(RED, game.current().color(), "Another roll after six number " + six);
+                assertEquals(turn, game.turn());
+                assertEquals(GameSession.Phase.ROLL, game.phase());
+            }
+            engine.roll(game, dice(thirdRoll, 1));
+            if (thirdRoll != 6) engine.pass(game);
+            assertEquals(BLUE, game.current().color());
+            assertEquals(turn + 1, game.turn());
+            assertEquals(0, game.pendingExtraRolls());
+        }
     }
 
     @ParameterizedTest
@@ -326,10 +348,14 @@ class MovementPriorityRegressionTest {
     }
 
     private static Random dice(int face) {
+        return dice(face, 2);
+    }
+
+    private static Random dice(int face, int special) {
         return new Random() {
             private int draws;
             @Override public int nextInt(int bound) {
-                return draws++ == 0 ? face - 1 : 1;
+                return (draws++ == 0 ? face : special) - 1;
             }
         };
     }

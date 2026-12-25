@@ -4,7 +4,7 @@ import java.util.Random;
 import java.util.concurrent.*;
 import javax.sound.sampled.*;
 
-/** Original synthesized effects and optional ambient music; no external assets or dependencies. */
+/** Synthesized effects, two spoken lines (see spoken-lines.txt) and optional ambient music; no dependencies. */
 final class D13Soundscape implements AutoCloseable {
   enum Cue {
     ROLL,
@@ -15,7 +15,9 @@ final class D13Soundscape implements AutoCloseable {
     SKIP,
     WIN,
     CAUTION,
-    DANGER
+    DANGER,
+    WELCOME,
+    CHEETAH
   }
 
   static final int RATE = 22050;
@@ -29,7 +31,7 @@ final class D13Soundscape implements AutoCloseable {
           });
   private volatile boolean enabled = true, musicEnabled = false, closed = false;
   private volatile Clip music;
-  private volatile boolean unavailable;
+  private volatile int hushes;
 
   void setEnabled(boolean on) {
     enabled = on;
@@ -37,20 +39,27 @@ final class D13Soundscape implements AutoCloseable {
 
   void cue(Cue cue) {
     if (closed || !enabled) return;
-    if (unavailable) return;
+    int asked = hushes;
     worker.execute(
         () -> {
-          if (closed || !enabled) return;
+          if (closed || !enabled || asked != hushes) return;
           byte[] pcm = render(cue);
           try (SourceDataLine line = AudioSystem.getSourceDataLine(FORMAT)) {
-            line.open(FORMAT, 4096);
+            line.open(FORMAT, 16384);
             line.start();
-            line.write(pcm, 0, pcm.length);
-            line.drain();
-          } catch (Exception ex) {
-            unavailable = true;
+            for (int at = 0; at < pcm.length && asked == hushes; at += 2048)
+              line.write(pcm, at, Math.min(2048, pcm.length - at));
+            if (asked == hushes) line.drain();
+            else line.flush();
+          } catch (Exception | LinkageError silent) {
+            // no sound now, for example no speaker yet; the next effect tries again
           }
         });
+  }
+
+  /** Ends the effects that were asked for until now, also the one that is being played. */
+  void hush() {
+    hushes++;
   }
 
   void setMusic(boolean on) {
@@ -88,6 +97,8 @@ final class D13Soundscape implements AutoCloseable {
           case WIN -> 1.7;
           case CAUTION -> .42;
           case DANGER -> .62;
+          case WELCOME -> GREETING_AT + 1.9;
+          case CHEETAH -> LINE_AT + 1.4;
         };
     double[] a = new double[(int) (RATE * duration)];
     switch (cue) {
@@ -132,8 +143,56 @@ final class D13Soundscape implements AutoCloseable {
       case DANGER -> {
         for (int i = 0; i < 3; i++) tone(a, i * .18, i == 2 ? .26 : .16, i == 1 ? 698 : 932, .20);
       }
+      case WELCOME -> {
+        // a loudspeaker that was asleep swallows the first moment, so nothing important plays there
+        double[] notes = {523, 659, 784, 1047};
+        for (int i = 0; i < notes.length; i++) tone(a, .3 + i * .13, .5, notes[i], .24);
+        for (double note : new double[] {523, 784, 1047}) tone(a, GREETING_AT + .1, 1.7, note, .025);
+        recording(a, GREETING_AT, "welcome-to-ludo.wav");
+      }
+      case CHEETAH -> {
+        growl(a, .05, 1.45, .5);
+        recording(a, LINE_AT, "try-to-beat-me.wav");
+      }
     }
     return pcm(a);
+  }
+
+  /** When the greeting is spoken, in seconds after its melody starts. */
+  static final double GREETING_AT = 1.05;
+  /** When the cheetah speaks, in seconds after it starts to growl. */
+  static final double LINE_AT = 1.75;
+
+  /** A deep growl that swells and falls: a rough voice, a rattle about 26 times a second, and breath. */
+  private static void growl(double[] a, double start, double length, double volume) {
+    Random r = new Random(5);
+    int off = (int) (start * RATE), n = (int) (length * RATE);
+    double phase = 0, rattle = 0, breath = 0, wobble = 0;
+    for (int i = 0; i < n && i + off < a.length; i++) {
+      double at = i / (double) n;
+      wobble += (r.nextDouble() * 2 - 1 - wobble) * .002;
+      phase += (78 + 34 * Math.sin(Math.PI * at) + 260 * wobble) / RATE;
+      rattle += (26 + 60 * wobble) / RATE;
+      breath += (r.nextDouble() * 2 - 1 - breath) * .16;
+      double voice = 0;
+      for (int k = 1; k <= 9; k++) voice += Math.sin(2 * Math.PI * k * phase + k * k) / Math.pow(k, .7);
+      double pulse = .35 + .65 * Math.pow(.5 + .5 * Math.sin(2 * Math.PI * rattle), 2);
+      double swell = Math.min(1, at / .18) * Math.min(1, (1 - at) / .35);
+      a[i + off] += volume * swell * pulse * Math.tanh(.7 * voice + 1.6 * breath);
+    }
+  }
+
+  /** A recording that belongs to the game: 16 bit, mono, at RATE. Without it the rest of the effect still plays. */
+  private static void recording(double[] a, double start, String name) {
+    try (var file = D13Soundscape.class.getResourceAsStream(name);
+        var in = AudioSystem.getAudioInputStream(new java.io.BufferedInputStream(file))) {
+      byte[] pcm = in.readAllBytes();
+      int off = (int) (start * RATE);
+      for (int i = 0; i < pcm.length / 2 && i + off < a.length; i++)
+        a[i + off] += (short) (pcm[2 * i] & 0xFF | pcm[2 * i + 1] << 8) / 32768.0;
+    } catch (Exception missing) {
+      // the growl and the words on the screen remain
+    }
   }
 
   static byte[] ambient() {
