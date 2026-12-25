@@ -183,8 +183,11 @@ final class HebrewAudit {
   private void combo(String screen, JComboBox box) {
     ListCellRenderer renderer = box.getRenderer();
     JList list = new JList();
-    for (int i = 0; i < box.getItemCount(); i++)
+    for (int i = 0; i < box.getItemCount(); i++) {
+      // Folder names come from the operating system (Desktop, This PC), not from the game.
+      if (box.getItemAt(i) instanceof java.io.File) continue;
       rendered(screen, "combo", renderer.getListCellRendererComponent(list, box.getItemAt(i), i, false, false));
+    }
   }
 
   @SuppressWarnings({"unchecked", "rawtypes"})

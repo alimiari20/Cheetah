@@ -70,8 +70,11 @@ public final class QuestionDialog {
             untranslated.setText(missing ? Messages.get(NO_TRANSLATION) : "");
             untranslated.setVisible(missing);
         });
-        heading.add(untranslated);
-        root.add(heading,BorderLayout.NORTH);
+        // BorderLayout gives a hidden notice no space; a GridLayout row would still take height from the answers.
+        JPanel top=UiKit.transparent(new BorderLayout(0,2));
+        top.add(heading,BorderLayout.CENTER);
+        top.add(untranslated,BorderLayout.SOUTH);
+        root.add(top,BorderLayout.NORTH);
         JPanel center=new UiKit.GlassCard(new BorderLayout(0,9));center.setBorder(new EmptyBorder(12,16,14,16));
         JTextArea prompt=UiKit.area(question.text(),2);prompt.setEditable(false);prompt.setFocusable(false);   // at least two lines; a longer question grows the box
         Messages.bind(prompt, () -> {
