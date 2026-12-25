@@ -2,6 +2,7 @@ package storage;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -48,10 +49,25 @@ public final class HeldFile implements AutoCloseable {
 
     private static List<String> lock(boolean on, Path file) {
         if (OS.MAC.isCurrentOs()) return List.of("chflags", on ? "uchg" : "nouchg", file.toString());
+        return asAdministrator("chattr", on ? "+i" : "-i", file.toString());
+    }
+
+    /** Gives the file to a user of the system; false when only an administrator may do that. */
+    public static boolean giveToAnotherUser(Path file) throws Exception {
+        if (!OS.WINDOWS.isCurrentOs()) return run(asAdministrator("chown", "daemon", file.toString()));
+        try {
+            Files.setOwner(file, file.getFileSystem().getUserPrincipalLookupService().lookupPrincipalByName("SYSTEM"));
+            return true;
+        } catch (IOException refused) {
+            return false;
+        }
+    }
+
+    private static List<String> asAdministrator(String... words) {
         var command = new ArrayList<String>();
-        // GitHub's Linux computers allow this without a password; nobody else is asked for one
+        // GitHub's computers allow this without a password; nobody else is asked for one
         if (System.getenv("CI") != null && !"root".equals(System.getProperty("user.name"))) command.addAll(List.of("sudo", "-n"));
-        command.addAll(List.of("chattr", on ? "+i" : "-i", file.toString()));
+        command.addAll(List.of(words));
         return command;
     }
 

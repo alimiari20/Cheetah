@@ -21,15 +21,16 @@ The badges show the state of the main branch. These checks run on a clean comput
 
 | Check | Result on 25 December 2026 | On GitHub |
 |---|---|---|
-| Automatic tests (JUnit 5) | 2,529 tests, 0 failed | A failed test turns the run red |
+| Automatic tests (JUnit 5) | 2,534 tests, 0 failed | A failed test turns the run red |
 | Code coverage (JaCoCo) | 94.4% of the lines, 82.4% of the branches | Under 92% of the lines turns the run red |
 | Mutation test of the game rules (PIT) | 1,133 of 1,172 planted mistakes caught | Under 95% caught turns the run red |
-| Static analysis (SpotBugs and FindSecBugs) | 285 findings: 4 high, 161 medium, 120 low; the high ones were read and are harmless | A new high-priority finding turns the run red |
+| Static analysis (SpotBugs and FindSecBugs) | 286 findings: 4 high, 162 medium, 120 low; the high ones were read and are harmless | A new high-priority finding turns the run red |
 | MVC layers (ArchUnit) | 11 tests, no departure from the layers | A departure turns the run red |
 | Desktop and question-model programs (Ant) | The programs of the `test` folder | A failed program turns the run red |
 | Windows and Mac | The same tests on both | Each has its own badge |
 
 - The static analysis led to a real bug: on a computer set to Arabic, LAST MOVES lost the names of the players. It is fixed, and [ArabicComputerTest](test-junit/view/ArabicComputerTest.java) guards it.
+- The Windows run led to another one: a player who ran the game as administrator could not open the questions or the saved games. It is fixed, and [FileOwnerTest](test-junit/model/FileOwnerTest.java) guards it.
 - [ArchitectureTest](test-junit/com/cheetahludo/ArchitectureTest.java) checks that the rules of the game know no screen, that only the database layer speaks SQL, and that every screen stays in the view.
 
 Run them yourself:
