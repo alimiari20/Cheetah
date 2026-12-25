@@ -526,14 +526,14 @@ public final class GameSession implements GameSubject {
     boolean consumeSkippedTurn(PlayerColor color) { return skips.remove(color); }
     List<PlayerColor> mutableRanking() { return ranking; }
     void record(String action) {
-        events.add(String.format("#%02d  %s", turn, action));
+        events.add(String.format(Locale.ROOT, "#%02d  %s", turn, action));
         if (events.size() > 120) events.remove(0);
         status = action;
         if (replayObserver != null) replayObserver.accept(action);
     }
     /** Adds a line to the move history and the replay that is not a game action, so the status stays as it was. */
     public void note(String text) {
-        events.add(String.format("#%02d  %s", turn, text));
+        events.add(String.format(Locale.ROOT, "#%02d  %s", turn, text));
         if (events.size() > 120) events.remove(0);
         if (replayObserver != null) replayObserver.accept(text);
     }

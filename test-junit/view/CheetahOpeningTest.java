@@ -92,6 +92,48 @@ class CheetahOpeningTest {
         });
     }
 
+    /** The match opens blue and turns orange behind the cheetah; with reduced motion nothing moves, so it is orange at once. */
+    @Test
+    void theUsualLookIsShownUntilTheCheetahHasPassed() throws Exception {
+        for (boolean reduced : new boolean[]{false, true}) SwingUtilities.invokeAndWait(() -> {
+            Accessibility.set(Accessibility.Option.REDUCE_MOTION, reduced);
+            frame.showMainMenu();
+            frame.render(match(true));
+            frame.showGame();
+            int orange = pixel();
+            Theme.setSunset(false);
+            int blue = pixel();
+            Theme.setSunset(true);
+            assertNotEquals(blue, orange);
+            frame.showCheetahOpening();
+            assertTrue(Theme.isSunset(), "the match itself is orange already");
+            assertTrue(difference(shaded(reduced ? orange : blue), pixel()) < 12);
+            opening().close();
+            assertEquals(orange, pixel());
+        });
+    }
+
+    /** The opening darkens the match under it a little. */
+    private static int shaded(int color) {
+        return Theme.blend(new java.awt.Color(color), new java.awt.Color(20, 6, 2), 120 / 255f).getRGB();
+    }
+
+    private static int difference(int first, int second) {
+        int sum = 0;
+        for (int shift : new int[]{0, 8, 16}) sum += Math.abs((first >> shift & 0xFF) - (second >> shift & 0xFF));
+        return sum;
+    }
+
+    /** The colour of the header line on the right, where the cheetah comes last. */
+    private int pixel() {
+        var pane = frame.getLayeredPane();
+        var image = new java.awt.image.BufferedImage(pane.getWidth(), pane.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        pane.paint(graphics);
+        graphics.dispose();
+        return image.getRGB(pane.getWidth() - 3, 3);
+    }
+
     @Test
     void itLeavesByItselfAlsoWithReducedMotion() throws Exception {
         for (boolean reduced : new boolean[]{false, true}) {

@@ -1,6 +1,6 @@
 The spoken lines of the game, 22050 Hz, 16 bit, mono:
   welcome-to-ludo.wav   "Welcome to the Ludo game!"   voice af_heart
-  try-to-beat-me.wav    "Try to beat me!"             voice am_fenrir, slightly lowered
+  try-to-beat-me.wav    a mocking laugh, then "Try to beat me!"
 
 Made for this game with the Kokoro text-to-speech model (kokoro-v1.0).
 The Kokoro model is available under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

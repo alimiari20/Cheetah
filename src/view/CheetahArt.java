@@ -6,15 +6,13 @@ import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.Map;
 import javax.swing.Icon;
-import javax.swing.JComponent;
 
-/** The drawings of the team mode in the pixel style of the heroes: the cheetah and the hearts of the team. */
+/** The drawings of the team mode in the pixel style of the heroes: the cheetah. */
 final class CheetahArt {
     private static final int COLUMNS=36, ROWS=27;
     private static final BufferedImage CHEETAH=new Sketch().image(0);
     /** One stride, picture by picture: its legs swing apart, pass under the body and swing the other way. */
     private static final BufferedImage[] STRIDE={new Sketch().image(1),CHEETAH,new Sketch().image(-1),CHEETAH};
-    private static final String[] HEART={".XX.XX.","XWXXXXX","XXXXXXX",".XXXXX.","..XXX..","...X..."};
     static final Color FORECAST=new Color(214,69,20);
 
     private CheetahArt() {}
@@ -46,31 +44,6 @@ final class CheetahArt {
                 paint((Graphics2D)g,x+width/2.0,y+getIconHeight()*.55,width);
             }
         };
-    }
-
-    /** The hearts of the team: the full ones first in reading order, then the lost ones as empty shapes. */
-    static final class Hearts extends JComponent {
-        private int left, total=1;
-        Hearts(int height) { setPreferredSize(new Dimension(100,height)); }
-        void set(int left,int total) { this.left=left; this.total=Math.max(1,total); repaint(); }
-        @Override protected void paintComponent(Graphics g) {
-            Graphics2D d=(Graphics2D)g.create();
-            double slot=Math.min(getWidth()/(double)total,getHeight()*1.3);
-            int pixel=Math.max(1,(int)Math.min((slot-2)/HEART[0].length(),getHeight()/(double)HEART.length));
-            int width=pixel*HEART[0].length(), top=(getHeight()-pixel*HEART.length)/2;
-            double start=(getWidth()-slot*total)/2;
-            boolean ltr=getComponentOrientation().isLeftToRight();
-            for(int i=0;i<total;i++) {
-                int at=ltr?i:total-1-i, x=(int)Math.round(start+at*slot+(slot-width)/2);
-                for(int row=0;row<HEART.length;row++) for(int column=0;column<HEART[row].length();column++) {
-                    char ch=HEART[row].charAt(column);
-                    if(ch=='.') continue;
-                    d.setColor(i>=left?Theme.blend(Theme.Tone.SURFACE.color(),Theme.Tone.BORDER.color(),.4f):ch=='W'?new Color(255,190,196):new Color(226,48,66));
-                    d.fillRect(x+column*pixel,top+row*pixel,pixel,pixel);
-                }
-            }
-            d.dispose();
-        }
     }
 
     /** Draws the cheetah once, box by box, and puts a dark outline around it. */

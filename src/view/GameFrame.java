@@ -13,6 +13,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.*;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -235,11 +236,25 @@ public final class GameFrame extends JFrame implements GameObserver {
         sounds.cue(D13Soundscape.Cue.WELCOME);
     }
     private CheetahOpening opening;
-    /** The start of a match against the cheetah: it walks over the screen and says "Try to beat me!". The match waits. */
+    /** A picture of the match in the blue look of the usual game. The opening shows it until the cheetah has run past. */
+    private java.awt.image.BufferedImage usualLook(){
+        JLayeredPane pane=getLayeredPane();
+        double scale=Math.max(1,getGraphicsConfiguration().getDefaultTransform().getScaleX());
+        var picture=new java.awt.image.BufferedImage((int)Math.ceil(pane.getWidth()*scale),(int)Math.ceil(pane.getHeight()*scale),
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
+        Graphics2D g=picture.createGraphics();
+        g.scale(scale,scale);
+        Theme.setSunset(false);
+        try { pane.paint(g); } finally { g.dispose();Theme.setSunset(true); }
+        return picture;
+    }
+    /** The start of a match against the cheetah: the look of the game changes behind it while it walks over the screen, and it says "Try to beat me!". The match waits. */
     public void showCheetahOpening(){
-        if(!isGameVisible() || isCheetahOpening())return;
-        opening=CheetahOpening.show(getLayeredPane(),()->{
+        if(!isGameVisible() || isCheetahOpening() || clockSession==null || clockSession.cheetah()==null)return;
+        cheetahStatus.away(!CheetahMedal.still());
+        opening=CheetahOpening.show(getLayeredPane(),clockSession.cheetah().lives(),this::usualLook,()->cheetahStatus.medalIn(getLayeredPane()),()->{
             opening=null;
+            cheetahStatus.away(false);
             sounds.hush();
             if(actions!=null)actions.gameAvailabilityChanged();   // a computer player may start now
         });
@@ -668,7 +683,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         previewPieceId = null;
         blockedPieceId = null;
         boardPanel.setSession(session);
-        Messages.set(turnCounter,"TURN  "+String.format("%02d",session.turn()));
+        Messages.set(turnCounter,"TURN  "+String.format(Locale.ROOT,"%02d",session.turn()));
         Player player=session.current();
         Messages.bind(turnLabel, () -> turnLabel.setText(turnText(player)));
         turnColour(player);
@@ -1020,7 +1035,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     static String clockText(java.time.Duration time){
         long seconds=Math.max(0,time.toSeconds());
         long h=seconds/3600,m=(seconds%3600)/60,sec=seconds%60;
-        return h>0?String.format("%d:%02d:%02d",h,m,sec):String.format("%02d:%02d",m,sec);
+        return h>0?String.format(Locale.ROOT,"%d:%02d:%02d",h,m,sec):String.format(Locale.ROOT,"%02d:%02d",m,sec);
     }
     /** The line under "GAME COMPLETED!": the level that was played and, when known, how long the game took. */
     static String matchSummary(GameSession session,String playTime){
@@ -1148,7 +1163,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private void showCountdown(){
         boolean timed=timerSession!=null;
         int seconds=(int)Math.ceil((TURN_SECONDS*1000L-turnElapsed)/1000.0);
-        String text=timed?"0:"+String.format("%02d",Math.max(0,seconds)):" ";
+        String text=timed?"0:"+String.format(Locale.ROOT,"%02d",Math.max(0,seconds)):" ";
         boolean hurry=timed && seconds<=10;
         if(hurry!=countdownHurry || !timed){countdownHurry=hurry;Theme.foreground(countdown,hurry?DANGER:ACCENT);}
         if(!text.equals(countdown.getText()))countdown.setText(text);
@@ -1350,7 +1365,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         board.add(UiKit.goldLabel("FINAL RANKINGS"),BorderLayout.NORTH);
         JPanel scores=UiKit.transparent(new GridLayout(session.ranking().size(),1,0,8));int rank=1;
         for(PlayerColor color:session.ranking()){
-            JLabel line=Theme.label("#"+rank+"     "+session.findPlayer(color).name()+"   •   "+color.label().toUpperCase()+
+            JLabel line=Theme.label("#"+rank+"     "+session.findPlayer(color).name()+"   •   "+color.label().toUpperCase(Locale.ROOT)+
                          (rank==1?"   ★ WINNER":rank==session.ranking().size()?"   ✖ LOSER":""),15,Font.BOLD,
                          rank==1?ACCENT:rank==session.ranking().size()?DANGER:TEXT);
             scores.add(line);rank++;
@@ -1380,36 +1395,41 @@ public final class GameFrame extends JFrame implements GameObserver {
         CheetahHunt cheetah=session.cheetah();
         boolean lost=cheetah.hasWon();
         JDialog dialog=new GameDialog(this,"CHEETAH LUDO  •  TEAM RESULT");
-        UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,16));
-        root.setBorder(new EmptyBorder(25,30,25,30));
-        JPanel title=UiKit.transparent(new GridLayout(3,1,0,6));
+        UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,10));
+        root.setBorder(new EmptyBorder(14,22,18,22));
+        JPanel title=UiKit.transparent(new GridLayout(2,1,0,2));
         title.add(UiKit.title(lost?"THE CHEETAH WON THIS TIME":"★  YOUR TEAM WON!  ★",27));
         title.add(UiKit.sub(lost?"The team has no hearts left. Try again together!":"All your heroes are Home. You won together!"));
-        title.add(UiKit.sub(matchSummary(session,clockText(session.playTime(java.time.Instant.now())))));
         root.add(title,BorderLayout.NORTH);
-        JPanel board=new UiKit.GlassCard(new BorderLayout(0,14));board.setBorder(new EmptyBorder(20,23,20,23));
-        JPanel top=UiKit.transparent(new BorderLayout(0,12));
-        JLabel picture=new JLabel(CheetahArt.icon(108));picture.setHorizontalAlignment(SwingConstants.CENTER);
-        CheetahArt.Hearts hearts=new CheetahArt.Hearts(24);hearts.set(cheetah.livesLeft(),cheetah.lives());
-        top.add(picture,BorderLayout.CENTER);top.add(hearts,BorderLayout.SOUTH);
-        board.add(top,BorderLayout.NORTH);
-        JPanel team=UiKit.transparent(new GridLayout(session.players().size(),1,0,4));
+        JPanel board=UiKit.transparent(new BorderLayout(0,10));
+        CheetahMedal medal=new CheetahMedal(176).lively(lost);medal.set(cheetah.livesLeft(),cheetah.lives());
+        JLabel hearts=Theme.label("Hearts left: "+cheetah.livesLeft(),14,Font.BOLD,TEXT);
+        hearts.setIcon(CheetahMedal.heart(2,cheetah.livesLeft()>0));hearts.setHorizontalAlignment(SwingConstants.CENTER);
+        JPanel top=UiKit.transparent(new BorderLayout(0,4));
+        top.add(medal,BorderLayout.CENTER);top.add(hearts,BorderLayout.SOUTH);
+        board.add(top,BorderLayout.CENTER);
+        JPanel team=UiKit.GlassCard.soft(new GridLayout(1,session.players().size(),4,0));team.setBorder(new EmptyBorder(8,8,12,8));
         for(Player player:session.players()){
             long home=player.pieces().stream().filter(piece->piece.state()==Piece.State.FINISHED).count();
-            JLabel line=Theme.label(player.name()+"'s heroes Home: "+home+"/4",14,Font.BOLD,Theme.playerText(player.color()));
-            line.setHorizontalAlignment(SwingConstants.CENTER);team.add(line);
+            team.add(new CheetahMedal.Seat(player.name(),player.color(),(int)home));
         }
-        board.add(team,BorderLayout.CENTER);
-        board.add(UiKit.sub("Matches against the cheetah are not saved in the history yet."),BorderLayout.SOUTH);
+        JPanel notes=UiKit.transparent(new GridLayout(2,1,0,3));
+        notes.add(UiKit.sub(matchSummary(session,clockText(session.playTime(java.time.Instant.now())))));
+        notes.add(UiKit.sub("Matches against the cheetah are not saved in the history yet."));
+        JPanel below=UiKit.transparent(new BorderLayout(0,10));
+        below.add(team,BorderLayout.CENTER);below.add(notes,BorderLayout.SOUTH);
+        board.add(below,BorderLayout.SOUTH);
         root.add(board,BorderLayout.CENTER);
+        dialog.getRootPane().putClientProperty(GameDialog.ROUND,true);
         openMatchEnd(dialog,root,absences,630,null,null);
     }
     private static final int PARTY_GAP=8;
     /** @param head where the heroes of the {@code winner} celebrate, or null for an ending without a celebration */
     private void openMatchEnd(JDialog dialog,JPanel root,List<ReturnSummary> absences,int height,JPanel head,PlayerColor winner){
         JPanel controls=UiKit.transparent(new GridLayout(1,2,12,0));
-        JButton again=Theme.button("↺  PLAY AGAIN",true);
-        JButton menu=Theme.button("⌂  MAIN MENU",false);
+        boolean round=dialog.getRootPane().getClientProperty(GameDialog.ROUND)!=null;
+        JButton again=round?new SoftUi.Pill("↺  PLAY AGAIN",true):Theme.button("↺  PLAY AGAIN",true);
+        JButton menu=round?new SoftUi.Pill("⌂  MAIN MENU",false):Theme.button("⌂  MAIN MENU",false);
         again.addActionListener(e->{dialog.dispose();if(actions!=null)actions.newGame();});
         menu.addActionListener(e->{dialog.dispose();if(actions!=null)actions.showMenu();});
         controls.add(again);controls.add(menu);
