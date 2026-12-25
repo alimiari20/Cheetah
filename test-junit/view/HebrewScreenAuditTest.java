@@ -37,6 +37,7 @@ class HebrewScreenAuditTest {
   @BeforeEach
   void isolateProfile() throws Exception {
     assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a Swing desktop");
+    Theme.preferences(); // Java keeps the folder of the first use, which must not be the temporary home
     previousHome = System.setProperty("user.home", home.toString());
     database.DatabaseManager.start(home.resolve(".cheetah-ludo"));
     wasHebrew = Messages.isHebrew();
@@ -451,6 +452,8 @@ class HebrewScreenAuditTest {
   void fileChoosersAreHebrew() throws Exception {
     // Folder names along the current path are file-system data, not interface text.
     for (var part : home.toAbsolutePath()) audit.allowExact(part.toString());
+    // So are the folders in it. A Mac and Linux hide the folder of the game, Windows shows it.
+    java.nio.file.Files.createDirectory(home.resolve("Holiday pictures"));
     onEdt(
         () -> {
           var save = Dialogs.fileChooser();

@@ -62,6 +62,9 @@ def tests():
         print("\n| Failed test | Message |\n| --- | --- |")
         for name, message in failed[:40]:
             print(f"| {name} | {message} |")
+        # The same list as one note on the page of the run, so that nobody has to search in the log.
+        lines = "%0A".join(f"{name}: {message}".replace("%", "%25") for name, message in failed[:40])
+        print(f"::error title={len(failed)} failed tests::{lines}", file=sys.stderr)
     return closed
 
 
@@ -104,4 +107,5 @@ def rules():
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     sys.exit(1 if {"tests": tests, "code": code, "rules": rules}[sys.argv[1]]() else 0)

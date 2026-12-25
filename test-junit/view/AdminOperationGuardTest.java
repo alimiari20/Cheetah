@@ -24,6 +24,7 @@ class AdminOperationGuardTest {
     @EnumSource(Operation.class)
     void loggedOutUserIsDeniedAtEachControllerEntryPoint(Operation operation, @TempDir Path home) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
+        Theme.preferences(); // Java keeps the folder of the first use, which must not be the temporary home
         String previous = System.setProperty("user.home", home.toString());
         try {
             var bank = new QuestionRepository();
