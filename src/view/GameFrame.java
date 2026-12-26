@@ -74,6 +74,10 @@ public final class GameFrame extends JFrame implements GameObserver {
         default void watchReplay(HistoryRepository.Entry entry) {}
         void exportHistory();
         void questionAdmin();
+        /** The state of the whole question bank, and the two ways from there into the editor. */
+        default void questionControl() {}
+        default void addQuestion(QuestionHealth.Topic topic,Difficulty difficulty) {}
+        default void fixQuestion(String questionId) {}
         void saveQuestion(Question question);
         default void suggestQuestionDifficulty(String editId,String prompt,List<String> choices,int correct) {}
         void deleteQuestion(String questionId);
@@ -172,6 +176,8 @@ public final class GameFrame extends JFrame implements GameObserver {
     /** Move history: one short, coloured line per event, newest first, grouped by turn. */
     private final JPanel history=new JPanel();
     private final AdminDashboardPage dashboard;
+    private final QuestionControlPage controlPage;
+    private boolean editingFromControl;          // the editor's back button returns to the control center
     private JMenuItem homeMenuItem;
     private JMenuItem newGameMenuItem;
     private JMenuItem playersMenuItem;
@@ -194,9 +200,13 @@ public final class GameFrame extends JFrame implements GameObserver {
         dashboard = new AdminDashboardPage(
                 () -> actions.logoutAdmin(), () -> actions.questionAdmin(),
                 () -> actions.history(), () -> actions.editAdminAccount(),
-                () -> actions.showAdminSecurity(), () -> actions.showSecurityDashboard());
+                () -> actions.showAdminSecurity(), () -> actions.showSecurityDashboard(),
+                () -> actions.questionControl());
         screens.add(dashboard, "DASHBOARD");
         screens.add(securityDashboard, "SECURITY");
+        controlPage = new QuestionControlPage(this::showMainMenu, (topic, level) -> actions.addQuestion(topic, level),
+                question -> actions.fixQuestion(question.id()));
+        screens.add(controlPage, "CONTROL");
         setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);},waitingPlayers);
         screens.add(setupPage,"SETUP");
         screens.add(buildGameScreen(),"GAME");
@@ -204,7 +214,7 @@ public final class GameFrame extends JFrame implements GameObserver {
                 entry -> {if(actions!=null)actions.watchReplay(entry);});
         screens.add(historyPage,"HISTORY");
         screens.add(replayPage,"REPLAY");
-        adminPage=new QuestionAdminPage(()->{if(actions!=null)actions.showMenu();},
+        adminPage=new QuestionAdminPage(()->{if(actions==null)return;if(editingFromControl)actions.questionControl();else actions.showMenu();},
                 q->{if(actions!=null)actions.saveQuestion(q);},id->{if(actions!=null)actions.deleteQuestion(id);},
                 (id,prompt,choices,correct)->{if(actions!=null)actions.suggestQuestionDifficulty(id,prompt,choices,correct);});
         screens.add(adminPage,"ADMIN");
@@ -362,7 +372,15 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     public void markReplayUnavailable(int id){historyPage.markReplayUnavailable(id);}
     public void showReplay(Replay replay){replayPage.open(replay);show("REPLAY");}
-    public void showQuestionAdmin(List<Question> questions){adminPage.openQuestions(questions);show("ADMIN");}
+    public void showQuestionAdmin(List<Question> questions){editFromControl(false);adminPage.openQuestions(questions);show("ADMIN");}
+    public void showQuestionControl(List<Question> questions){
+        adminPage.openQuestions(List.of());          // the draft was already saved or given up
+        controlPage.show(questions);
+        show("CONTROL");
+    }
+    public void startQuestion(String category,Difficulty difficulty){editFromControl(true);adminPage.startQuestion(category,difficulty);}
+    public boolean selectQuestion(String id){editFromControl(true);return adminPage.select(id);}
+    private void editFromControl(boolean on){editingFromControl=on;adminPage.backToControl(on);}
     public void reloadQuestionForReview(List<Question> questions, String id) {
         adminPage.reloadForReview(questions, id);
     }
@@ -1643,6 +1661,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             if (isQuestionAdminVisible()) adminPage.openQuestions(List.of());
             dashboard.setEmail(null);
             securityDashboard.clear();
+            controlPage.show(List.of());
         }
         showMainMenu();
     }

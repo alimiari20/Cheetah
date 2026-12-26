@@ -34,6 +34,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     interface SuggestAction { void analyze(String editingId,String prompt,List<String> choices,int correctIndex); }
     private final SuggestAction suggestAction;
     private JButton add,delete,save,suggest;
+    private final JButton returnButton;
     private List<Question> all=List.of();
     private String editId;
     private long formVersion;
@@ -123,7 +124,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         this.suggestAction=suggestAction;
         setBorder(new EmptyBorder(17,28,19,28));
         JPanel header=UiKit.transparent(new BorderLayout(12,0));
-        JButton returnButton=MenuStyle.button("← DASHBOARD",false,back);
+        returnButton=MenuStyle.button("← DASHBOARD",false,back);
         header.add(returnButton,BorderLayout.LINE_START);
         JPanel heading=UiKit.transparent(new GridLayout(2,1,0,4));
         heading.add(MenuStyle.label("Question Management",26,Font.BOLD,TEXT));
@@ -271,6 +272,23 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         showQuestions(questions);
         beginNew();
     }
+    /** A new question whose topic and level are already chosen; leaving it untouched loses nothing. */
+    void startQuestion(String topic, Difficulty level) {
+        beginNew();
+        category.setText(topic);
+        difficulty.setSelectedItem(level);
+        cleanForm = formValues();
+        prompt.requestFocusInWindow();
+    }
+
+    boolean select(String id) {
+        var found = all.stream().filter(q -> q.id().equals(id)).findFirst();
+        found.ifPresent(q -> list.setSelectedValue(q, true));
+        return found.isPresent();
+    }
+
+    void backToControl(boolean on) { Messages.set(returnButton, on ? "← CONTROL CENTER" : "← DASHBOARD"); }
+
     void reloadForReview(List<Question> questions, String id) {
         openQuestions(questions);
         // If another editor removed this question, leave no stale edit selected.
