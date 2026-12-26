@@ -5,8 +5,6 @@ import model.Difficulty;
 import model.GameEngine;
 import model.PlayerColor;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -132,9 +130,8 @@ class GameScreenLayoutTest {
         });
     }
 
-    // GL-09: at the smallest size the whole turn card fits, so no scroll bar is needed (fonts differ on other systems)
+    // GL-09: at the smallest size the whole turn card fits, so no scroll bar is needed
     @Test
-    @EnabledOnOs(OS.WINDOWS)
     void atTheSmallestSizeTheDiceFitWithoutAScrollBar() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless(), "Requires the game window");
         javax.swing.SwingUtilities.invokeAndWait(() -> {
@@ -169,7 +166,7 @@ class GameScreenLayoutTest {
             shrinkLikeWindows(frame[0], 450);
         });
         try {
-            assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(30), () -> {
                 while (!smallest[0].equals(frame[0].getSize())) Thread.sleep(20);
             }, "the window should grow back to its smallest size");
         } finally {

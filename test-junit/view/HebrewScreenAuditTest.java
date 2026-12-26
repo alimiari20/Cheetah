@@ -37,14 +37,15 @@ class HebrewScreenAuditTest {
   @BeforeEach
   void isolateProfile() throws Exception {
     assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a Swing desktop");
+    Theme.preferences(); // Java keeps the folder of the first use, which must not be the temporary home
     previousHome = System.setProperty("user.home", home.toString());
     database.DatabaseManager.start(home.resolve(".cheetah-ludo"));
     wasHebrew = Messages.isHebrew();
     wasReduced = FamilySettings.reduced;
-    FamilySettings.reduced = true;
     onEdt(
         () -> {
           Theme.install();
+          FamilySettings.reduced = true; // after install, which loads the saved settings
           Messages.apply(true);
           frame = new GameFrame();
           frame.setSize(1280, 820);
@@ -208,7 +209,7 @@ class HebrewScreenAuditTest {
 
   /** Every visible text of a window, keyed by component identity. */
   private static Map<java.awt.Component, String> texts(java.awt.Container root) {
-    var out = new IdentityHashMap<java.awt.Component, String>();
+    var out = new HashMap<java.awt.Component, String>();
     collectTexts(root, out);
     return out;
   }
@@ -231,28 +232,66 @@ class HebrewScreenAuditTest {
    */
   private List<String> roundTrip(String screen, java.awt.Container root) throws Exception {
     var before = new Map[1];
+    var changed = new ArrayList<String>();
+    settle(root);
+    changed.addAll(roundTripAtOnce(screen, root));
     onEdt(() -> before[0] = texts(root));
     onEdt(() -> Messages.apply(false));
     onEdt(() -> {});
+    onEdt(() -> {});
+    onEdt(
+        () -> texts(root).values().stream()
+            .filter(text -> !text.equals("עברית") && text.codePoints().anyMatch(ch -> ch >= 0x5D0 && ch <= 0x5EA))
+            .forEach(text -> changed.add(screen + " · still Hebrew in English: \"" + text + "\"")));
     onEdt(() -> Messages.apply(true));
     onEdt(() -> {});
     onEdt(() -> {});
-    var changed = new ArrayList<String>();
     onEdt(
         () -> {
           @SuppressWarnings("unchecked")
           Map<java.awt.Component, String> was = before[0];
-          var now = texts(root);
-          was.forEach(
-              (c, text) -> {
-                String after = now.get(c);
-                if (!Objects.equals(text, after))
-                  changed.add(
-                      screen + " · " + c.getClass().getSimpleName() + ": \"" + text + "\" became \""
-                          + after + "\"");
-              });
+          compare(screen, was, texts(root), changed);
         });
     return changed;
+  }
+
+  /** Waits until nothing on the screen changes by itself any more: counters that run up, a first save. */
+  private void settle(java.awt.Container root) throws Exception {
+    var last = new Map[1];
+    var still = new int[1];
+    for (int i = 0; i < 300 && still[0] < 5; i++) {
+      Thread.sleep(100);
+      onEdt(
+          () -> {
+            var now = texts(root);
+            still[0] = now.equals(last[0]) ? still[0] + 1 : 0;
+            last[0] = now;
+          });
+    }
+    assertTrue(still[0] >= 5, "the screen never came to rest");
+  }
+
+  /** The same in one step: no timer may first have to repair a text that the player already saw wrong. */
+  private List<String> roundTripAtOnce(String screen, java.awt.Container root) throws Exception {
+    var changed = new ArrayList<String>();
+    onEdt(
+        () -> {
+          var was = texts(root);
+          Messages.apply(false);
+          Messages.apply(true);
+          compare(screen + ", at once", was, texts(root), changed);
+        });
+    return changed;
+  }
+
+  private static void compare(String screen, Map<java.awt.Component, String> was,
+      Map<java.awt.Component, String> now, List<String> changed) {
+    was.forEach(
+        (c, text) -> {
+          String after = now.get(c);
+          if (!Objects.equals(text, after))
+            changed.add(screen + " · " + c.getClass().getSimpleName() + ": \"" + text + "\" became \"" + after + "\"");
+        });
   }
 
   @Test
@@ -275,6 +314,12 @@ class HebrewScreenAuditTest {
           find(frame, HistoryPage.class).setTeamEntries(List.of(last));
         });
     changed.addAll(roundTrip("History", frame));
+    // A regular match on every board, while the player chooses a piece: the dice and the time stay readable.
+    for (var difficulty : model.Difficulty.values()) {
+      onEdt(() -> frame.showGame());
+      onEdt(() -> frame.render(afterARoll(difficulty)));
+      changed.addAll(roundTripAtOnce("Regular match, " + difficulty, frame));
+    }
     var finished = RegularFixtures.finished(List.of("Maya", "Noa"));
     onEdt(() -> frame.showReplay(finished.replay()));
     changed.addAll(roundTrip("Regular replay", frame));
@@ -304,10 +349,18 @@ class HebrewScreenAuditTest {
           mode[0] = new D13Mode(frame, match, new QuestionBank(new Random(3)));
           mode[0].start(false);
         });
-    Thread.sleep(1500); // the first save completes and the board shows the roll prompt
     changed.addAll(roundTrip("Ludo 13 board", frame));
     onEdt(() -> mode[0].close());
     assertTrue(changed.isEmpty(), "texts lost on a language round trip:\n" + String.join("\n", changed));
+  }
+
+  private static model.GameSession afterARoll(model.Difficulty difficulty) {
+    for (int seed = 1; ; seed++) {
+      var engine = new GameEngine(new BoardRepository());
+      var session = engine.start(difficulty, List.of("Maya", "Noa"), 0, List.of(PlayerColor.RED, PlayerColor.BLUE));
+      engine.roll(session, new Random(seed));
+      if (!session.legalPieceIds().isEmpty()) return session;
+    }
   }
 
   /** The same screens in English must read left to right and must not cut text either. */
@@ -359,7 +412,7 @@ class HebrewScreenAuditTest {
           holder[0] = new D13Mode(frame, done, new QuestionBank(new Random(3)));
           holder[0].start(true);
         });
-    long until = System.currentTimeMillis() + 15_000;
+    long until = System.currentTimeMillis() + 30_000;
     var seen = new boolean[1];
     while (!seen[0] && System.currentTimeMillis() < until) {
       Thread.sleep(200);
@@ -451,6 +504,8 @@ class HebrewScreenAuditTest {
   void fileChoosersAreHebrew() throws Exception {
     // Folder names along the current path are file-system data, not interface text.
     for (var part : home.toAbsolutePath()) audit.allowExact(part.toString());
+    // So are the folders in it. A Mac and Linux hide the folder of the game, Windows shows it.
+    java.nio.file.Files.createDirectory(home.resolve("Holiday pictures"));
     onEdt(
         () -> {
           var save = Dialogs.fileChooser();

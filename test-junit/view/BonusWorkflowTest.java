@@ -22,6 +22,7 @@ class BonusWorkflowTest {
         assumeFalse(GraphicsEnvironment.isHeadless());
         String prior=System.getProperty("user.home");
         try {
+            Theme.preferences(); // Java keeps the folder of the first use, which must not be the temporary home
             System.setProperty("user.home",home.toString());
             database.DatabaseManager.start(home.resolve(".cheetah-ludo"));
             SwingUtilities.invokeAndWait(()->{

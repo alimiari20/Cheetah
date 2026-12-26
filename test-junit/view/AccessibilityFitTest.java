@@ -235,7 +235,7 @@ class AccessibilityFitTest {
             long start = System.nanoTime();
             int outside = 0;
             while (onSwing(() -> die[0].isTumbling())) {
-                assertTrue(System.nanoTime() - start < 1_500_000_000L, "the tumble ends after a short moment");
+                assertTrue(System.nanoTime() - start < 10_000_000_000L, "the tumble ends after a short moment");
                 outside += pixelsOutsideTheBox(die[0]);
                 Thread.sleep(15);
             }

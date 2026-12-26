@@ -4,7 +4,10 @@ import javax.swing.*;
 import javax.swing.table.JTableHeader;
 import java.awt.*;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.prefs.BackingStoreException;
@@ -149,9 +152,27 @@ public final class Messages {
         update.run();
     }
 
-    static void set(JLabel label, String source) { bind(label, () -> label.setText(get(source))); }
-    static void set(AbstractButton button, String source) { bind(button, () -> button.setText(get(source))); }
-    static void set(JTextArea area, String source) { bind(area, () -> area.setText(get(source))); }
+    static void set(JLabel label, String source) { bind(label, translated(source, label::getText, label::setText)); }
+    static void set(AbstractButton button, String source) { bind(button, translated(source, button::getText, button::setText)); }
+    static void set(JTextArea area, String source) { bind(area, translated(source, area::getText, area::setText)); }
+
+    /**
+     * Writes the text in the current language. A text that the screen has replaced since then, such as
+     * the result of a roll, is left alone: switching the language must not bring the first text back.
+     */
+    private static Runnable translated(String source, Supplier<String> shown, Consumer<String> show) {
+        return new Runnable() {
+            private String written;
+            private boolean first = true;
+
+            @Override public void run() {
+                if (!first && !Objects.equals(written, shown.get())) return;
+                first = false;
+                show.accept(get(source));
+                written = shown.get();
+            }
+        };
+    }
 
     static void refresh(Component component) {
         if (component instanceof BoardPanel) {

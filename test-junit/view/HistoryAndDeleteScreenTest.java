@@ -41,6 +41,7 @@ class HistoryAndDeleteScreenTest {
     @BeforeEach
     void useATemporaryUserFolder() {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a Swing window");
+        Theme.preferences(); // Java keeps the folder of the first use, which must not be the temporary home
         previousHome = System.setProperty("user.home", home.toString());
         csv = home.resolve("games.csv");
     }

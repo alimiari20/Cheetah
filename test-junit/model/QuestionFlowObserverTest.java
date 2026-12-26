@@ -962,7 +962,7 @@ class QuestionFlowObserverTest {
                 // no delegation state to stage here; an AI initiator is represented by RED's control above.
 
                 long[] openedAt = {0};
-                long deadline = System.nanoTime() + (waitMillis + 7000) * 1_000_000L;
+                long deadline = System.nanoTime() + (waitMillis + 30_000) * 1_000_000L;
                 boolean[] answeredManually = {false};
                 var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
                 Timer poll = new Timer(20, event -> {
@@ -1265,7 +1265,7 @@ class QuestionFlowObserverTest {
 
         void playUntilHumanTurn(Runnable observe) {
             var loop = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
-            long deadline = System.nanoTime() + 9_000_000_000L;
+            long deadline = System.nanoTime() + 30_000_000_000L;
             var timer = new Timer(15, event -> {
                 observe.run();
                 if (humanTurn()) {

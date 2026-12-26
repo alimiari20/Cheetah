@@ -1,6 +1,5 @@
 package model;
 
-import controller.TutorialPlayback;
 import java.util.Random;
 
 public final class TutorialScriptTests {

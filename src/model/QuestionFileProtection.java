@@ -17,6 +17,7 @@ import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.UserPrincipal;
 import java.nio.file.attribute.UserPrincipalNotFoundException;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -44,6 +45,7 @@ public final class QuestionFileProtection {
         }
         var acl = Files.getFileAttributeView(file, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
         if (acl == null) throw new IOException("Cannot protect the local question bank on this file system.");
+        if (heldByAdministrators(file)) giveToCurrentUser(acl, file);
         acl.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(acl.getOwner())
                 .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build()));
     }
@@ -51,7 +53,7 @@ public final class QuestionFileProtection {
     public static void protectDatabase(Path file) throws IOException {
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !ownedByCurrentUser(file))
             throw new IOException("Unsafe database owner or file type");
-        if (!ownerOnly(file)) restrictToOwner(file);
+        if (!ownerOnly(file) || heldByAdministrators(file)) restrictToOwner(file);
         if (!ownerOnly(file)) throw new IOException("Owner-only access required for database files");
     }
 
@@ -63,7 +65,7 @@ public final class QuestionFileProtection {
                     && Files.getFileAttributeView(file, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS) == null) {
                 return;
             }
-            if (ownedByCurrentUser(file) && !ownerOnly(file)) restrictToOwner(file);
+            if (ownedByCurrentUser(file) && (!ownerOnly(file) || heldByAdministrators(file))) restrictToOwner(file);
         } catch (AccessDeniedException | UserPrincipalNotFoundException | UnsupportedOperationException unsupported) {
             // Keep legacy banks readable when ownership or ACL changes cannot be established safely.
         }
@@ -134,9 +136,37 @@ public final class QuestionFileProtection {
     }
 
     private static boolean ownedByCurrentUser(Path path) throws IOException {
-        var lookup = path.getFileSystem().getUserPrincipalLookupService();
-        var current = lookup.lookupPrincipalByName(System.getProperty("user.name"));
-        return Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).equals(current);
+        return Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).equals(currentUser(path)) || heldByAdministrators(path);
+    }
+
+    private static UserPrincipal currentUser(Path path) throws IOException {
+        return path.getFileSystem().getUserPrincipalLookupService()
+                .lookupPrincipalByName(System.getProperty("user.name"));
+    }
+
+    /**
+     * Windows gives the new files of a program that runs as administrator to the Administrators group, not to the user.
+     * Only an administrator can give a file to that group, so such a file is trusted, but only while this program
+     * itself runs as administrator. Its own new file shows that, in every language of Windows.
+     */
+    private static boolean heldByAdministrators(Path path) throws IOException {
+        var owner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+        if (owner.equals(currentUser(path))) return false;
+        Path own = Files.createTempFile(path.toAbsolutePath().getParent(), "cheetah-owner-", ".tmp");
+        try {
+            return owner.equals(Files.getOwner(own, LinkOption.NOFOLLOW_LINKS));
+        } finally {
+            Files.deleteIfExists(own);
+        }
+    }
+
+    /** Otherwise the player could not open the file the next time, without running the game as administrator. */
+    private static void giveToCurrentUser(AclFileAttributeView acl, Path file) throws IOException {
+        try {
+            acl.setOwner(currentUser(file));
+        } catch (AccessDeniedException refused) {
+            // The group stays the owner, and only it gets access.
+        }
     }
 
     private static boolean ownerOnly(Path path) throws IOException {
@@ -155,6 +185,7 @@ public final class QuestionFileProtection {
                 || !ownedByCurrentUser(path) || !ownerOnly(path)) {
             throw new IOException("Invalid question bank authentication key.");
         }
+        if (heldByAdministrators(path)) restrictToOwner(path);
         try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
             byte[] key = input.readNBytes(KEY_LENGTH + 1);
             if (key.length != KEY_LENGTH) {

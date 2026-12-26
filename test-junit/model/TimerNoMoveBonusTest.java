@@ -4,6 +4,7 @@ import controller.GameController;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import view.FrontWindow;
 import view.GameFrame;
 import view.Theme;
 
@@ -35,6 +36,7 @@ class TimerNoMoveBonusTest {
     void deadlineResolvesAcceptedRollBeforeConsideringTurnForfeit(
             Difficulty difficulty, int face, int priorSixes, boolean blocked, @TempDir Path directory) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires the real Swing timer and active game window");
+        FrontWindow.prepare();
         SwingUtilities.invokeAndWait(() -> {
             Theme.install();
             var frame = new GameFrame();

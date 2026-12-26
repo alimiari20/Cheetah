@@ -1,6 +1,6 @@
 package view;
 
-import controller.TutorialPlayback;
+import model.TutorialPlayback;
 import model.Difficulty;
 import model.Replay;
 import model.TutorialScript;

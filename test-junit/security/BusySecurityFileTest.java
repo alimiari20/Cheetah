@@ -1,9 +1,8 @@
 package security;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import storage.HeldFile;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Raghad Tarabeh / Iteration 3: the administrator files are saved although another task reads them.
  * Windows refuses to replace a file that is open, and the database copy reads these files in the background.
+ * A Mac refuses it for a locked file, see HeldFile.
  */
 class BusySecurityFileTest {
     @TempDir Path directory;
@@ -55,11 +55,10 @@ class BusySecurityFileTest {
 
     // UT-RT-164
     @Test
-    @EnabledOnOs(OS.WINDOWS)
-    void aFileThatStaysOpenIsReportedAndKeepsItsOldContent() throws Exception {
+    void aFileThatStaysBlockedIsReportedAndKeepsItsOldContent() throws Exception {
         var email = new AdminEmailRepository(directory);
         email.saveFirstEmail("first@example.com");
-        try (InputStream reader = Files.newInputStream(directory.resolve("admin.email"))) {
+        try (var held = HeldFile.hold(directory.resolve("admin.email"))) {
             assertThrows(IOException.class, () -> email.updateEmail("second@example.com"));
         }
         assertEquals(Optional.of("first@example.com"), email.load());

@@ -507,7 +507,7 @@ view.setOpponentSelectionIds(Set.of());
     private boolean loginAdmin() {
         try {
             if (!adminAuthService.isProvisioned()) {
-                adminAuthService.importEvaluationBundle(com.cheetahludo.Main.evaluationBundlePath());
+                adminAuthService.importEvaluationBundle(security.EvaluationBundle.path());
             }
 
             boolean signedIn = adminSession.signIn(() -> {

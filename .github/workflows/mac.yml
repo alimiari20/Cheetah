@@ -1,0 +1,52 @@
+# Runs the same tests on a Mac.
+name: Mac tests
+
+# A pull request is checked as it will look after the merge, and main is checked after each merge.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The server of the libraries sometimes answers "too many requests" (429): wait and ask again, up to 8 times.
+env:
+  MAVEN_ARGS: >-
+    -Daether.connector.http.retryHandler.count=8
+    -Daether.transport.http.retryHandler.count=8
+
+concurrency:
+  group: mac-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: All tests on a Mac
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ github.job }}-${{ hashFiles('pom.xml') }}
+          restore-keys: maven-${{ runner.os }}-${{ github.job }}-
+      - name: Run all tests
+        run: mvn -B -ntp test
+      - name: Summary
+        if: always()
+        run: |
+          echo "Mac screen: $(system_profiler SPDisplaysDataType | grep Resolution | xargs)" >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          python3 .github/quality_summary.py tests >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-test-reports
+          path: target/surefire-reports

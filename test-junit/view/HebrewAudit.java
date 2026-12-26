@@ -194,8 +194,11 @@ final class HebrewAudit {
   private void list(String screen, JList list) {
     ListCellRenderer renderer = list.getCellRenderer();
     var model = list.getModel();
-    for (int i = 0; i < Math.min(model.getSize(), 25); i++)
+    for (int i = 0; i < Math.min(model.getSize(), 25); i++) {
+      // The names of the player's own files and folders are not text of the game.
+      if (model.getElementAt(i) instanceof java.io.File) continue;
       rendered(screen, "list", renderer.getListCellRendererComponent(list, model.getElementAt(i), i, false, false));
+    }
   }
 
   private void rendered(String screen, String where, Component c) {

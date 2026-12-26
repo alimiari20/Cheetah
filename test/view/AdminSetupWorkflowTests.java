@@ -71,11 +71,11 @@ public final class AdminSetupWorkflowTests {
             Files.copy(application, destination, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             return;
         }
-        // Anchor Main to a disposable installation when production classes are exploded.
+        // Anchor the class that finds the bundle to a disposable installation when production classes are exploded.
         try (var out = new java.util.jar.JarOutputStream(Files.newOutputStream(destination));
-             var main = Main.class.getResourceAsStream("Main.class")) {
-            out.putNextEntry(new java.util.jar.JarEntry("com/cheetahludo/Main.class"));
-            main.transferTo(out);
+             var finder = security.EvaluationBundle.class.getResourceAsStream("EvaluationBundle.class")) {
+            out.putNextEntry(new java.util.jar.JarEntry("security/EvaluationBundle.class"));
+            finder.transferTo(out);
         }
     }
 

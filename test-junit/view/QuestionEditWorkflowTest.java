@@ -34,6 +34,7 @@ class QuestionEditWorkflowTest {
     @BeforeEach
     void openEditor() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
+        Theme.preferences(); // Java keeps the folder of the first use, which must not be the temporary home
         previousHome = System.setProperty("user.home", home.toString());
         previousModel = System.setProperty("cheetah.questionModel", home.resolve("offline").toString());
         repo = new QuestionRepository();
@@ -479,7 +480,6 @@ class QuestionEditWorkflowTest {
     @Test void lockedExcel() throws Exception { locked(false); }
     @Test void lockedSql() throws Exception { locked(true); }
     private void locked(boolean sql) throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(System.getProperty("os.name").startsWith("Windows"));
         SwingUtilities.invokeAndWait(() -> frame.setVisible(true));
         var active = database.DatabaseManager.class.getDeclaredField("active");
         active.setAccessible(true);
@@ -488,9 +488,8 @@ class QuestionEditWorkflowTest {
             if (sql) database.DatabaseManager.start(repo.workbookPath().getParent());
             assertEquals(sql, database.DatabaseManager.forFile(repo.workbookPath()) != null);
             assertEquals(bank, repo.list());
-            try (var channel = java.nio.channels.FileChannel.open(repo.workbookPath(),
-                    java.nio.file.StandardOpenOption.READ, (java.nio.file.OpenOption) Class.forName("com.sun.nio.file.ExtendedOpenOption")
-                            .getField("NOSHARE_DELETE").get(null))) {
+            try (var held = storage.HeldFile.hold(repo.workbookPath(), (java.nio.file.OpenOption)
+                    Class.forName("com.sun.nio.file.ExtendedOpenOption").getField("NOSHARE_DELETE").get(null))) {
                 SwingUtilities.invokeAndWait(() -> {
                     enterDraft();
                     var notices = click("save", null);

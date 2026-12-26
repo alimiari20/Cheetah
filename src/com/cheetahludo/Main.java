@@ -14,8 +14,6 @@ import javax.swing.SwingUtilities;
 import view.Theme;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
-import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Random;
 
@@ -111,28 +109,6 @@ public final class Main {
         String offline = "SQLite is unavailable. The game is using the local Excel question bank. "
                 + "Question changes will be saved only in Excel. Check the SQLite installation before editing.";
         return recovered ? recovery + "\n\n" + offline : offline;
-    }
-
-    /** Copy of the evaluation verifiers packaged inside the JAR (salted PBKDF2 verifiers only, never the secrets). */
-    private static final String PACKAGED_BUNDLE = "/security/admin-evaluation.verifiers";
-
-    public static Path evaluationBundlePath() throws IOException {
-        Path beside;
-        try {
-            Path application = Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            Path directory = Files.isDirectory(application) ? application : application.getParent();
-            beside = directory.resolve("admin-evaluation.verifiers");
-        } catch (URISyntaxException | IllegalArgumentException ex) {
-            throw new IOException("Unable to locate the evaluation credential bundle.", ex);
-        }
-        if (Files.isRegularFile(beside)) return beside;   // a bundle next to the JAR still comes first
-        try (var input = Main.class.getResourceAsStream(PACKAGED_BUNDLE)) {
-            if (input == null) return beside;             // nothing packaged: the usual "missing" message
-            Path copy = Files.createTempFile("cheetah-evaluation-", ".verifiers");
-            copy.toFile().deleteOnExit();
-            Files.write(copy, input.readNBytes(1025));
-            return copy;
-        }
     }
 
     /** Optional command-line diagnostic: java -jar CheetahLudo.jar --check */

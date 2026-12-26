@@ -1,9 +1,8 @@
 package model;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import storage.HeldFile;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /**
  * Raghad Tarabeh / Iteration 3: the history, the questions and the replays are saved although another program
  * reads the old file. Windows refuses to replace a file that is open, for example during a virus scan.
+ * A Mac refuses it for a locked file, see HeldFile.
  */
 class BusyGameFileTest {
     @TempDir Path folder;
@@ -68,13 +68,12 @@ class BusyGameFileTest {
 
     // UT-RT-168
     @Test
-    @EnabledOnOs(OS.WINDOWS)
-    void aHistoryFileThatStaysOpenIsReportedAndTheGameCanBeSavedLater() throws Exception {
+    void aHistoryFileThatStaysBlockedIsReportedAndTheGameCanBeSavedLater() throws Exception {
         Path csv = folder.resolve("history.csv");
         var history = new HistoryRepository(csv);
         history.save(finishedGame());
         var second = finishedGame();
-        try (InputStream reader = Files.newInputStream(csv)) {
+        try (var held = HeldFile.hold(csv)) {
             assertThrows(IOException.class, () -> history.save(second));
         }
         assertEquals(1, history.readEntries().size());

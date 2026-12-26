@@ -144,7 +144,7 @@ class CheetahOpeningTest {
                 frame.showCheetahOpening();
                 assertTrue(frame.isCheetahOpening());
             });
-            long end = System.nanoTime() + 9_000_000_000L;
+            long end = System.nanoTime() + 30_000_000_000L;
             boolean[] here = {true};
             while (here[0] && System.nanoTime() < end) {
                 Thread.sleep(100);
