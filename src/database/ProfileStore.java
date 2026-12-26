@@ -1,0 +1,136 @@
+package database;
+
+import model.*;
+import java.sql.*;
+import java.util.*;
+
+public final class ProfileStore implements ProfileRepository {
+    private final DatabaseManager db;
+
+    public ProfileStore(DatabaseManager db) { this.db = Objects.requireNonNull(db); }
+
+    @Override public List<PlayerProfile> profiles() throws DatabaseException {
+        return db.read(c -> {
+            var result = new ArrayList<PlayerProfile>();
+            try (var s = c.createStatement(); var rows = s.executeQuery("""
+                    SELECT id FROM player_profiles LEFT JOIN shop_recent ON profile=id
+                    ORDER BY sequence DESC,name_key
+                    """)) {
+                while (rows.next()) result.add(load(c, UUID.fromString(rows.getString(1))));
+            }
+            return List.copyOf(result);
+        });
+    }
+
+    @Override public void used(List<UUID> seats) throws DatabaseException {
+        if (seats.isEmpty()) return;
+        db.transaction(c -> {
+            for (UUID id:seats) DatabaseManager.update(c,"""
+                INSERT INTO shop_recent(profile,sequence)
+                VALUES(?,(SELECT coalesce(max(sequence),0)+1 FROM shop_recent))
+                ON CONFLICT(profile) DO UPDATE SET sequence=excluded.sequence
+                """,id.toString());
+            return null;
+        });
+        ProfileSync.snapshot(db);
+    }
+
+    private static long wins(Connection c,UUID id,String name) throws SQLException {
+        long wins=0;
+        try (var s=c.prepareStatement("""
+                SELECT history_line FROM match_rewards JOIN shop_matches USING(match_id)
+                WHERE profile=? AND paid=1
+                """)) {
+            s.setString(1,id.toString());
+            try (var rows=s.executeQuery()) {
+                while (rows.next()) if (HistoryRepository.wonReceipt(rows.getString(1),name)) wins++;
+            }
+        }
+        return wins;
+    }
+
+    private static PlayerProfile load(Connection c, UUID id) throws SQLException {
+        var owned = EnumSet.noneOf(ShopItem.class);
+        try (var s = c.prepareStatement("SELECT item FROM owned_cosmetics WHERE profile=?")) {
+            s.setString(1,id.toString());
+            try (var rows = s.executeQuery()) {
+                while (rows.next()) owned.add(ShopItem.valueOf(rows.getString(1)));
+            }
+        }
+        try (var s = c.prepareStatement("SELECT name,paws,equipped FROM player_profiles WHERE id=?")) {
+            s.setString(1,id.toString());
+            try (var row = s.executeQuery()) {
+                if (!row.next()) throw new SQLException("Missing profile");
+                String item = row.getString(3);
+                return new PlayerProfile(id,row.getString(1),row.getLong(2),owned,
+                        item==null ? null : ShopItem.valueOf(item),wins(c,id,row.getString(1)));
+            }
+        }
+    }
+
+    private PlayerProfile change(DatabaseTransaction<PlayerProfile> work) throws DatabaseException {
+        var result = db.transaction(work);
+        ProfileSync.snapshot(db);
+        return result;
+    }
+
+    @Override public PlayerProfile create(String input) throws DatabaseException {
+        String name = PlayerProfile.clean(input);
+        if (PlayerProfile.placeholder(name)) throw new IllegalArgumentException("Placeholder name");
+        UUID id = UUID.randomUUID();
+        return change(c -> {
+            DatabaseManager.update(c,"INSERT INTO player_profiles(id,name,name_key) VALUES(?,?,?)",
+                    id.toString(), name, PlayerProfile.key(name));
+            return load(c,id);
+        });
+    }
+
+    @Override public List<PlayerProfile> resolveNames(List<String> names) throws DatabaseException {
+        var inputs=names.stream().map(PlayerProfile::clean).toList();
+        if (inputs.stream().anyMatch(PlayerProfile::placeholder)
+                || inputs.stream().map(PlayerProfile::key).distinct().count()!=inputs.size())
+            throw new IllegalArgumentException("Invalid or duplicate player");
+        var result=db.transaction(c -> {
+            var players=new ArrayList<PlayerProfile>();
+            try (var lookup=c.prepareStatement("SELECT id FROM player_profiles WHERE name_key=?")) {
+                for (String name:inputs) {
+                    String key=PlayerProfile.key(name);
+                    DatabaseManager.update(c,"""
+                        INSERT INTO player_profiles(id,name,name_key) VALUES(?,?,?)
+                        ON CONFLICT(name_key) DO NOTHING
+                        """,UUID.randomUUID().toString(),name,key);
+                    lookup.setString(1,key);
+                    try (var row=lookup.executeQuery()) {
+                        if (!row.next()) throw new SQLException("Missing player");
+                        players.add(load(c,UUID.fromString(row.getString(1))));
+                    }
+                }
+            }
+            return List.copyOf(players);
+        });
+        ProfileSync.snapshot(db);
+        return result;
+    }
+
+    @Override public PlayerProfile buy(UUID id, ShopItem item) throws DatabaseException {
+        if (id==null || item==null) throw new IllegalArgumentException("Missing purchase details");
+        return change(c -> {
+            var before = load(c,id);
+            if (!before.canBuy(item)) return before;
+            DatabaseManager.update(c,"UPDATE player_profiles SET paws=paws-? WHERE id=?",item.price,id.toString());
+            DatabaseManager.update(c,"INSERT INTO owned_cosmetics VALUES(?,?)",id.toString(),item.name());
+            return load(c,id);
+        });
+    }
+
+    @Override public PlayerProfile wear(UUID id, ShopItem item) throws DatabaseException {
+        if (id==null) throw new IllegalArgumentException("Missing profile");
+        return change(c -> {
+            var before = load(c,id);
+            if (!before.canWear(item)) return before;
+            DatabaseManager.update(c,"UPDATE player_profiles SET equipped=? WHERE id=?",
+                    item==null ? null : item.name(),id.toString());
+            return load(c,id);
+        });
+    }
+}
