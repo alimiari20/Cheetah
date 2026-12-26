@@ -49,7 +49,7 @@ final class D13Mode {
   private final javax.swing.Timer animation = new javax.swing.Timer(55, e -> tickRoll()),
       next = new javax.swing.Timer(850, e -> continuePlay());
   private int ticks;
-  private boolean busy, closed, choosing;
+  private boolean busy, closed, choosing, stopping;
 
   static void open(GameFrame parent) {
     parent.deluxe(true);
@@ -188,9 +188,7 @@ final class D13Mode {
           var a = actionList.getSelectedValue();
           if (a != null) commit(a);
           else if (available() && BeginnerGuide.humanMustPass(game, automated())) {
-            String who = game.session().current().name();
-            game.pass();
-            persist(who + " · Pass");
+            pass();
           }
         });
     help.addActionListener(e -> choose(null));
@@ -272,7 +270,14 @@ final class D13Mode {
     busy = true;
     next.stop();
     render(TeamBoard.t("Saving…", "שומר…"));
-    var state = match.frame(event, questions);
+    Properties state;
+    try {
+      state = match.frame(event, questions);
+    } catch (RuntimeException failure) {
+      failed.run();
+      stop(failure);
+      return;
+    }
     new SwingWorker<Void, Void>() {
       protected Void doInBackground() throws Exception {
         TeamMatch.save(new HistoryRepository().teamDatabase(), state);
@@ -285,19 +290,64 @@ final class D13Mode {
           get();
         } catch (Exception failure) {
           failed.run();
-          System.getLogger("Ludo13")
-              .log(System.Logger.Level.WARNING, "Team checkpoint failed", failure);
-          Dialogs.showMessageDialog(
-              parent,
-              "Could not save. Reopen the last saved turn from Resume.",
-              "LUDO 13",
-              JOptionPane.ERROR_MESSAGE);
-          closeAndReturn();
+          stop(failure);
           return;
         }
-        saved.run();
+        try {
+          saved.run();
+        } catch (RuntimeException failure) {
+          // The step is saved, so the match goes on: a failed display must not keep the controls locked.
+          log("The saved step could not be shown", failure);
+          failed.run();
+          afterSave();
+        }
       }
     }.execute();
+  }
+
+  /** One step of the match. A step that fails half way is never saved, and never leaves the controls locked. */
+  private void step(Runnable play) {
+    try {
+      play.run();
+    } catch (RuntimeException failure) {
+      stop(failure);
+    }
+  }
+
+  /** The step is not saved, so the match on the screen is ahead of the saved one: only the saved one can go on. */
+  private void stop(Exception failure) {
+    log("Team checkpoint failed", failure);
+    if (closed || stopping) return;
+    stopping = busy = true;
+    animation.stop();
+    next.stop();
+    // Later, because this step can still be inside a dialog or a mouse event.
+    SwingUtilities.invokeLater(
+        () -> {
+          if (closed) return;
+          try {
+            Dialogs.showMessageDialog(
+                parent,
+                "Could not save. Reopen the last saved turn from Resume.",
+                "LUDO 13",
+                JOptionPane.ERROR_MESSAGE);
+          } finally {
+            closeAndReturn();
+          }
+        });
+  }
+
+  private static void log(String what, Exception failure) {
+    System.getLogger("Ludo13").log(System.Logger.Level.WARNING, what, failure);
+  }
+
+  private void pass() {
+    step(
+        () -> {
+          String who = game.session().current().name();
+          game.pass();
+          persist(who + " · Pass");
+        });
   }
 
   void pause() {
@@ -395,11 +445,38 @@ final class D13Mode {
     return progress[i];
   }
 
+  private boolean selecting() {
+    return game.session().phase() == GameSession.Phase.SELECT_PIECE && !game.resolving();
+  }
+
+  /** A person may act now; whether the page is showing is asked again when the button is pressed. */
+  private boolean canAct() {
+    return !busy && !choosing && !automated() && !frame.isPaused();
+  }
+
+  private boolean canRoll() {
+    return canAct() && game.session().phase() == GameSession.Phase.ROLL;
+  }
+
+  /** The main button follows the state of the match, also when a part of the page could not be drawn. */
   private void render(String message) {
     if (closed || game == null) return;
+    try {
+      draw(message);
+    } catch (RuntimeException failure) {
+      log("The match page could not be drawn completely", failure);
+      updatingList = false;
+      frame.familyPrimary(selecting());
+      frame.roll.setEnabled(canRoll());
+      actionList.setEnabled(canAct() && selecting());
+      choose.setEnabled(
+          canAct() && selecting() && (actionList.getSelectedValue() != null || game.legal().isEmpty()));
+    }
+  }
+
+  private void draw(String message) {
     GameSession s = game.session();
-    boolean selecting = s.phase() == GameSession.Phase.SELECT_PIECE && !game.resolving();
-    boolean canAct = !busy && !choosing && !automated() && !frame.isPaused() && selecting;
+    boolean selecting = selecting(), canAct = canAct() && selecting;
     frame.familyPrimary(selecting);
     frame.roster(match);
     Messages.bind(
@@ -416,11 +493,7 @@ final class D13Mode {
         teamName(teamOf(s.current().color())),
         s,
         message,
-        !busy
-            && !choosing
-            && !automated()
-            && !frame.isPaused()
-            && s.phase() == GameSession.Phase.ROLL);
+        canRoll());
     if (!selecting || busy) filter = null;
     List<D13Game.Action> list =
         canAct
@@ -563,14 +636,17 @@ final class D13Mode {
     if (++ticks >= 12) {
       animation.stop();
       die.angle = 0;
-      String who = game.session().current().name();
-      game.roll();
-      die.value = game.face().symbol();
-      persist(
-          who
-              + " · "
-              + game.face().ability
-              + (game.session().phase() == GameSession.Phase.ROLL ? " · Third six canceled" : ""));
+      step(
+          () -> {
+            String who = game.session().current().name();
+            game.roll();
+            die.value = game.face().symbol();
+            persist(
+                who
+                    + " · "
+                    + game.face().ability
+                    + (game.session().phase() == GameSession.Phase.ROLL ? " · Third six canceled" : ""));
+          });
     }
   }
 
@@ -605,6 +681,12 @@ final class D13Mode {
     else frame.tacticalPreview(List.of());
   }
 
+  /** Where the hero under the mouse can go, by the rules of Ludo 13; nothing once a move is chosen. */
+  List<String> landings(String id) {
+    if (!available() || automated() || !selecting() || actionList.getSelectedValue() != null) return List.of();
+    return BeginnerGuide.destinations(game, game.legal(), id);
+  }
+
   void select(String id) {
     if (available() && !automated() && game.session().phase() == GameSession.Phase.SELECT_PIECE)
       choose(id);
@@ -631,6 +713,10 @@ final class D13Mode {
 
   private void commit(D13Game.Action a) {
     if (!available() || !game.legal().contains(a)) return;
+    step(() -> play(a));
+  }
+
+  private void play(D13Game.Action a) {
     busy = true;
     next.stop();
     filter = null;
@@ -662,6 +748,7 @@ final class D13Mode {
   }
 
   private void afterSave() {
+    if (stopping) return;
     busy = false;
     render(message());
     schedule();
@@ -680,22 +767,20 @@ final class D13Mode {
       return;
     }
     if (game.resolving()) {
-      resolveEffect();
+      step(this::resolveEffect);
       return;
     }
     if (automated()
         && game.session().phase() == GameSession.Phase.SELECT_PIECE
         && game.legal().isEmpty()) {
-      String who = game.session().current().name();
-      game.pass();
-      persist(who + " · Pass");
+      pass();
       return;
     }
     if (automated()) {
       if (game.session().phase() == GameSession.Phase.ROLL) beginRoll();
       else {
         AiLevel level = controls.getOrDefault(game.session().current().color(), AiLevel.HARD);
-        commit(game.choose(level, random));
+        step(() -> commit(game.choose(level, random)));
       }
     }
   }
@@ -710,7 +795,19 @@ final class D13Mode {
       return;
     }
     QuestionDialog.askTeam(
-        parent, q, (index, saved, failed) -> persist(actor + match.answer(index), saved, failed));
+        parent,
+        q,
+        (index, saved, failed) -> {
+          String event;
+          try {
+            event = actor + match.answer(index);
+          } catch (RuntimeException failure) {
+            failed.run();
+            stop(failure);
+            return;
+          }
+          persist(event, saved, failed);
+        });
     if (!closed) afterSave();
   }
 
@@ -790,7 +887,7 @@ final class D13Mode {
       return UiKit.confirm(parent, title, heading, text, button);
     } finally {
       choosing = false;
-      schedule();
+      availabilityChanged();
     }
   }
 

@@ -142,6 +142,8 @@ final class FirstPlayPractice extends JPanel {
                 if (primary.isEnabled()) primary.doClick();
               }
             });
+    board.setMovePreview(
+        id -> rolled && !complete ? BeginnerGuide.destinations(game, allowed(), id) : List.of());
     board.setOnSelect(
         id -> {
           if (rolled && !complete) {

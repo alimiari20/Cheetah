@@ -127,6 +127,10 @@ public final class BoardPanel extends JPanel {
     }
     private Consumer<String> onSelect = id -> {};
     private Consumer<String> onPreview = id -> {};
+    private java.util.function.Function<String,List<String>> movePreview = id -> {
+        String target = landingSquare(id);
+        return target == null ? List.of() : List.of(target);
+    };
     private Consumer<String> onBlockedHover = id -> {};
     private final List<Hit> hitTargets = new ArrayList<>();
     private record Hit(String id, double x, double y, double radius, double size) {   // size: the drawn hero
@@ -200,6 +204,9 @@ public final class BoardPanel extends JPanel {
                 ? session != null && session.legalPieceIds().contains(id)
                 : opponentSelectionIds.contains(id);
     }
+
+    /** Where a hero under the mouse can land. A mode with a die of its own (Ludo 13) answers this itself. */
+    void setMovePreview(java.util.function.Function<String,List<String>> preview) { movePreview=Objects.requireNonNull(preview); }
 
     void setOnPreview(Consumer<String> callback) { onPreview=Objects.requireNonNull(callback); }
 
@@ -939,8 +946,20 @@ private void drawCastles(Graphics2D d, Board board,
     }
     /** Shows the square where the hero under the mouse will land, before the player clicks it. */
     private void drawMoveTarget(Graphics2D d,Board board,double x,double y,double s) {
-        String target=landingSquare(hoverPieceId);
-        if(target==null) return;
+        for(String target:hoverSquares()) drawMoveTarget(d,target,x,y,s);
+    }
+    /** The preview is only a help: when it fails, the board is still painted and its heroes can still be clicked. */
+    private List<String> hoverSquares() {
+        if(hoverPieceId==null) return List.of();
+        try {
+            return movePreview.apply(hoverPieceId);
+        } catch(RuntimeException failure) {
+            System.getLogger("Board").log(System.Logger.Level.WARNING,"No move preview for "+hoverPieceId,failure);
+            hoverPieceId=null;                                         // once, not in every frame
+            return List.of();
+        }
+    }
+    private void drawMoveTarget(Graphics2D d,String target,double x,double y,double s) {
         Board.Position pos=Board.Position.parse(target);
         float pulse=pulse();
         double inset=s*.08, side=s-2*inset;
@@ -960,9 +979,10 @@ private void drawCastles(Graphics2D d, Board board,
     /**
      * The square ("row,column" as on the board) where this hero lands if it is clicked now, or null
      * when it cannot move: not this player's choice, not a legal hero, or a move of zero steps.
+     * Only for the usual dice: Ludo 13 keeps its roll in D13Game, and its session has none.
      */
     String landingSquare(String pieceId) {
-        if(pieceId==null || session==null || session.phase()!=GameSession.Phase.SELECT_PIECE
+        if(pieceId==null || session==null || session.dice()==null || session.phase()!=GameSession.Phase.SELECT_PIECE
                 || !session.legalPieceIds().contains(pieceId)) return null;
         Piece piece=session.findPiece(pieceId);
         if(piece==null) return null;
