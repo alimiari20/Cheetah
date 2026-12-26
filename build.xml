@@ -81,7 +81,7 @@
                classpathref="semantic.libraries"
                debug="true"/>
         <copy todir="${build.dir}">
-            <fileset dir="src" excludes="**/*.java,com/cheetahludo/model/data/questions.tsv,data/questions_Cheetah.xlsx"/>
+            <fileset dir="src" excludes="**/*.java,com/cheetahludo/model/data/questions.tsv,data/questions_Cheetah.xlsx,**/.cheetah-ludo/**,**/*.db*,**/*.sqlite*,**/history.csv*,**/history.csv.replays/**"/>
         </copy>
     </target>
 
@@ -256,7 +256,7 @@
         </manifestclasspath>
         <jar destfile="${dist.dir}/CheetahLudo.jar"
              basedir="${build.dir}"
-             excludes="**/*Tests*.class,com/cheetahludo/model/data/questions.tsv*,data/questions_Cheetah.xlsx">
+             excludes="**/*Tests*.class,com/cheetahludo/model/data/questions.tsv*,data/questions_Cheetah.xlsx,**/.cheetah-ludo/**,**/*.db*,**/*.sqlite*,**/history.csv*,**/history.csv.replays/**">
             <!-- SQLite travels inside the JAR, so the database works even when the JAR is opened without dist/lib -->
             <zipfileset src="${semantic.dir}/lib/sqlite-jdbc-3.49.1.0.jar" excludes="META-INF/MANIFEST.MF,META-INF/versions/**"/>
             <manifest>
