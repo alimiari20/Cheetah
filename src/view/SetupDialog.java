@@ -19,10 +19,23 @@ public final class SetupDialog {
 
     /** @param cheetah the team mode: everyone plays together against the cheetah */
     public record Config(Difficulty difficulty, List<String> players, List<PlayerColor> colors, List<AiLevel> controls,
-                         boolean cheetah) {
+                         boolean cheetah, Map<PlayerColor,model.PlayerProfile> profiles) {
+        public Config(Difficulty difficulty,List<String> players,List<PlayerColor> colors,List<AiLevel> controls,
+                      boolean cheetah) {
+            this(difficulty,players,colors,controls,cheetah,Map.of());
+        }
         public Config {
+            profiles = cheetah ? Map.of() : Map.copyOf(profiles);
+            if (profiles.values().stream().map(model.PlayerProfile::id).distinct().count()!=profiles.size())
+                throw new IllegalArgumentException("Duplicate profile");
             players = List.copyOf(players); colors = List.copyOf(colors);
             controls = List.copyOf(controls);
+            for (var seat : profiles.entrySet()) {
+                int i = colors.indexOf(seat.getKey());
+                if (i<0 || i>=controls.size() || i>=players.size()
+                        || controls.get(i).automated() || !players.get(i).equals(seat.getValue().name()))
+                    throw new IllegalArgumentException("Invalid profile seat");
+            }
 
             if(players.size()!=colors.size() || players.size()!=controls.size() || players.size()<2 || players.size()>4 ||
                   new HashSet<>(colors).size()!=colors.size())
