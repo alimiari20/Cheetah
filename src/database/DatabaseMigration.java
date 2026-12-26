@@ -4,6 +4,38 @@ import java.sql.*;
 
 final class DatabaseMigration {
     private DatabaseMigration() {}
+
+    static void shop(Statement s) throws SQLException {
+        String items = java.util.Arrays.stream(model.ShopItem.values()).map(item -> "'"+item.name()+"'")
+                .collect(java.util.stream.Collectors.joining(","));
+        s.execute("""
+            CREATE TABLE IF NOT EXISTS player_profiles(
+                id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE,
+                paws INTEGER NOT NULL DEFAULT 0 CHECK(typeof(paws)='integer' AND paws>=0),
+                equipped TEXT, FOREIGN KEY(id,equipped) REFERENCES owned_cosmetics(profile,item))
+            """);
+        s.execute("""
+            CREATE TABLE IF NOT EXISTS shop_recent(
+                profile TEXT PRIMARY KEY NOT NULL REFERENCES player_profiles(id) ON DELETE CASCADE,
+                sequence INTEGER NOT NULL)
+            """);
+        s.execute("""
+            CREATE TABLE IF NOT EXISTS owned_cosmetics(
+                profile TEXT NOT NULL REFERENCES player_profiles(id), item TEXT NOT NULL CHECK(item IN (%s)),
+                PRIMARY KEY(profile,item))
+            """.formatted(items));
+        s.execute("""
+            CREATE TABLE IF NOT EXISTS shop_matches(
+                match_id TEXT PRIMARY KEY NOT NULL, history_line TEXT NOT NULL UNIQUE,
+                paid INTEGER NOT NULL DEFAULT 0 CHECK(paid IN (0,1)))
+            """);
+        s.execute("""
+            CREATE TABLE IF NOT EXISTS match_rewards(
+                match_id TEXT NOT NULL REFERENCES shop_matches ON DELETE CASCADE,
+                profile TEXT NOT NULL REFERENCES player_profiles(id), amount INTEGER NOT NULL CHECK(amount>=0),
+                PRIMARY KEY(match_id,profile))
+            """);
+    }
     private static final String V1 = """
         CREATE TABLE games(id INTEGER PRIMARY KEY CHECK(id>0), played TEXT NOT NULL, difficulty TEXT NOT NULL, seconds INTEGER NOT NULL CHECK(seconds>=0));
         CREATE INDEX games_date ON games(played);
