@@ -155,6 +155,11 @@
     <testSourceDirectory>test-junit</testSourceDirectory>
     <resources><resource><directory>src</directory><excludes>
       <exclude>**/*.java</exclude>
+      <exclude>**/.cheetah-ludo/**</exclude>
+      <exclude>**/*.db*</exclude>
+      <exclude>**/*.sqlite*</exclude>
+      <exclude>**/history.csv*</exclude>
+      <exclude>**/history.csv.replays/**</exclude>
       <exclude>com/cheetahludo/model/data/questions.tsv</exclude>
       <exclude>data/questions_Cheetah.xlsx</exclude>
     </excludes></resource></resources>
@@ -182,6 +187,11 @@
         <configuration><archive><manifest>
           <mainClass>com.cheetahludo.Main</mainClass><addClasspath>true</addClasspath><classpathPrefix>lib/</classpathPrefix>
         </manifest></archive><excludes>
+          <exclude>**/.cheetah-ludo/**</exclude>
+          <exclude>**/*.db*</exclude>
+          <exclude>**/*.sqlite*</exclude>
+          <exclude>**/history.csv*</exclude>
+          <exclude>**/history.csv.replays/**</exclude>
           <exclude>com/cheetahludo/model/data/questions.tsv*</exclude>
           <exclude>data/questions_Cheetah.xlsx</exclude>
         </excludes></configuration>

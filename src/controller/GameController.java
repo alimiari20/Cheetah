@@ -90,6 +90,7 @@ public final class GameController
     private boolean matchSaved;
     private GameSession handledCompletion;
     private SetupDialog.Config startingSeats;
+    @Override public ProfileRepository shop() { return history.shop(); }
     private boolean startingMatch;
 
     private boolean resolvingDialog;
@@ -164,12 +165,19 @@ public final class GameController
         var nextQuestions = new QuestionBank(random, bank.questions(), questionChoiceRandom);
         var nextSession = engine.startNewGame(config.difficulty(), config.players(), firstPlayer, config.colors(), random);
         if (config.cheetah()) GameEngine.releaseCheetah(nextSession, random);
+        nextSession.attachProfiles(config.profiles());
         var nextCheckpoint = config.cheetah() ? null : history.checkpoint(nextSession);
 
         aiDelay.stop();
         closeCheckpoint();
         session = nextSession;
         startingSeats = config;
+        var repository=history.shop();
+        if (repository!=null && !config.profiles().isEmpty()) {
+            var ids=config.colors().stream().map(config.profiles()::get).filter(Objects::nonNull)
+                    .map(PlayerProfile::id).toList();
+            database.ProfileSync.submit(() -> repository.used(ids));
+        }
         questions = nextQuestions;
         checkpoint = nextCheckpoint;
         matchSaved = false;
@@ -387,6 +395,7 @@ view.setOpponentSelectionIds(Set.of());
     private void handOver(PlayerColor color, AiLevel substitute) {
         awaySince.put(color, recorder.frames().size());
         playerControls.put(color, substitute);
+        session.profileControl(color,substitute);
         String name = session.findPlayer(color).name();
         session.note(name + " stepped away. " + substitute.standIn(name) + " plays for them.");
         view.setPlayerControls(playerControls, awaySince.keySet());
@@ -401,6 +410,7 @@ view.setOpponentSelectionIds(Set.of());
             ReturnSummary summary = summaryFor(color);
             awaySince.remove(color);
             playerControls.put(color, AiLevel.HUMAN);
+            session.profileControl(color,AiLevel.HUMAN);
             session.note(session.findPlayer(color).name() + " is back.");
             view.setPlayerControls(playerControls, awaySince.keySet());
             returned.add(summary);                 // also when nothing happened: the button always answers

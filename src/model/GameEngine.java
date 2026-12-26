@@ -672,6 +672,7 @@ public final class GameEngine {
         int origin = piece.pathIndex();
         resolveQuestion(session, pieceId, answer.question(), answer.correct());
         session.recordArrival(piece, origin);
+        if (session.rewards()!=null) session.rewards().accepted(answer);
         return answer;
     }
 

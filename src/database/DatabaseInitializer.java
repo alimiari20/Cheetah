@@ -24,6 +24,7 @@ final class DatabaseInitializer {
             }
             DatabaseMigration.extend(s);
             DatabaseMigration.teams(s);
+            DatabaseMigration.shop(s);
             // SQLite does not create an index on the referencing side of a foreign key.
             s.execute("CREATE INDEX IF NOT EXISTS events_player ON game_events(game,seat)");
             s.execute("CREATE UNIQUE INDEX IF NOT EXISTS player_color ON game_players(game,color) WHERE color IS NOT NULL");
