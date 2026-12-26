@@ -387,6 +387,11 @@ class Ludo13InputTest {
         var at = Board.Position.parse(square);
         int x = (int) ((board.getWidth() - side * size) / 2 + (at.column() - .5) * side);
         int y = (int) ((board.getHeight() - side * size) / 2 + (at.row() - .5) * side);
+        if ((boolean) field(board, "inScenery")) {                  // the leaning board of the match
+            var place = SunsetBoard.fit(board.getWidth(), board.getHeight()).at(at.column() - .5, at.row() - .5);
+            x = (int) place.getX();
+            y = (int) place.getY();
+        }
         return before.getRGB(x, y) != after.getRGB(x, y);
     }
 

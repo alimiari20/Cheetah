@@ -12,7 +12,7 @@ import static view.Theme.Tone.*;
 /**
  * The background of the game: a savanna in shades of blue, drawn as pixel art like the heroes. Dark Mode shows the
  * same place at night, and in the match against the cheetah the sky is orange (see Theme.isSunset).
- * The 2 vs 2 match has a deeper blue sky with heavy clouds (see Theme.isDeluxe). The picture is drawn by code on a small canvas and enlarged to cover the page, so
+ * The 2 vs 2 match has a scenery of its own (see SunsetScene). The picture is drawn by code on a small canvas and enlarged to cover the page, so
  * the pixels stay sharp. The clouds are painted on top of it, because on the main menu they move.
  */
 final class Savanna {
@@ -32,18 +32,6 @@ final class Savanna {
             0xFFCB90, 0xDD7038, 0xB5502B, 0x6B2A1B, 0x8A3B22, 0x8E3C22, 0xA54B2A, 0xDFA03A, 0xEDB94E, 0xB9782A);
     private static final Colors DUSK = new Colors(new int[]{0x2A1030, 0x5A1E3A, 0x9A3A34, 0xD9683A}, 0xE8833C, 0xFFC266,
             0xA8503F, 0x5C2430, 0x3E1824, 0x17080E, 0x2C121A, 0x2C101A, 0x401922, 0x3A1C18, 0x5C2E1E, 0x240F0E);
-
-    private static final Colors ROYAL = new Colors(new int[]{0x0B2560, 0x164089, 0x3470BE, 0x86B9EC}, 0xE8D28E, 0xFFEDB4,
-            0x3A74BC, 0x1F4F98, 0x153B78, 0x061634, 0x0F2C5E, 0x0E2A5C, 0x173F80, 0x1A4688, 0x3A78C2, 0x0E2C62);
-    private static final Colors ROYAL_NIGHT = new Colors(new int[]{0x02050F, 0x060F26, 0x0C1D44, 0x173364}, 0x6A6040, 0xF6DC98,
-            0x122A54, 0x0C1E42, 0x081632, 0x01030A, 0x050D20, 0x040B1C, 0x08152E, 0x061126, 0x14305E, 0x030917);
-    /** The heavy clouds as x, y and size on the small canvas. Day Mode shows the first ones, Dark Mode all of them. */
-    private static final double[][] HEAVY_CLOUDS = {{4, 39, 1.1}, {34, 56, .8}, {190, 30, .9}, {212, 58, 1.1}, {90, 18, 1},
-            {262, 24, 1}, {-10, 74, 1.2}, {30, 24, .75}, {24, 90, 1.1}, {184, 74, .9}, {218, 42, .8}, {200, 95, 1.2},
-            {140, 26, .9}, {290, 60, 1.1}, {48, 72, .8}, {-8, 50, .8}, {232, 82, .8}, {186, 48, .8}};
-    private static final int DAY_CLOUDS = 6;
-    /** One heavy cloud of size 1: x, y, width and height of its pieces. */
-    private static final int[][] CLOUD_PIECES = {{8, 0, 12, 4}, {22, 2, 9, 4}, {4, 3, 32, 5}, {0, 7, 42, 4}};
 
     /** The last pictures in screen pixels: a page and a dialog above it can be painted without drawing them again. */
     private static final Map<List<Object>, BufferedImage> READY = new LinkedHashMap<>(8, .75f, true) {
@@ -79,8 +67,7 @@ final class Savanna {
     static void paint(Graphics2D g, int width, int height, double drift) {
         if (width <= 0 || height <= 0) return;
         double unit = scene(g, width, height, colors(), Theme.isDarkMode());
-        if (Theme.isDeluxe()) heavyClouds(g, (width - W * unit) / 2, height - H * unit, unit, drift);
-        else clouds(g, width, height, unit, drift, colors());
+        clouds(g, width, height, unit, drift, colors());
     }
 
     /** Everything but the clouds. Returns the page pixels in one canvas pixel. */
@@ -102,30 +89,6 @@ final class Savanna {
         }
     }
 
-    /** Clouds with a light upper edge and a dark foot. */
-    private static void heavyClouds(Graphics2D g, double left, double top, double unit, double drift) {
-        boolean night = Theme.isDarkMode();
-        Color edge = new Color(night ? 0x2F4F86 : 0xB4D6F8), body = new Color(night ? 0x1C3768 : 0x7BB0E6);
-        Color foot = new Color(night ? 0x112449 : 0x4A84C8);
-        for (int i = 0; i < (night ? HEAVY_CLOUDS.length : DAY_CLOUDS); i++) {
-            double x = HEAVY_CLOUDS[i][0] + drift, y = HEAVY_CLOUDS[i][1], size = HEAVY_CLOUDS[i][2];
-            for (int inset = 0; inset < 2; inset++) {
-                g.setColor(inset == 0 ? edge : body);
-                for (int[] piece : CLOUD_PIECES)
-                    block(g, left, top, unit, Math.round(x + piece[0] * size) + inset, Math.round(y + piece[1] * size) + inset,
-                            Math.round(piece[2] * size) - inset, Math.round(piece[3] * size));
-            }
-            g.setColor(foot);
-            block(g, left, top, unit, Math.round(x) + 2, Math.round(y + 11 * size), Math.round(39 * size), 1);
-        }
-    }
-
-    /** Fills canvas pixels on the page, without gaps between neighbours. */
-    private static void block(Graphics2D g, double left, double top, double unit, long x, long y, long w, long h) {
-        int fromX = (int) Math.round(left + x * unit), fromY = (int) Math.round(top + y * unit);
-        g.fillRect(fromX, fromY, (int) Math.round(left + (x + w) * unit) - fromX, (int) Math.round(top + (y + h) * unit) - fromY);
-    }
-
     /** Under a page with text: the same picture behind a light veil, so every line stays easy to read. */
     static void paintVeiled(Graphics2D g, int width, int height) { paintVeiled(g, width, height, 0); }
 
@@ -145,7 +108,6 @@ final class Savanna {
     private static Color veil(Color c) { return new Color(c.getRed(), c.getGreen(), c.getBlue(), 222); }
     private static Colors colors() {
         boolean night = Theme.isDarkMode();
-        if (Theme.isDeluxe()) return night ? ROYAL_NIGHT : ROYAL;
         return Theme.isSunset() ? night ? DUSK : SUNSET : night ? NIGHT : DAY;
     }
     /** Page pixels in one canvas pixel: the picture covers the page and stands on its lower edge. */

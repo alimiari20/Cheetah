@@ -40,7 +40,7 @@ final class D13Mode {
   private boolean updatingList;
   private java.util.List<D13Game.Action> displayed = List.of();
   private final JLabel teammate = Theme.label("", 15, Font.PLAIN, Theme.Tone.MUTED);
-  private final JackarooArt.MarbleBar[] progress = {new JackarooArt.MarbleBar(), new JackarooArt.MarbleBar()};
+  private final JackarooArt.PawBar[] progress = {new JackarooArt.PawBar(), new JackarooArt.PawBar()};
   private final JLabel[] teamLabels = {
     Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT), Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT)
   };
@@ -562,19 +562,19 @@ final class D13Mode {
       Messages.set(
           teamLabels[i], teamName(i + 1) + " · " + teamColors(i + 1));
       progress[i].setValue(n);
-      progress[i].setMarbles(marbles(i + 1));
+      progress[i].setHome(home(i + 1));
       progress[i].setString(n + TeamBoard.t(" / 8 home", " / 8 בבית"));
     }
     die.repaint();
   }
 
-  /** One marble in the player's colour for each hero of the team at Home. */
-  private List<Color> marbles(int team) {
-    List<Color> marbles = new ArrayList<>();
+  /** One paw in the player's colour for each hero of the team at Home. */
+  private List<Color> home(int team) {
+    List<Color> home = new ArrayList<>();
     for (Player player : game.session().players())
       if (teamOf(player.color()) == team)
-        marbles.addAll(Collections.nCopies((int) player.finishedCount(), Theme.player(player.color())));
-    return marbles;
+        home.addAll(Collections.nCopies((int) player.finishedCount(), Theme.player(player.color())));
+    return home;
   }
 
   private void selectionChanged() {
@@ -941,9 +941,9 @@ final class D13Mode {
       g.translate(1, 4);
       g.fillPolygon(p);
       g.translate(-1, -4);
-      g.setPaint(new GradientPaint(0, 0, new Color(0x2F6CC8), 90, 100, new Color(0x0A2152)));
+      g.setPaint(new GradientPaint(0, 0, new Color(0xFFC861), 90, 100, new Color(0xB4601C)));
       g.fillPolygon(p);
-      g.setColor(new Color(0xF0C36A));
+      g.setColor(new Color(0x3A1608));
       g.setStroke(new BasicStroke(2));
       g.drawPolygon(p);
       g.drawLine(14, 22, 34, 36);

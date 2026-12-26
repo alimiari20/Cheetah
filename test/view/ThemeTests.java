@@ -52,10 +52,10 @@ public final class ThemeTests {
             Theme.setSunset(false);
             check(SURFACE.color().equals(new Color(0x1F5FAE)), "Blue again after the match");
             Theme.setDeluxe(true);
-            check(!Theme.isSunset() && SURFACE.color().equals(new Color(0x133576)), "2 vs 2 palette in Day Mode");
+            check(!Theme.isSunset() && SURFACE.color().equals(new Color(0x2A1414)), "2 vs 2 palette in Day Mode");
             verifySwingColors();
             Theme.applyAppearance(true);
-            check(SURFACE.color().equals(new Color(0x0A1A3E)), "2 vs 2 palette in Dark Mode");
+            check(SURFACE.color().equals(new Color(0x0F1734)), "2 vs 2 palette in Dark Mode");
             verifySwingColors();
             Theme.setDeluxe(false);
             check(SURFACE.color().equals(new Color(0x111C30)), "Blue again after the 2 vs 2 match");

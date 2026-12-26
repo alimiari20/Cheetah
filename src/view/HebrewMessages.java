@@ -20,7 +20,6 @@ public final class HebrewMessages extends ListResourceBundle {
     private static final String CATALOG = """
         LUDO X JACKAROO  •  2 VS 2=>לודו X ג׳קרו  •  2 נגד 2
         LUDO X JACKAROO=>לודו X ג׳קרו
-        LUDO X JACKAROO  ·  DELUXE=>לודו X ג׳קרו  ·  דלוקס
         2 VS 2  •  DELUXE=>2 נגד 2  •  דלוקס
         Two teams, eight heroes each.=>שתי קבוצות, שמונה גיבורים בכל אחת.
         New match=>משחק חדש
@@ -29,7 +28,7 @@ public final class HebrewMessages extends ListResourceBundle {
         Practice=>תרגול
         Learn it in three short turns=>לומדים בשלושה תורות קצרים
         Choose your teams=>בחירת הקבוצות
-        Name each team, then its two players. Pick a marble for each player's color.=>תנו שם לכל קבוצה ולשני השחקנים שלה, ובחרו גולה בצבע של כל שחקן.
+        Name each team, then its two players. Pick a paw for each player's color.=>תנו שם לכל קבוצה ולשני השחקנים שלה, ובחרו טביעת כפה בצבע של כל שחקן.
         Enter two different team names, up to 20 characters each.=>הזינו שני שמות שונים לקבוצות, עד 20 תווים לכל שם.
         Start match=>מתחילים לשחק
         LUDO 13 HISTORY=>היסטוריית לודו 13

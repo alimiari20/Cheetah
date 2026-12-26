@@ -123,6 +123,7 @@ final class FamilySettings {
     JPanel body = new JPanel(new BorderLayout(0, 10));
     body.setBorder(new EmptyBorder(10, 10, 10, 10));
     JTabbedPane pages = new JTabbedPane();
+    Theme.background(pages, Theme.Tone.SURFACE);
     String[] headings = {"Your goal", "Your turn", "Dice meanings", "Board & teams"};
     String[] copy = {
       "YOU AND YOUR TEAMMATE WIN TOGETHER.\n\n"
@@ -165,7 +166,15 @@ final class FamilySettings {
       a.setEditable(false);
       a.setCaretPosition(0);
       pages.addTab(headings[i], new JScrollPane(a));
+      pages.setTabComponentAt(i, Theme.label(headings[i], 13, Font.BOLD, i == 0 ? Theme.Tone.ACCENT : Theme.Tone.TEXT));
     }
+    pages.addChangeListener(
+        event -> {
+          for (int i = 0; i < pages.getTabCount(); i++)
+            Theme.foreground(
+                (JComponent) pages.getTabComponentAt(i),
+                i == pages.getSelectedIndex() ? Theme.Tone.ACCENT : Theme.Tone.TEXT);
+        });
     body.add(pages, BorderLayout.CENTER);
     JButton practice = Theme.button(TeamBoard.t("Try the practice lesson", "תרגול"), true);
     practice.setPreferredSize(new Dimension(250, 44));

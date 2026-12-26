@@ -33,6 +33,7 @@ final class DeluxePage {
     Choice[] choice = {Choice.BACK};
     JPanel body = UiKit.transparent(new GridLayout(1, 2, 26, 0));
     body.setBorder(new EmptyBorder(16, 26, 24, 26));
+    body.putClientProperty(SunsetScene.CHEETAH, .73);
     JPanel card = new UiKit.GlassCard(new GridBagLayout(), 34);
     card.setBorder(new EmptyBorder(22, 28, 26, 28));
     GridBagConstraints line = new GridBagConstraints();
@@ -79,7 +80,7 @@ final class DeluxePage {
           wide.fill = GridBagConstraints.HORIZONTAL;
           middle.add(card, wide);
           body.add(FitWidthPanel.scroll(middle));
-          body.add(new JackarooArt.Decoration());
+          body.add(UiKit.transparent());                   // the cheetah of the scenery sits on this side
           page.getRootPane().setDefaultButton(buttons[0]);
         });
     return choice[0];

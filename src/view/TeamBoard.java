@@ -5,7 +5,7 @@ import java.util.List;
 import javax.swing.*;
 import model.*;
 
-/** The screen of the 2 vs 2 match, in royal blue and gold (see Theme.isDeluxe). */
+/** The screen of the 2 vs 2 match, a wooden board in the savanna at sunset (see SunsetScene). */
 final class TeamBoard extends UiKit.GradientPage {
   final BoardPanel board = new BoardPanel();
   final JLabel turn = Theme.label("", 22, Font.BOLD, Theme.Tone.ACCENT),
@@ -57,6 +57,14 @@ final class TeamBoard extends UiKit.GradientPage {
   TeamBoard() {
     super(new BorderLayout(10, 8), true);
     setBorder(BorderFactory.createEmptyBorder(8, 14, 12, 14));
+    board.lieInScenery();
+  }
+
+  @Override
+  protected void paintComponent(Graphics graphics) {
+    Graphics2D g = MenuStyle.smooth(graphics);
+    SunsetScene.paintMatch(g, this, board);
+    g.dispose();
   }
 
   void installTactical(D13Mode mode, JComponent die, JComponent controls) {
@@ -86,10 +94,7 @@ final class TeamBoard extends UiKit.GradientPage {
     button(actions, "Settings", mode::settings);
     button(actions, "Pause [Esc]", mode::pause);
     button(actions, "Save & exit", mode::leave);
-    JPanel name = UiKit.transparent(new BorderLayout(12, 0));
-    name.add(UiKit.goldLabel("LUDO 13   /   2 × 2"), BorderLayout.LINE_START);
-    name.add(new JackarooArt.Mark(), BorderLayout.CENTER);
-    bar.add(name, BorderLayout.LINE_START);
+    bar.add(Theme.label("LUDO X JACKAROO", 20, Font.BOLD, Theme.Tone.ACCENT), BorderLayout.LINE_START);
     bar.add(last);
     bar.add(actions, BorderLayout.LINE_END);
     add(bar, BorderLayout.NORTH);

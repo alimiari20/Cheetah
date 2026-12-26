@@ -79,10 +79,14 @@ final class CaptureAnimation {
     }
 
     void paint(Graphics2D graphics,double originX,double originY,double tile,double t) {
+        AffineTransform flat = new AffineTransform(tile,0,0,tile,originX,originY);
+        paint(graphics,p -> flat,1,t);
+    }
+
+    /** @param place how squares become pixels around a point of the board; @param stature how much taller the heroes are */
+    void paint(Graphics2D graphics,java.util.function.Function<Point,AffineTransform> place,double stature,double t) {
         Graphics2D g = (Graphics2D)graphics.create();
         try {
-            g.translate(originX,originY);
-            g.scale(tile,tile);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             Point attacker = attackerAt(t);
             Piece piece = move.attacker();
@@ -99,19 +103,29 @@ final class CaptureAnimation {
                 Defender defender = defenders.get(i);
                 Point position = defenderAt(i,t);
                 double flight = phase(t,.64,.92);
-                double size = .69+(defender.homeSize-.69)*phase(flight,.70,1);
+                double track = .69*stature, size = track+(defender.homeSize-track)*phase(flight,.70,1);
                 double reaction = Math.sin(Math.PI*phase(t,.52,.69));
                 boolean magic = piece.number()==1;
                 double dissolve = magic ? phase(t,.52,.66)*(1-phase(t,.78,.92)) : 0;
-                sprite(g,defender.piece,position,size,false,false,-.25*dx*reaction,1-dissolve);
-                if (dissolve>0) CharacterAttackRenderer.motes(g,position.x,position.y,t*2,
+                Graphics2D there = at(g,place,position);
+                sprite(there,defender.piece,position,size,false,false,-.25*dx*reaction,1-dissolve);
+                if (dissolve>0) CharacterAttackRenderer.motes(there,position.x,position.y,t*2,
                         Theme.player(defender.piece.color()),dissolve);
+                there.dispose();
             }
-            sprite(g,piece,attacker,.69,armed,dx<0 && armed,lean*(dx<0?-1:1),1);
-            if (armed) CharacterAttackRenderer.paint(g,piece,attacker,target,angle,t);
+            Graphics2D here = at(g,place,attacker);
+            sprite(here,piece,attacker,.69*stature,armed,dx<0 && armed,lean*(dx<0?-1:1),1);
+            if (armed) CharacterAttackRenderer.paint(here,piece,attacker,target,angle,t);
+            here.dispose();
         } finally {
             g.dispose();
         }
+    }
+
+    private static Graphics2D at(Graphics2D g,java.util.function.Function<Point,AffineTransform> place,Point point) {
+        Graphics2D there = (Graphics2D)g.create();
+        there.transform(place.apply(point));
+        return there;
     }
 
     // Rasterize the original pixel artwork once at a fixed pixel pitch. Board transforms

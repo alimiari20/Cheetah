@@ -35,13 +35,14 @@ final class D13MatchSetup extends JPanel {
   D13MatchSetup(PlayerQueue queue) {
     super(new BorderLayout(0, 10));
     setOpaque(false);
-    setBorder(new EmptyBorder(10, 22, 14, 22));
+    setBorder(new EmptyBorder(10, 32, 14, 32));
+    putClientProperty(SunsetScene.CHEETAH, .5);
     JPanel top = UiKit.transparent(new GridLayout(0, 1, 0, 2));
     top.add(centered(Theme.label("Choose your teams", 25, Font.BOLD, Theme.Tone.ACCENT)));
     top.add(
         centered(
             Theme.label(
-                "Name each team, then its two players. Pick a marble for each player's color.",
+                "Name each team, then its two players. Pick a paw for each player's color.",
                 14,
                 Font.PLAIN,
                 Theme.Tone.TEXT)));
@@ -103,15 +104,15 @@ final class D13MatchSetup extends JPanel {
             Font.PLAIN,
             () -> defaultName(seat),
             () -> TeamBoard.t("Player " + (seat + 1) + " name", "שם לשחקן " + (seat + 1)));
-    JPanel marbles = UiKit.transparent(new GridLayout(1, 4, 2, 0));
+    JPanel paws = UiKit.transparent(new GridLayout(1, 4, 2, 0));
     ButtonGroup group = new ButtonGroup();
     Map<PlayerColor, JToggleButton> buttons = new EnumMap<>(PlayerColor.class);
     for (PlayerColor color : PlayerColor.values()) {
-      var button = new MarbleButton(seat, color);
+      var button = new PawButton(seat, color);
       button.addActionListener(event -> choose(seat, color));
       group.add(button);
       buttons.put(color, button);
-      marbles.add(button);
+      paws.add(button);
     }
     colorButtons.add(buttons);
     JComboBox<AiLevel> who = new JComboBox<>(AiLevel.values());
@@ -120,14 +121,14 @@ final class D13MatchSetup extends JPanel {
     Messages.renderCombo(who);
     controllers.add(who);
     Messages.bind(
-        marbles,
+        paws,
         () ->
             who.getAccessibleContext()
                 .setAccessibleName(
                     TeamBoard.t(
                         "Player " + (seat + 1) + " human or computer", "אדם או מחשב לשחקן " + (seat + 1))));
     JPanel choices = UiKit.transparent(new BorderLayout(0, 4));
-    choices.add(marbles, BorderLayout.LINE_START);
+    choices.add(paws, BorderLayout.LINE_START);
     choices.add(who, BorderLayout.SOUTH);
     JPanel text = UiKit.transparent(new BorderLayout(0, 4));
     text.add(captions[seat], BorderLayout.NORTH);
@@ -293,11 +294,11 @@ final class D13MatchSetup extends JPanel {
     }
   }
 
-  /** One of the four marbles that choose the color of a player. */
-  private static final class MarbleButton extends JToggleButton {
+  /** One of the four paws that choose the color of a player. */
+  private static final class PawButton extends JToggleButton {
     private final PlayerColor color;
 
-    MarbleButton(int seat, PlayerColor color) {
+    PawButton(int seat, PlayerColor color) {
       this.color = color;
       setPreferredSize(new Dimension(36, 36));
       setOpaque(false);
@@ -332,8 +333,7 @@ final class D13MatchSetup extends JPanel {
         g.setStroke(new BasicStroke(1));
         g.draw(new java.awt.geom.Ellipse2D.Double(x - side / 2 + 4, y - side / 2 + 4, side - 8, side - 8));
       }
-      double size = side * (isSelected() || getModel().isRollover() ? .68 : .52);
-      JackarooArt.marble(g, x, y, size, Theme.player(color));
+      JackarooArt.paw(g, x, y, side * .62, Theme.player(color));
       g.dispose();
     }
   }

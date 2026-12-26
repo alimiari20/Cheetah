@@ -79,7 +79,7 @@ public class TeamSwingTest {
             try {
               var page = m.page();
               f.openTeams(m, page);
-              assertTrue(Theme.isDeluxe(), "the 2 vs 2 match is royal blue and gold");
+              assertTrue(Theme.isDeluxe(), "the 2 vs 2 match has its sunset look");
               for (int width : new int[] {890, 1260, 980}) {
                 f.setSize(width, 670);
                 f.validate();
