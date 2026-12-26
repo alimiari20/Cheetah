@@ -660,6 +660,37 @@ view.setOpponentSelectionIds(Set.of());
 
     }
 
+    @Override
+    public void questionControl() {
+        tryAction(() -> {
+            requireAdmin();
+            var authorized = adminSession.captureAuthorization();
+            if (!view.confirmQuestionExit(this::questionControl) || !authorized.getAsBoolean()) return;
+            try {
+                var latest = questionRepository.list();
+                invalidateQuestionEditor();
+                view.showQuestionControl(latest);
+            } catch (IOException ex) {
+                throw new IllegalStateException(ex.getMessage(), ex);
+            }
+        });
+    }
+
+    @Override
+    public void addQuestion(QuestionHealth.Topic topic, Difficulty difficulty) {
+        questionAdmin();
+        if (view.isQuestionAdminVisible()) view.startQuestion(topic.label(), difficulty);
+    }
+
+    @Override
+    public void fixQuestion(String questionId) {
+        questionAdmin();
+        if (view.isQuestionAdminVisible() && !view.selectQuestion(questionId)) {
+            Dialogs.showMessageDialog(view,
+                    "This question has already been removed. The latest question bank has been loaded.");
+        }
+    }
+
     private final QuestionAnalysis questionAnalysis = new QuestionAnalysis();
     private boolean questionAnalysisBusy;
     private long questionEditorVersion;
