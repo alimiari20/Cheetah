@@ -479,6 +479,13 @@ public final class HebrewMessages extends ListResourceBundle {
         """;
 
     private static final String CATALOG_MORE = """
+        READ=>הקראה
+        STOP=>עצירה
+        Read the question aloud (S)=>הקראת השאלה בקול (S)
+        Read questions aloud=>הקראת השאלות בקול
+        A question also has a READ button. The S key starts and stops the voice.=>גם בחלון השאלה יש כפתור הקראה. המקש S מפעיל ועוצר את הקול.
+        This computer has no Hebrew voice, so the question is read in English.=>אין במחשב הזה קול בעברית, ולכן השאלה מוקראת באנגלית.
+        The question could not be read aloud on this computer.=>לא ניתן להקריא את השאלה במחשב הזה.
         Waiting players=>שחקנים בהמתנה
         Move up=>הזזה למעלה
         Move down=>הזזה למטה

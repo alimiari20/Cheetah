@@ -194,7 +194,9 @@ final class AccessibilityPanel {
         });
         syncs.add(() -> dark.setSelected(Theme.isDarkMode()));
         section(body, "COMFORT", false, dark,
-                toggle(syncs, Accessibility.Option.REDUCE_MOTION));
+                toggle(syncs, Accessibility.Option.REDUCE_MOTION),
+                toggle(syncs, Accessibility.Option.READ_ALOUD),
+                hint("A question also has a READ button. The S key starts and stops the voice."));
         JPanel top = UiKit.transparent(new BorderLayout());        // the sections keep their own height at the top
         top.add(body, BorderLayout.NORTH);
         JScrollPane scroll = FitWidthPanel.scroll(top);            // as wide as the sidebar, scrolls up and down
