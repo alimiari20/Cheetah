@@ -55,6 +55,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
 
     public interface Actions {
+        default ProfileRepository shop() { return null; }
         void openAdminDashboard();
         void showAdminSecurity();
         void showSecurityDashboard();
@@ -329,7 +330,16 @@ public final class GameFrame extends JFrame implements GameObserver {
         if (actions != null) actions.gameAvailabilityChanged();
         super.dispose();
     }
-    public void setActions(Actions a){actions=Objects.requireNonNull(a);}
+    public void setActions(Actions a){
+        actions=Objects.requireNonNull(a);
+        if (setupPage!=null) setupPage.setShop(a.shop());
+    }
+
+    void openShop() {
+        var repository = actions==null ? null : actions.shop();
+        if (repository==null) Dialogs.showMessageDialog(this,"Profiles are unavailable.");
+        else Dialogs.showPage(this,new ShopPage(repository),"CHEETAH SHOP");
+    }
     public boolean isGameVisible(){return "GAME".equals(currentScreen);}
     private void show(String key){
         if (!"ADMIN".equals(key) && !confirmQuestionExit(() -> show(key))) return;

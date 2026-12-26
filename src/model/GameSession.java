@@ -9,6 +9,24 @@ public final class GameSession implements GameSubject {
     private static final System.Logger OBSERVER_LOG = System.getLogger(GameSession.class.getName());
     public enum Phase { ROLL, SELECT_PIECE, FINISHED }
     private final Board board;
+    private MatchRewards rewards;
+
+    public void attachProfiles(Map<PlayerColor,PlayerProfile> seats) {
+        if (seats.isEmpty()) return;
+        if (cheetah!=null || rewards!=null || phase==Phase.FINISHED) throw new IllegalStateException();
+        seats.forEach((color,profile) -> {
+            var player = findPlayer(color);
+            if (player==null || !player.name().equals(profile.name())) throw new IllegalArgumentException();
+        });
+        rewards = new MatchRewards(seats);
+        addObserver(rewards);
+    }
+
+    public ShopItem appearance(PlayerColor color) { return rewards==null ? null : rewards.look(color); }
+    MatchRewards rewards() { return rewards; }
+    public void profileControl(PlayerColor color, AiLevel control) {
+        if (rewards!=null && !ranking.contains(color)) rewards.control(color,control.automated());
+    }
     private final List<Player> players;
     private final Instant started = Instant.now();
     private Instant finished;
@@ -102,6 +120,7 @@ public final class GameSession implements GameSubject {
     public Properties checkpoint(Map<PlayerColor,AiLevel> controls,Map<Integer,AiLevel> delegated) {
         var fields = new Properties();
         fields.setProperty("format","1");
+        if (rewards!=null) rewards.checkpoint(fields);
         fields.setProperty("current",Integer.toString(currentPlayer));
         fields.setProperty("turn",Integer.toString(turn));
         fields.setProperty("phase",phase.name());
@@ -381,6 +400,7 @@ public final class GameSession implements GameSubject {
         requireActiveQuestion(pending);
         if (pending.answer != null) throw new IllegalStateException("This question has already been answered.");
         pending.answer = gradeAnswer(pending.question, selected);
+        if (rewards!=null) rewards.submitted(pending.piece.color(),pending.answer);
         notifyObservers(pending.answer);
     }
 

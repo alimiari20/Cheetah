@@ -13,6 +13,11 @@ import java.util.*;
 public final class HistoryRepository {
     private final Path historyFile;
 
+    public ProfileRepository shop() {
+        var db = database.DatabaseManager.forFile(historyFile);
+        return db==null || !historyFile.endsWith("history.csv") ? null : new database.ProfileStore(db);
+    }
+
     /** First line of the course template, copied exactly; the fixed schema must not be changed. */
     public static final String HEADER = "gameID,difficulty,timestamp(DD/MM/YYYY; HH:MM:SS),"
             + "1st_place_name,2nd_place_name,3rd_place_name,4rd_place_name,game_duration(HH:MM:SS)";
@@ -95,6 +100,15 @@ public final class HistoryRepository {
 
     private Entry appendCompleted(GameSession game) throws IOException {
         List<String> records = migrate(readRecords());
+        var db = database.DatabaseManager.forFile(historyFile);
+        var store = db!=null && historyFile.endsWith("history.csv") ? new database.RewardStore(db) : null;
+        var rewards = game.rewards();
+        if (store!=null) store.recover(records);
+        if (rewards!=null) {
+            if (store==null) throw new IOException("Profile storage unavailable");
+            String receipt = store.receipt(rewards.id());
+            if (receipt!=null) return entry(parseCsv(receipt));
+        }
         List<String> places = new ArrayList<>();
         for (PlayerColor c : game.ranking()) places.add(game.findPlayer(c).name());
         while (places.size() < 4) places.add("");
@@ -111,7 +125,9 @@ public final class HistoryRepository {
                 duration(seconds));
         if (records.isEmpty()) records.add(HEADER);
         records.add(line);
+        if (rewards!=null) store.prepare(rewards.id(),line,rewards.amounts(game),rewards.names());
         writeRecords(records);
+        if (rewards!=null) store.recover(records);
         return entry(parseCsv(line));
     }
 
@@ -126,6 +142,16 @@ public final class HistoryRepository {
         }
         public Entry(String date,String difficulty,int players,String winner,String ranking,long seconds) {
             this(date,difficulty,players,winner,ranking,seconds,0);
+        }
+    }
+
+    /** Only used for receipts already linked to this profile, never for name-only history. */
+    public static boolean wonReceipt(String line,String name) {
+        try {
+            var fields=parseCsv(line);
+            return fields.size()==COLUMNS && entry(fields).winner().equals(name);
+        } catch (IllegalArgumentException | java.time.DateTimeException invalid) {
+            return false;
         }
     }
 
@@ -177,7 +203,11 @@ public final class HistoryRepository {
     public void reconcile() throws IOException {
         var db = database.DatabaseManager.forFile(historyFile);
         if (db == null || !historyFile.endsWith("history.csv")) return;
-        var entries = locked(() -> recoverHistory(db));
+        var entries = locked(() -> {
+            var recovered = recoverHistory(db);
+            new database.RewardStore(db).recover(readRecords());
+            return recovered;
+        });
         var missing = database.MatchStore.reconcile(db,entries);
         var replays = new ReplayRepository(this);
         IOException failures = null;
