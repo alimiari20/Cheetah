@@ -145,6 +145,9 @@ class HebrewScreenAuditTest {
           frame.showQuestionAdmin(new QuestionBank(new Random(1)).all());
           frame.validate();
           audit.scan("Question admin", frame);
+          frame.showQuestionControl(new QuestionBank(new Random(1)).all());
+          frame.validate();
+          audit.scan("Question control center", frame);
           frame.setAdminMode(false);
           audit.modal(
               "Statistics",
