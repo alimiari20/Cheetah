@@ -2,6 +2,8 @@ package view;
 
 import java.util.Random;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import javax.sound.sampled.*;
 
 /** Synthesized effects, two spoken lines (see spoken-lines.txt) and optional ambient music; no dependencies. */
@@ -38,18 +40,27 @@ final class D13Soundscape implements AutoCloseable {
   }
 
   void cue(Cue cue) {
+    play(() -> render(cue), () -> true);
+  }
+
+  /** The music of the story on the main menu. It ends with {@link #hush} or when {@code on} is false. */
+  void story(BooleanSupplier on) {
+    play(D13Soundscape::renderStory, on);
+  }
+
+  private void play(Supplier<byte[]> sound, BooleanSupplier on) {
     if (closed || !enabled) return;
     int asked = hushes;
     worker.execute(
         () -> {
           if (closed || !enabled || asked != hushes) return;
-          byte[] pcm = render(cue);
+          byte[] pcm = sound.get();
           try (SourceDataLine line = AudioSystem.getSourceDataLine(FORMAT)) {
             line.open(FORMAT, 16384);
             line.start();
-            for (int at = 0; at < pcm.length && asked == hushes; at += 2048)
+            for (int at = 0; at < pcm.length && asked == hushes && on.getAsBoolean(); at += 2048)
               line.write(pcm, at, Math.min(2048, pcm.length - at));
-            if (asked == hushes) line.drain();
+            if (asked == hushes && on.getAsBoolean()) line.drain();
             else line.flush();
           } catch (Exception | LinkageError silent) {
             // no sound now, for example no speaker yet; the next effect tries again
@@ -155,6 +166,36 @@ final class D13Soundscape implements AutoCloseable {
         recording(a, LINE_AT, "try-to-beat-me.wav");
       }
     }
+    return pcm(a);
+  }
+
+  /** The music of the story (see CheetahStory): a calm day, a quiet night, a question, the chase and Home. */
+  static byte[] renderStory() {
+    double[] a = new double[(int) (RATE * CheetahStory.LENGTH / 1000.0)];
+    double night = CheetahStory.start(1) / 1000.0, blame = CheetahStory.start(2) / 1000.0, chase = CheetahStory.start(3) / 1000.0, home = CheetahStory.start(4) / 1000.0;
+    double[] day = {392, 523, 659, 784, 659, 523, 587, 698, 880, 698};
+    for (int i = 0; i < day.length; i++) tone(a, .2 + i * .38, .8, day[i], .10);
+    for (double note : new double[] {131, 196, 262}) tone(a, .2, 3.8, note, .05);
+
+    double[] dark = {220, 262, 330, 262};
+    for (int i = 0; i < dark.length; i++) tone(a, night + .3 + i * .6, 1.1, dark[i], .08);
+    tone(a, night, 5, 110, .07);
+    for (int i = 0; i < 6; i++) tone(a, night + CheetahStory.GRAB / 1000.0 + i * .09, .16, 784 + i * 110, .08);
+    double wakes = night + CheetahStory.WAKE / 1000.0;
+    for (double note : new double[] {466, 622, 932}) tone(a, wakes, .5, note, .11);
+    growl(a, wakes + .25, 1.2, .25);
+
+    double[] question = {294, 349, 440, 415, 294, 349, 440, 466};
+    for (int i = 0; i < question.length; i++) tone(a, blame + .3 + i * .45, .65, question[i], .10);
+    tone(a, blame + .3, 4.5, 147, .07);
+
+    double[] run = {330, 392, 494, 392, 330, 392, 523, 392};
+    growl(a, chase - .3, 1.1, .25);
+    for (int i = 0; i < (home + 4.3 - chase) / .18; i++) {
+      tone(a, chase + i * .18, .22, run[i % run.length] * (i / 16 % 2 == 0 ? 1 : 1.122), .10);
+      if (i % 2 == 0) tone(a, chase + i * .18, .18, i % 8 < 4 ? 165 : 131, .13);
+    }
+    for (double note : new double[] {262, 392, 523, 659}) tone(a, home + 4.5, 1.8, note, .10);
     return pcm(a);
   }
 

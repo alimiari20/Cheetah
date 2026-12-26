@@ -979,5 +979,10 @@ public final class HebrewMessages extends ListResourceBundle {
         {0} brought all four heroes Home!=>{0} הביא הביתה את כל ארבעת הגיבורים!
         Game over! The team won.=>המשחק הסתיים! הקבוצה ניצחה.
         Game over! The cheetah won.=>המשחק הסתיים! הצ׳יטה ניצחה.
+        The cheetah guarded the King's golden crown.=>הצ׳יטה שמרה על כתר הזהב של המלך.
+        One night, the crown disappeared!=>לילה אחד הכתר נעלם!
+        The cheetah thought the heroes took it.=>הצ׳יטה חשבה שהגיבורים לקחו אותו.
+        So it chased them everywhere!=>אז היא רדפה אחריהם בכל מקום!
+        Bring all the heroes Home together and show it the truth!=>הביאו יחד את כל הגיבורים הביתה והוכיחו לה את האמת!
         """;
 }

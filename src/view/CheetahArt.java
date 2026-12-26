@@ -10,9 +10,9 @@ import javax.swing.Icon;
 /** The drawings of the team mode in the pixel style of the heroes: the cheetah. */
 final class CheetahArt {
     private static final int COLUMNS=36, ROWS=27;
-    private static final BufferedImage CHEETAH=new Sketch().image(0);
+    private static final BufferedImage CHEETAH=new Sketch().image(0,false), ASLEEP=new Sketch().image(0,true);
     /** One stride, picture by picture: its legs swing apart, pass under the body and swing the other way. */
-    private static final BufferedImage[] STRIDE={new Sketch().image(1),CHEETAH,new Sketch().image(-1),CHEETAH};
+    private static final BufferedImage[] STRIDE={new Sketch().image(1,false),CHEETAH,new Sketch().image(-1,false),CHEETAH};
     static final Color FORECAST=new Color(214,69,20);
 
     private CheetahArt() {}
@@ -23,6 +23,8 @@ final class CheetahArt {
     static void paintWalking(Graphics2D graphics,double cx,double cy,double width,int step) {
         paint(graphics,cx,cy,width,STRIDE[Math.floorMod(step,STRIDE.length)]);
     }
+    /** The same cheetah with closed eyes. */
+    static void paintAsleep(Graphics2D graphics,double cx,double cy,double width) { paint(graphics,cx,cy,width,ASLEEP); }
     private static void paint(Graphics2D graphics,double cx,double cy,double width,BufferedImage picture) {
         double height=width*ROWS/COLUMNS;
         Graphics2D d=(Graphics2D)graphics.create();
@@ -59,7 +61,7 @@ final class CheetahArt {
                 if(Math.min(i,width-1-i)+Math.min(j,height-1-j)>=cut) dot(x+i,y+j,color);
         }
         /** @param swing how far the legs are swung: 0 stands, 1 and -1 are the two halves of a stride */
-        BufferedImage image(int swing) {
+        BufferedImage image(int swing,boolean asleep) {
             for(char[] row:grid) Arrays.fill(row,'.');
             int[][] tail={{6,12},{5,12},{4,11},{3,10},{2,9},{2,8},{2,7},{2,6},{3,5}};
             for(int i=0;i<tail.length;i++) box(tail[i][0],tail[i][1],2,1,i>6||i==4?'S':'Y',0);
@@ -76,7 +78,7 @@ final class CheetahArt {
             dots('S',18,0,19,0,27,0,28,0);
             box(23,8,9,5,'W',1);
             dots('S',20,3,23,2,26,3,18,6,19,9);
-            for(int eye:new int[]{22,28}) { box(eye,4,2,3,'S',0); dot(eye,4,'L'); }
+            for(int eye:new int[]{22,28}) if(asleep) box(eye,6,2,1,'S',0); else { box(eye,4,2,3,'S',0); dot(eye,4,'L'); }
             box(22,7,1,4,'S',0); box(30,7,1,4,'S',0);                                       // the tear lines
             box(26,8,3,2,'S',0);
             dots('S',25,11,26,11,28,11,29,11);

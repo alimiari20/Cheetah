@@ -50,21 +50,51 @@ final class Savanna {
         @Override protected boolean removeEldestEntry(Map.Entry<List<Object>, BufferedImage> eldest) { return size() > 3; }
     };
 
+    /** A time of day that a picture can ask for, whatever the look of the game is. */
+    enum Time {
+        MORNING(DAY, false), MIDNIGHT(NIGHT, true), EVENING(SUNSET, false), LATE(DUSK, true);
+
+        private final Colors colors;
+        private final boolean dark;
+
+        Time(Colors colors, boolean dark) {
+            this.colors = colors;
+            this.dark = dark;
+        }
+    }
+
     private Savanna() {}
+
+    /** The usual picture at one time of day; its ground starts at {@link #ground}. */
+    static void paint(Graphics2D g, int width, int height, double drift, Time time) {
+        if (width <= 0 || height <= 0) return;
+        double unit = scene(g, width, height, time.colors, time.dark);
+        clouds(g, width, height, unit, drift, time.colors);
+    }
+
+    /** Where the ground starts in a picture of this size. */
+    static double ground(int width, int height) { return height - (H - GROUND) * unit(width, height); }
 
     /** The whole picture, for the main menu and the match. {@code drift} moves the clouds, in canvas pixels. */
     static void paint(Graphics2D g, int width, int height, double drift) {
         if (width <= 0 || height <= 0) return;
+        double unit = scene(g, width, height, colors(), Theme.isDarkMode());
+        if (Theme.isDeluxe()) heavyClouds(g, (width - W * unit) / 2, height - H * unit, unit, drift);
+        else clouds(g, width, height, unit, drift, colors());
+    }
+
+    /** Everything but the clouds. Returns the page pixels in one canvas pixel. */
+    private static double scene(Graphics2D g, int width, int height, Colors colors, boolean night) {
         double scale = Math.max(1, g.getTransform().getScaleX());
         int w = (int) Math.ceil(width * scale), h = (int) Math.ceil(height * scale);
-        BufferedImage picture = READY.computeIfAbsent(List.of(w, h, colors()), key -> enlarge(w, h));
+        BufferedImage picture = READY.computeIfAbsent(List.of(w, h, colors), key -> enlarge(w, h, colors, night));
         g.drawImage(picture, 0, 0, width, height, null);
-        double unit = unit(width, height), left = (width - W * unit) / 2, top = height - H * unit;
-        if (Theme.isDeluxe()) {
-            heavyClouds(g, left, top, unit, drift);
-            return;
-        }
-        g.setColor(new Color(colors().cloud()));
+        return unit(width, height);
+    }
+
+    private static void clouds(Graphics2D g, int width, int height, double unit, double drift, Colors colors) {
+        double left = (width - W * unit) / 2, top = height - H * unit;
+        g.setColor(new Color(colors.cloud()));
         for (int[] cloud : CLOUDS) {
             double x = (cloud[0] + drift + 60) % (W + 120) - 60;           // out on one side, in again on the other
             g.fillRect((int) Math.round(left + x * unit), (int) Math.round(top + cloud[1] * unit),
@@ -121,13 +151,13 @@ final class Savanna {
     /** Page pixels in one canvas pixel: the picture covers the page and stands on its lower edge. */
     private static double unit(int width, int height) { return Math.max(width / (double) W, height / (double) H); }
 
-    private static BufferedImage enlarge(int width, int height) {
+    private static BufferedImage enlarge(int width, int height, Colors colors, boolean night) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         double unit = unit(width, height);
         int w = (int) Math.ceil(W * unit), h = (int) Math.ceil(H * unit);
-        g.drawImage(draw(colors(), Theme.isDarkMode()), (width - w) / 2, height - h, w, h, null);
+        g.drawImage(draw(colors, night), (width - w) / 2, height - h, w, h, null);
         g.dispose();
         return image;
     }
