@@ -13,12 +13,13 @@ final class WelcomeBanner extends JPanel {
     private static final int GROW = 350, STAY = 3300, FADE = 450;
     private final long opened = System.nanoTime();
     private final Timer clock = new Timer(33, event -> tick());
-    private final Runnable stopListening;
+    private final Runnable stopListening, whenGone;
     private final ComponentAdapter follow = new ComponentAdapter() {
         @Override public void componentResized(ComponentEvent event) { place(); }
     };
 
-    private WelcomeBanner() {
+    private WelcomeBanner(Runnable whenGone) {
+        this.whenGone = whenGone;
         setOpaque(false);
         getAccessibleContext().setAccessibleName(Messages.get(ENGLISH));
         addMouseListener(new MouseAdapter() {
@@ -29,8 +30,11 @@ final class WelcomeBanner extends JPanel {
         stopListening = () -> Toolkit.getDefaultToolkit().removeAWTEventListener(keys);
     }
 
-    static WelcomeBanner show(JLayeredPane pane) {
-        WelcomeBanner banner = new WelcomeBanner();
+    static WelcomeBanner show(JLayeredPane pane) { return show(pane, () -> {}); }
+
+    /** @param whenGone runs once, after the greeting has gone away by itself or was closed */
+    static WelcomeBanner show(JLayeredPane pane, Runnable whenGone) {
+        WelcomeBanner banner = new WelcomeBanner(whenGone);
         pane.add(banner, Integer.valueOf(GameDialog.LAYER - 10));
         pane.addComponentListener(banner.follow);
         banner.place();
@@ -64,6 +68,7 @@ final class WelcomeBanner extends JPanel {
         pane.removeComponentListener(follow);
         pane.remove(this);
         pane.repaint(getX(), getY(), getWidth(), getHeight());
+        SwingUtilities.invokeLater(whenGone);                      // the key that closed it does nothing else
     }
 
     @Override protected void paintComponent(Graphics graphics) {

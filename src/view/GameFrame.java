@@ -167,6 +167,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private static final String EMPTY_HINT="<html><center>&nbsp;<br>&nbsp;</center></html>";   // keeps the two lines, so nothing jumps
     private final JLabel specialDieLabel =
             Theme.label("BOOST DIE", 11, Font.BOLD, MUTED);
+    private final PlayerMenuPage menuPage;
     private final CheetahCard.Status cheetahStatus=new CheetahCard.Status();
     /** Move history: one short, coloured line per event, newest first, grouped by turn. */
     private final JPanel history=new JPanel();
@@ -186,7 +187,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         setMinimumSize(smallest);
         keepAtLeast(smallest);
         setLocationRelativeTo(null);
-        screens.add(new PlayerMenuPage(
+        screens.add(menuPage=new PlayerMenuPage(
                 () -> actions.newGame(), () -> actions.history(),
                 () -> actions.openAdminDashboard(),
                 this::showRules, this::confirmExit), "MENU");
@@ -234,9 +235,19 @@ public final class GameFrame extends JFrame implements GameObserver {
     /** A short greeting with a melody when the game opens. It goes away by itself, or at once with a click or a key. */
     public void showWelcome(){
         if(!"MENU".equals(currentScreen))return;
-        WelcomeBanner.show(getLayeredPane());
+        WelcomeBanner.show(getLayeredPane(),this::showStory);
         sounds.setEnabled(FamilySettings.sound);
         sounds.cue(D13Soundscape.Cue.WELCOME);
+    }
+    private boolean storyMusic;
+    /** The story of the cheetah behind the buttons of the menu. Its music plays only this once; later it is silent. */
+    private void showStory(){
+        menuPage.playStory();
+        if(!isShowing() || !"MENU".equals(currentScreen) || SoftUi.still())return;
+        storyMusic=true;
+        sounds.hush();
+        sounds.setEnabled(FamilySettings.sound);
+        sounds.story(()->FamilySettings.sound && !SoftUi.still());
     }
     private CheetahOpening opening;
     /** A picture of the match in the blue look of the usual game. The opening shows it until the cheetah has run past. */
@@ -314,6 +325,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         if (!"ADMIN".equals(key) && !confirmQuestionExit(() -> show(key))) return;
         if (isGameVisible() && !"GAME".equals(key)) stopObservingSession();
         currentScreen=key;
+        if(storyMusic && !"MENU".equals(key)){storyMusic=false;sounds.hush();}
         if(!isGameVisible() && opening!=null)opening.close();
         Theme.setSunset(isGameVisible() && clockSession!=null && clockSession.cheetah()!=null);
         Theme.setDeluxe("LUDO13".equals(key));

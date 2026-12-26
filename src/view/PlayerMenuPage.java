@@ -8,6 +8,7 @@ import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
 
+/** The main menu. After the greeting the story of the cheetah plays behind its buttons from time to time. */
 final class PlayerMenuPage extends MenuStyle.Page {
     PlayerMenuPage(Runnable play, Runnable history, Runnable login, Runnable rules, Runnable exit) {
         super(new BorderLayout(0, 12));
@@ -41,7 +42,7 @@ final class PlayerMenuPage extends MenuStyle.Page {
         side.add(card, middle);
         JPanel center = UiKit.transparent(new BorderLayout(18, 0));
         center.add(FitWidthPanel.scroll(side), BorderLayout.LINE_START);
-        center.add(new HeroArtwork(), BorderLayout.CENTER);
+        center.add(artwork, BorderLayout.CENTER);
         add(center, BorderLayout.CENTER);
 
         JPanel footer = UiKit.transparent(new FlowLayout(FlowLayout.LEADING, 8, 0));
@@ -52,7 +53,14 @@ final class PlayerMenuPage extends MenuStyle.Page {
         clouds.setCoalesce(true);
         addHierarchyListener(event -> {
             if ((event.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) == 0) return;
-            if (isShowing()) clouds.start(); else clouds.stop();
+            if (isShowing()) {
+                storyAt = System.nanoTime() + REST * 1_000_000L;
+                clouds.start();
+                story.start();
+            } else {
+                clouds.stop();
+                story.stop();
+            }
         });
     }
 
@@ -69,15 +77,55 @@ final class PlayerMenuPage extends MenuStyle.Page {
     private final long opened = System.nanoTime();
     private final Timer clouds = new Timer(100, event -> moveClouds());
     private double drift;
+    /** How long the usual menu stands between two showings of the story, in milliseconds. */
+    static final int REST = 8000;
+    private final HeroArtwork artwork = new HeroArtwork();
+    private final Timer story = new Timer(33, event -> tellStory());
+    private long storyAt;
+    private boolean telling;
+
+    private boolean stories;
+
+    /** Starts the story now. From then on it comes back after every {@link #REST}; before that it never plays. */
+    void playStory() {
+        stories = true;
+        storyAt = System.nanoTime();
+    }
+
+    /** How long the story has been playing, or -1 while the usual menu is shown. */
+    long storyAge() {
+        if (!stories) return -1;
+        long age = (System.nanoTime() - storyAt) / 1_000_000;
+        if (age < 0 || still()) return -1;
+        age %= CheetahStory.LENGTH + REST;
+        return age < CheetahStory.LENGTH ? age : -1;
+    }
+
+    private void tellStory() {
+        long age = storyAge();
+        if (age < 0 && !telling) return;
+        telling = age >= 0;
+        artwork.show(telling ? 1 - CheetahStory.seen(age) : 1);
+        drift = drift();
+        repaint();
+    }
 
     /** The clouds pass slowly behind the title; only their strip of the page is painted again. */
     private void moveClouds() {
-        if (still()) return;
-        drift = (System.nanoTime() - opened) / 1_000_000_000.0 * 1.6;
+        if (still() || telling) return;
+        drift = drift();
         repaint(Savanna.cloudArea(getWidth(), getHeight()));
     }
 
-    @Override void paintBackground(Graphics2D g) { Savanna.paint(g, getWidth(), getHeight(), drift); }
+    private double drift() { return (System.nanoTime() - opened) / 1_000_000_000.0 * 1.6; }
+
+    @Override void paintBackground(Graphics2D g) {
+        long age = storyAge();
+        if (age < 0 || CheetahStory.seen(age) < 1) Savanna.paint(g, getWidth(), getHeight(), drift);
+        if (age < 0) return;
+        Rectangle beside = SwingUtilities.convertRectangle(artwork.getParent(), artwork.getBounds(), this);
+        CheetahStory.paint(g, getWidth(), getHeight(), new Rectangle(beside.x, 0, beside.width, getHeight()), 46, drift, age);
+    }
 
     /** The panel with the main choices: about a third of the page, wider only when its text needs it. */
     private static final class MenuCard extends UiKit.GlassCard {
@@ -105,7 +153,9 @@ final class PlayerMenuPage extends MenuStyle.Page {
         private static final double WIDTH = 1030, HEIGHT = 312, HOP = 14, HERO = 122;
         private static final double[] PLACES = {425, 592, 762, 925};
         private long start;
-        private final Timer motion = new Timer(66, event -> { if (!still()) repaintHeroes(); });   // 15 frames a second
+        /** 0 while the story plays: its own cheetah and heroes are on the page then. */
+        private double shown = 1;
+        private final Timer motion = new Timer(66, event -> { if (!still() && shown >= 1) repaintHeroes(); });   // 15 frames a second
 
         HeroArtwork() {
             setPreferredSize(new Dimension(420, 200));
@@ -121,6 +171,8 @@ final class PlayerMenuPage extends MenuStyle.Page {
             });
         }
 
+        void show(double part) { shown = part; }
+
         private double unit() { return Math.min(1.15, Math.min(getWidth() / WIDTH, getHeight() / HEIGHT)); }
 
         /** Less work for the computer: only the row of heroes is painted again, not the page above it. */
@@ -132,8 +184,9 @@ final class PlayerMenuPage extends MenuStyle.Page {
 
         @Override protected void paintComponent(Graphics graphics) {
             double unit = unit();
-            if (unit <= 0) return;
+            if (unit <= 0 || shown <= 0) return;
             Graphics2D g = MenuStyle.smooth(graphics);
+            if (shown < 1) g.setComposite(AlphaComposite.SrcOver.derive((float) shown));
             g.translate((getWidth() - WIDTH * unit) / 2, getHeight() - HEIGHT * unit);
             g.scale(unit, unit);
             double pixel = g.getTransform().getScaleY();   // screen pixels in one artwork unit
