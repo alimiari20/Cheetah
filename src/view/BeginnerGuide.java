@@ -88,8 +88,20 @@ final class BeginnerGuide {
         .orElse("");
   }
 
+  /** Every square that this hero reaches in one of these moves. */
+  static List<String> destinations(D13Game game, List<D13Game.Action> moves, String hero) {
+    return moves.stream()
+        .flatMap(a -> destinations(game, a.legs().stream().filter(l -> l.piece().equals(hero)).toList()).stream())
+        .distinct()
+        .toList();
+  }
+
   static List<String> destinations(D13Game game, D13Game.Action a) {
-    return a.legs().stream()
+    return destinations(game, a.legs());
+  }
+
+  private static List<String> destinations(D13Game game, List<D13Game.Leg> legs) {
+    return legs.stream()
         .filter(l -> l.to() >= 0)
         .map(l -> game.session().findPiece(l.piece()).route(game.session().board()).get(l.to()))
         .toList();

@@ -134,6 +134,7 @@ final class TeamBoard extends UiKit.GradientPage {
     roll.addActionListener(e -> mode.roll());
     board.setOnSelect(mode::select);
     board.setOnPreview(mode::hover);
+    board.setMovePreview(mode::landings);
   }
 
   static void button(JPanel p, String label, Runnable run) {
