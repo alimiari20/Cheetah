@@ -61,8 +61,10 @@ public final class Dialogs {
         GameDialog dialog = GameDialog.page(owner, title);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         JPanel body = new UiKit.GradientPage(new BorderLayout(0, 12));
-        body.setBorder(new EmptyBorder(14, 24, 20, 24));
-        body.add(UiKit.title(title, 25), BorderLayout.NORTH);
+        if (!(content instanceof ShopPage)) {
+            body.setBorder(new EmptyBorder(14, 24, 20, 24));
+            body.add(UiKit.title(title, 25), BorderLayout.NORTH);
+        }
         body.add(content, BorderLayout.CENTER);
         dialog.getRootPane().registerKeyboardAction(event -> dialog.goBack(),
                 KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);

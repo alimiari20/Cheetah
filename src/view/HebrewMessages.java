@@ -18,6 +18,48 @@ public final class HebrewMessages extends ListResourceBundle {
     }
 
     private static final String CATALOG = """
+        CHEETAH SHOP=>חנות הצ׳יטה
+        Guest=>אורח
+        Guest ✓=>אורח ✓
+        Profile=>פרופיל
+        Select profile=>בחירת פרופיל
+        Current look=>מראה נוכחי
+        %s already plays here, %d paws. Not you? Choose another name.=>%s כבר משחק כאן, %d נקודות. זה לא אתם? בחרו שם אחר.
+        Profiles are unavailable.=>הפרופילים אינם זמינים.
+        Choose a unique name of up to 24 characters.=>יש לבחור שם ייחודי באורך של עד 24 תווים.
+        Unable to save. Check the name and try again.=>השמירה נכשלה. בדקו את השם ונסו שוב.
+        Original Look=>מראה מקורי
+        Golden Crown=>כתר זהב
+        Night Cape=>גלימת לילה
+        Savanna Hat=>כובע סוואנה
+        Silver Armor=>שריון כסף
+        Star Trail=>שביל כוכבים
+        Cheetah Ears=>אוזני צ׳יטה
+        BUY=>קנייה
+        WEAR=>לבישה
+        WEARING=>בשימוש
+        SHOP FOR=>קנייה עבור
+        Looks=>מראות
+        Confirm purchase=>אישור רכישה
+        New player=>שחקן חדש
+        Unable to load the players. Close this page and try again.=>טעינת השחקנים נכשלה. סגרו את העמוד ונסו שוב.
+        Unable to load the saved players.=>טעינת השחקנים השמורים נכשלה.
+        Unable to save the change. Please try again.=>שמירת השינוי נכשלה. נסו שוב.
+        Players are unavailable=>השחקנים אינם זמינים
+        Correct answer in a saved match=>תשובה נכונה במשחק שנשמר
+        Win: Easy / Medium / Hard=>ניצחון: קל / בינוני / קשה
+        Finish without winning=>סיום ללא ניצחון
+        Win and finish count with 2+ human profiles at the start=>ניצחון וסיום נספרים עם שני פרופילים אנושיים לפחות בתחילת המשחק
+        Paws=>נקודות
+        Owned=>בבעלותך
+        Looks great!=>נראה נהדר!
+        All yours!=>כולו שלך!
+        Hi %s!=>היי %s!
+        %d more paws!=>עוד %d נקודות!
+        PAWS=>נקודות
+        %d MORE PAWS=>חסרות עוד %d נקודות
+        No players yet=>אין עדיין שחקנים
+        Enter a name in Game Setup=>הקלידו שם בהגדרות המשחק
         LUDO X JACKAROO  •  2 VS 2=>לודו X ג׳קרו  •  2 נגד 2
         LUDO X JACKAROO=>לודו X ג׳קרו
         2 VS 2  •  DELUXE=>2 נגד 2  •  דלוקס
@@ -478,6 +520,13 @@ public final class HebrewMessages extends ListResourceBundle {
         """;
 
     private static final String CATALOG_MORE = """
+        READ=>הקראה
+        STOP=>עצירה
+        Read the question aloud (S)=>הקראת השאלה בקול (S)
+        Read questions aloud=>הקראת השאלות בקול
+        A question also has a READ button. The S key starts and stops the voice.=>גם בחלון השאלה יש כפתור הקראה. המקש S מפעיל ועוצר את הקול.
+        This computer has no Hebrew voice, so the question is read in English.=>אין במחשב הזה קול בעברית, ולכן השאלה מוקראת באנגלית.
+        The question could not be read aloud on this computer.=>לא ניתן להקריא את השאלה במחשב הזה.
         Waiting players=>שחקנים בהמתנה
         Move up=>הזזה למעלה
         Move down=>הזזה למטה

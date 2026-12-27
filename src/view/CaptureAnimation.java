@@ -3,6 +3,9 @@ package view;
 import model.Board;
 import model.CaptureMove;
 import model.Piece;
+import model.PlayerColor;
+import model.ShopItem;
+import java.util.function.Function;
 import java.awt.*;
 import java.awt.geom.*;
 import java.awt.image.BufferedImage;
@@ -21,8 +24,14 @@ final class CaptureAnimation {
     private final Point target;
     private final double dx, dy, angle, reach;
     private final int boardSize;
+    private final Function<PlayerColor,ShopItem> looks;
 
     CaptureAnimation(CaptureMove move, Board board) {
+        this(move,board,color -> null);
+    }
+
+    CaptureAnimation(CaptureMove move, Board board, Function<PlayerColor,ShopItem> looks) {
+        this.looks=looks;
         this.move = move;
         route = move.route().stream().map(p -> new Point(p.column()-.5, p.row()-.5)).toList();
         target = route.get(route.size()-1);
@@ -131,16 +140,17 @@ final class CaptureAnimation {
     // Rasterize the original pixel artwork once at a fixed pixel pitch. Board transforms
     // then scale one transparent image, never individual rounded Java2D rectangles.
     private static final BufferedImage[][][][] ART =
-            new BufferedImage[Accessibility.Profile.values().length][4][4][2];   // [colour profile][team][hero][armed]
-    private static void sprite(Graphics2D g,Piece piece,Point p,double size,boolean armed,
+            new BufferedImage[Accessibility.Profile.values().length][4][4][2*(1+ShopItem.values().length)];
+    private void sprite(Graphics2D g,Piece piece,Point p,double size,boolean armed,
                                boolean mirror,double lean,double opacity) {
         if (opacity<=0) return;
         BufferedImage[] variants = ART[Accessibility.profile().ordinal()][piece.color().ordinal()][piece.number()];
-        int variant = armed ? 1 : 0;
+        ShopItem look=looks.apply(piece.color());
+        int variant = (armed ? 1 : 0) + (look==null ? 0 : 2*(1+look.ordinal()));
         if (variants[variant]==null) {
             BufferedImage image = new BufferedImage(160,160,BufferedImage.TYPE_INT_ARGB);
             Graphics2D pixels = image.createGraphics();
-            BoardPanel.paintHero(pixels,piece.number(),Theme.player(piece.color()),80,80,88,false,!armed);
+            BoardPanel.paintHero(pixels,piece.number(),Theme.player(piece.color()),80,80,88,false,!armed,1,look);
             pixels.dispose();
             variants[variant] = image;
         }

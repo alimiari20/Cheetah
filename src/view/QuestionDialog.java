@@ -42,8 +42,8 @@ public final class QuestionDialog {
                                      GameSession.PendingQuestion pending, Absence absence) {
         return askRecorded(owner, pending.question(), -1, session, pending, absence);
     }
-    private static Result askRecorded(JFrame owner, Question question, int givenAnswer,
-                                      GameSession session, GameSession.PendingQuestion pending, Absence absence) {
+    static Result askRecorded(JFrame owner, Question question, int givenAnswer,
+                              GameSession session, GameSession.PendingQuestion pending, Absence absence) {
         return askRecorded(owner,question,givenAnswer,session,pending,absence,null);
     }
     @FunctionalInterface
@@ -60,8 +60,8 @@ public final class QuestionDialog {
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,8));
         root.setBorder(new EmptyBorder(12,24,14,24));
+        JLabel title=UiKit.title("?  QUESTION CHALLENGE",24);
         JPanel heading=UiKit.transparent(new GridLayout(0,1,0,2));
-        heading.add(UiKit.title("?  QUESTION CHALLENGE",24));
         heading.add(UiKit.sub(question.category()+"  •  "+question.difficulty().name()+" QUESTION"));
         heading.add(UiKit.sub("Correct: +"+question.movementReward()+" squares     Incorrect: -"+question.movementReward()+" squares"));
         JLabel untranslated=UiKit.sub("");
@@ -72,8 +72,8 @@ public final class QuestionDialog {
         });
         // BorderLayout gives a hidden notice no space; a GridLayout row would still take height from the answers.
         JPanel top=UiKit.transparent(new BorderLayout(0,2));
+        top.add(title,BorderLayout.NORTH);
         top.add(heading,BorderLayout.CENTER);
-        top.add(untranslated,BorderLayout.SOUTH);
         root.add(top,BorderLayout.NORTH);
         JPanel center=new UiKit.GlassCard(new BorderLayout(0,9));center.setBorder(new EmptyBorder(12,16,14,16));
         JTextArea prompt=UiKit.area(question.text(),2);prompt.setEditable(false);prompt.setFocusable(false);   // at least two lines; a longer question grows the box
@@ -85,6 +85,13 @@ public final class QuestionDialog {
         center.add(prompt,BorderLayout.NORTH);
         JPanel answers=UiKit.transparent(new GridLayout(4,1,0,6));
         JRadioButton[] radio=new JRadioButton[4];ButtonGroup group=new ButtonGroup();
+        QuestionVoice voice=new QuestionVoice(question,radio,()->fitToContent(dialog,owner));
+        top.add(voice.button(),BorderLayout.LINE_END);
+        top.add(voice.balance(),BorderLayout.LINE_START);
+        JPanel notices=UiKit.transparent(new BorderLayout(0,2));
+        notices.add(untranslated,BorderLayout.NORTH);
+        notices.add(voice.note(),BorderLayout.SOUTH);
+        top.add(notices,BorderLayout.SOUTH);
         for(int i=0;i<4;i++){
             int index=i;
             JRadioButton option=new JRadioButton();
@@ -143,6 +150,7 @@ public final class QuestionDialog {
             Messages.set(feedback,success?"✓  CORRECT!  MOVE "+question.movementReward()+" SQUARES FORWARD":
                  "✕  INCORRECT. MOVE "+question.movementReward()+" SQUARES BACK.");
             leave.setVisible(false);      // the answer stays the player's own
+            if(automaticAnswer[0]<0) voice.answered(success);
             explanation.setVisible(true);
             Messages.set(apply,"APPLY MOVEMENT & CONTINUE  →");
             fitToContent(dialog,owner);   // the explanation is now shown: grow to fit it, within the screen
@@ -198,6 +206,7 @@ public final class QuestionDialog {
             for (JRadioButton option:radio) option.setEnabled(false);
             apply.setEnabled(false);
             leave.setVisible(false);
+            voice.computerAnswers();
             Theme.foreground(feedback,MUTED);
             Messages.set(feedback,"AI is thinking…");
             think.start();
@@ -213,11 +222,13 @@ public final class QuestionDialog {
             if(level!=null)takeOver.accept(level);
         });
         AbsenceWatch watch=absence==null?null:new AbsenceWatch(dialog,absence,feedback,takeOver,
-                ()->automaticAnswer[0]>=0,answered::get);
+                ()->automaticAnswer[0]>=0,answered::get,voice::speaking);
         dialog.setLocationRelativeTo(owner);
         GameFrame observer=session==null?null:(GameFrame)owner;
         if(observer!=null) observer.setQuestionFeedback(showFeedback);
+        if(givenAnswer<0) voice.open(root);
         try { dialog.setVisible(true); } finally {
+            voice.close();
             think.stop();
             finish.stop();
             if(watch!=null) watch.stop();
@@ -266,7 +277,8 @@ public final class QuestionDialog {
         private long last=Activity.now();
 
         AbsenceWatch(JDialog dialog,Absence absence,JLabel line,Consumer<model.AiLevel> takeOver,
-                     java.util.function.BooleanSupplier computer,java.util.function.BooleanSupplier answered){
+                     java.util.function.BooleanSupplier computer,java.util.function.BooleanSupplier answered,
+                     java.util.function.BooleanSupplier reading){
             watch=absence.watch();
             boolean[] wasAnswered={false};
             timer=new Timer(250,null);
@@ -274,6 +286,7 @@ public final class QuestionDialog {
                 long now=Activity.now(),passed=now-last;last=now;
                 if(computer.getAsBoolean()){timer.stop();return;}
                 if(answered.getAsBoolean()!=wasAnswered[0]){wasAnswered[0]=true;watch.reset();}   // time to read the explanation
+                if(reading.getAsBoolean()){watch.reset();return;}                // listening is not being away
                 if(!dialog.isActive())return;
                 var signal=watch.tick(passed);
                 if(wasAnswered[0]){

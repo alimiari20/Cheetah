@@ -58,7 +58,8 @@ final class Accessibility {
         BOLD_TEXT("Bold text", false),
         READABLE_FONT("Readable font (Verdana)", false),
         LARGE_BUTTONS("Larger buttons", false),
-        REDUCE_MOTION("Reduce motion (no walking, blinking or pulsing)", false);
+        REDUCE_MOTION("Reduce motion (no walking, blinking or pulsing)", false),
+        READ_ALOUD("Read questions aloud", false);
 
         final String label;
         final boolean standard;
