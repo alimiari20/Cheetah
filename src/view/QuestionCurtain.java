@@ -36,6 +36,7 @@ final class QuestionCurtain {
         JButton button = Theme.button(SHOW, true);
         button.setFont(Theme.font(17, Font.BOLD));
         button.setBorder(new EmptyBorder(14, 22, 14, 22));
+        button.putClientProperty(TextScale.MAX_FACTOR, 1.5); // its words are already large: more would not fit the card
         CheetahPeek cheetah = new CheetahPeek(DifficultyLook.color(difficulty));
         button.addActionListener(event -> {
             button.setEnabled(false);
@@ -77,7 +78,7 @@ final class QuestionCurtain {
             lines.add(line(text.substring(0, comma)));
             lines.add(line(text.substring(comma + 1)));
         }
-        lines.revalidate();
+        TextScale.apply(lines);
     }
 
     private static JLabel line(String text) {
@@ -85,6 +86,7 @@ final class QuestionCurtain {
         line.putClientProperty("html.disable", true);
         line.setText(text);
         line.setComponentOrientation(Messages.orientation());
+        line.putClientProperty(TextScale.FIT_WIDTH, WIDTH);  // a long name in large text gets smaller
         return line;
     }
 

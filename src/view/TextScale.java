@@ -2,6 +2,7 @@ package view;
 
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import java.awt.AWTEvent;
 import java.awt.Component;
@@ -110,7 +111,7 @@ final class TextScale {
         double madeAt = (double) swing.getClientProperty(BASE_SCALE);
         int style = Accessibility.on(Accessibility.Option.BOLD_TEXT) ? base.getStyle() | Font.BOLD : base.getStyle();
         float size = (float) (base.getSize2D() / madeAt * textFactor());
-        Font shown = new Font(family(), style, Math.max(1, Math.round(size)));
+        Font shown = fitted(swing, new Font(family(), style, Math.max(1, Math.round(size))));
         if (base instanceof javax.swing.plaf.UIResource) shown = new javax.swing.plaf.FontUIResource(shown);
         swing.setFont(shown);
         swing.putClientProperty(APPLIED_FONT, shown);
@@ -126,6 +127,16 @@ final class TextScale {
     static final String KEEP_SIZE = "TextScale.keepSize";
     /** Client property (a Double): the most a button may grow, for a button in a row of fixed height. */
     static final String MAX_FACTOR = "TextScale.maxFactor";
+
+    /** Client property (an Integer): the width a label has. A longer text is drawn smaller, so that nothing is cut. */
+    static final String FIT_WIDTH = "TextScale.fitWidth";
+
+    private static Font fitted(JComponent swing, Font font) {
+        if (!(swing instanceof JLabel label) || !(label.getClientProperty(FIT_WIDTH) instanceof Integer most)) return font;
+        while (font.getSize() > 1 && label.getFontMetrics(font).stringWidth(label.getText()) > most)
+            font = font.deriveFont(font.getSize2D() - 1);
+        return font;
+    }
 
     private static void scaleSize(JComponent button) {
         if (Boolean.TRUE.equals(button.getClientProperty(KEEP_SIZE))) return;

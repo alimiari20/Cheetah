@@ -22,6 +22,7 @@ import model.TeamMatch;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** People who share the screen: nobody sees or hears the question before its player has pressed SHOW QUESTION. */
@@ -100,6 +101,7 @@ class QuestionCurtainTest {
     // QC-04
     @Test
     void aPlayerWhoLeftIsAskedOnTheCoverAndThenTheComputerAnswers() throws Exception {
+        FrontWindow.prepare();                               // the time stands still while another program is in front
         set(() -> Accessibility.set(Accessibility.Option.READ_ALOUD, true));
         set(() -> player.frame.toFront());
         ask("Raghad", new IdleWatch(500, 2_500), 1);
@@ -231,20 +233,39 @@ class QuestionCurtainTest {
     }
 
     // QC-06
-    @ParameterizedTest @ValueSource(ints = {100, 175})
-    void theLongestNameFits(int size) throws Exception {
+    @ParameterizedTest @CsvSource({"100, false", "175, false", "100, true", "175, true"})
+    void theLongestNameFits(int size, boolean wideFont) throws Exception {
+        set(() -> Accessibility.set(Accessibility.Option.READABLE_FONT, wideFont));
         set(() -> Accessibility.set(Accessibility.Size.TEXT_SIZE, size));
         ask("Alexandria-Montgomery-Li", new IdleWatch(60_000, 60_000), 0);
         player.awaitText("ready to answer?");
         var parts = player.shown(JComponent.class).stream().filter(part -> part instanceof CheetahPeek
                 || part instanceof JLabel label && (label.getText().contains("ready") || label.getText().contains("Alexandria"))
                 || part instanceof JButton button && QuestionCurtain.SHOW.equals(button.getText())).toList();
-        assertEquals(size == 100 ? 3 : 4, parts.size(), "with large text the name has its own line");
+        // The fonts of a Mac and of Linux are wider: there the name can have its own line at the normal size too.
+        assertTrue(parts.size() == 4 || size == 100 && parts.size() == 3, "with large text the name has its own line");
         for (var part : parts) {
             assertEquals(new Rectangle(part.getSize()), ScreenPlayer.get(part::getVisibleRect), "completely on the screen");
             assertTrue(part.getHeight() >= part.getPreferredSize().height && part.getWidth() >= part.getPreferredSize().width,
                     part.getClass() + " has its size");
         }
+    }
+
+    // QC-13
+    @Test
+    void aNameOfWideLettersIsDrawnSmallerAndGrowsBackWithTheTextSize() throws Exception {
+        String wide = "W".repeat(24);
+        set(() -> Accessibility.set(Accessibility.Size.TEXT_SIZE, 175));
+        ask(wide, new IdleWatch(60_000, 60_000), 0);
+        player.awaitText("ready to answer?");
+        JLabel name = player.shown(JLabel.class).stream().filter(label -> label.getText().contains(wide)).findFirst().orElseThrow();
+        assertTrue(name.getPreferredSize().width <= name.getWidth(), "the whole name is shown");
+        float large = name.getFont().getSize2D();
+        set(() -> Accessibility.set(Accessibility.Size.TEXT_SIZE, 100));
+        player.await("the normal size", () -> name.getFont().getSize() == 22);
+        set(() -> Accessibility.set(Accessibility.Size.TEXT_SIZE, 175));
+        player.await("the large size again", () -> name.getFont().getSize2D() == large);
+        assertTrue(name.getPreferredSize().width <= name.getWidth());
     }
 
     /** Looks at every part of the window and at what a screen reader would find, also at parts that are not visible. */
