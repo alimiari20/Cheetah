@@ -443,7 +443,7 @@ class AwayPlayerViewTest {
             var watch = new IdleWatch(300, 300);
             var asked = new ArrayList<String>();
             var handOvers = new ArrayList<Integer>();
-            var result = t.ask(new QuestionDialog.Absence("Red", watch, () -> true, level -> { handOvers.add(level.ordinal()); return 2; }),
+            var result = t.ask(new QuestionDialog.Absence("Red", watch, () -> true, level -> { handOvers.add(level.ordinal()); return 2; }, false),
                     asked, 8_000);
             assertEquals(List.of(AiLevel.MEDIUM.ordinal()), handOvers);
             assertEquals(2, result.selected());
@@ -457,10 +457,10 @@ class AwayPlayerViewTest {
             t.answersDialogsAsActive = true;
             var asked = new ArrayList<String>();
             var result = t.ask(new QuestionDialog.Absence("Red", new IdleWatch(300, 300), () -> false,
-                    level -> { throw new AssertionError("nobody may replace the last player"); }), asked, 1_800);
+                    level -> { throw new AssertionError("nobody may replace the last player"); }, false), asked, 1_800);
             assertEquals(-1, result.selected());
             assertTrue(asked.contains("Red, are you still here?"), asked.toString());
-            assertFalse(asked.contains("LET AI ANSWER"));
+            assertTrue(asked.stream().noneMatch(s -> s.startsWith("LET AI ANSWER")));
         });
     }
 
@@ -500,7 +500,9 @@ class AwayPlayerViewTest {
             "Hard level: also protects the pieces", "Beginner", "Regular", "Pro", "Dana · Beginner", "Dana · Regular", "Dana · Pro",
             "Dana, are you still here?","Dana, are you still here? The AI answers in 7 seconds.",
             "No answer? Dana · Regular takes over in 7 seconds.",
-            "I'M HERE, WAIT", "LET AI ANSWER", "I'M BACK",
+            "I'M HERE, WAIT", "LET AI ANSWER", "You have 12 paws. The AI knows the answer.", "You need 4 more paws.", "You need 1 more paw.",
+            "To use paws, choose a player name in Game Setup.", "The AI answered. You paid 10 paws.",
+            "The payment did not work. No paws were taken.", "#07  Dana bought an answer for 10 paws.", "I'M BACK",
             "PLAYERS", "CLOSE", "STEP AWAY", "Dana: take your pieces back", "Dana: step away, the AI plays for you",
             "The AI is playing", "WHO IS PLAYING?", "Players (step away / come back)",
             "The AI can play for a player who steps away. At least one player must stay.",

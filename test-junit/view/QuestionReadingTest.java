@@ -165,7 +165,7 @@ class QuestionReadingTest {
         ScreenPlayer.get(() -> { player.frame.toFront(); return null; });
         readAloud();
         ScreenPlayer.begin(() -> QuestionDialog.askRecorded(player.frame, QUESTION, -1, null, null,
-                new QuestionDialog.Absence("Dana", watch, () -> true, level -> 0)));
+                new QuestionDialog.Absence("Dana", watch, () -> true, level -> 0, false)));
         player.await("the voice", () -> !voice.said.isEmpty());
         Thread.sleep(1_500);
         assertFalse(ScreenPlayer.get(watch::asking));

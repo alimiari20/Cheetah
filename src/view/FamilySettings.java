@@ -11,17 +11,7 @@ final class FamilySettings {
 
   private FamilySettings() {}
 
-  static boolean privateAnswers;
-
-  static void privateAnswers(boolean enabled) {
-    privateAnswers = enabled;
-    var prefs = Theme.preferences();
-    prefs.putBoolean("privateAnswers", enabled);
-    model.SavedSettings.flush(prefs);
-  }
-
   static void load(java.util.prefs.Preferences p) {
-    privateAnswers = p.getBoolean("privateAnswers", false);
     sound = p.getBoolean("team.sound", true);
     music = p.getBoolean("team.music", false);
     large = p.getBoolean("team.large", true);
@@ -30,7 +20,6 @@ final class FamilySettings {
   }
 
   static void store(java.util.prefs.Preferences p) {
-    p.putBoolean("privateAnswers", privateAnswers);
     p.putBoolean("team.sound", sound);
     p.putBoolean("team.music", music);
     p.putBoolean("team.large", large);
@@ -90,9 +79,8 @@ final class FamilySettings {
         l = new JCheckBox("Larger guidance and move text (recommended)", large),
         r = new JCheckBox("Reduced motion (instant moves)", reduced),
         sl = new JCheckBox("Slow animations", slow),
-        privacy = new JCheckBox("Privacy mode: hide question until ready", privateAnswers),
         d = new JCheckBox("Dark, high-contrast palette", Theme.isDarkMode());
-    for (JCheckBox c : new JCheckBox[] {s, m, l, r, sl, d, privacy}) {
+    for (JCheckBox c : new JCheckBox[] {s, m, l, r, sl, d}) {
       c.setText(Messages.get(c.getText()));
       c.setFont(Theme.font(15, Font.PLAIN));
       p.add(c);
@@ -110,7 +98,6 @@ final class FamilySettings {
       large = l.isSelected();
       reduced = r.isSelected();
       slow = sl.isSelected();
-      privateAnswers = privacy.isSelected();
       Theme.applyAppearance(d.isSelected());
       var prefs = Theme.preferences();
       store(prefs);

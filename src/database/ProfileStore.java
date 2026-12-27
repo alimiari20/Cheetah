@@ -123,6 +123,31 @@ public final class ProfileStore implements ProfileRepository {
         });
     }
 
+    @Override public long paws(UUID id) throws DatabaseException {
+        return db.read(c -> paws(c,id));
+    }
+
+    private static long paws(Connection c, UUID id) throws SQLException {
+        try (var s = c.prepareStatement("SELECT paws FROM player_profiles WHERE id=?")) {
+            s.setString(1,id.toString());
+            try (var row = s.executeQuery()) {
+                if (!row.next()) throw new SQLException("Missing profile");
+                return row.getLong(1);
+            }
+        }
+    }
+
+    @Override public boolean pay(UUID id, int paws) throws DatabaseException {
+        if (id==null || paws<=0) throw new IllegalArgumentException("Invalid payment");
+        boolean paid = db.transaction(c -> {
+            if (paws(c,id)<paws) return false;
+            DatabaseManager.update(c,"UPDATE player_profiles SET paws=paws-? WHERE id=?",paws,id.toString());
+            return true;
+        });
+        if (paid) ProfileSync.snapshot(db);
+        return paid;
+    }
+
     @Override public PlayerProfile wear(UUID id, ShopItem item) throws DatabaseException {
         if (id==null) throw new IllegalArgumentException("Missing profile");
         return change(c -> {

@@ -9,7 +9,8 @@ every choice is made in the game, when it is needed.
 
 | Situation | What happens |
 |---|---|
-| A player leaves | They press **SWAP** on their player card, or **Game > Players** (Ctrl+P), and choose who plays: see below. It works in every phase: before the roll, after it, during an opponent choice, and in an open question (**LET AI ANSWER**). The game stands still while they choose. |
+| A player leaves | They press **SWAP** on their player card, or **Game > Players** (Ctrl+P), and choose who plays: see below. It works in every phase: before the roll, after it and during an opponent choice. The game stands still while they choose. |
+| A player wants help with a question | **LET AI ANSWER** buys one answer with paws of the Cheetah Shop: 3 for an easy, 5 for a medium and 10 for a hard question. The player stays in the game. The bought answer is always right but earns no paws, and the paws are taken only together with the answer. Computers, also substitutes, never spend paws. Not in Ludo 13 and Everyone vs the Cheetah, which have no paws. |
 | They come back | **I'M BACK** on the same card gives them their pieces in the state the AI left, also in the middle of a turn. |
 | A player thinks | Nothing interrupts the 30 seconds of a turn. When they run out, the turn passes as always. |
 | A player misses two of their own turns in a row | At their next turn: "Dana, are you still here?" with **I'M HERE, WAIT** and the three levels. Any action of the player starts the count again; **I'M HERE, WAIT** also gives the full 30 seconds. |

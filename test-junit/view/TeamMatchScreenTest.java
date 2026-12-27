@@ -186,7 +186,7 @@ class TeamMatchScreenTest {
         var match = position(HUMANS, RED, D13Game.Face.TWO, Map.of("red-0", star - 2));
         var mode = play(match);
         player.press("Move selected hero");
-        player.awaitText("?  QUESTION CHALLENGE");
+        player.press("SHOW QUESTION");
         assertTrue(ScreenPlayer.get(mode::isBusy));
         int answer = right ? match.pending.correctIndex() : (match.pending.correctIndex() + 1) % 4;
         player.press("CHECK ANSWER");
@@ -338,7 +338,7 @@ class TeamMatchScreenTest {
             boolean large = FamilySettings.large;
             for (String answer : List.of("Cancel", "OK")) {
                 pressBesideTheBoard("Settings");
-                player.await("the settings", () -> ScreenPlayer.all(player.front(), JCheckBox.class).size() == 7);
+                player.await("the settings", () -> ScreenPlayer.all(player.front(), JCheckBox.class).size() == 6);
                 ScreenPlayer.get(() -> {
                     ScreenPlayer.all(player.front(), JCheckBox.class).get(2).setSelected(!large);
                     return null;

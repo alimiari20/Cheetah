@@ -86,7 +86,8 @@ public final class UiKit {
             String text=getText();
             if(!isPreferredSizeSet()||text==null||text.isEmpty()||text.startsWith("<html"))return size;
             Insets in=getInsets();
-            int needed=getFontMetrics(getFont()).stringWidth(text)+in.left+in.right+4;
+            int needed=getFontMetrics(getFont()).stringWidth(text)+in.left+in.right+4
+                    +(getIcon()==null?0:getIcon().getIconWidth()+getIconTextGap());
             return needed>size.width?new Dimension(needed,size.height):size;
         }
         @Override protected void paintComponent(Graphics g){

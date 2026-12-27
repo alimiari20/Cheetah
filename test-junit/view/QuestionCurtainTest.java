@@ -6,20 +6,25 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import java.awt.*;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.*;
 import javax.swing.text.JTextComponent;
 import model.AiLevel;
 import model.Difficulty;
 import model.IdleWatch;
+import model.PlayerColor;
 import model.Question;
+import model.QuestionBank;
 import model.QuestionTranslation;
+import model.TeamMatch;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Privacy mode: nobody sees or hears the question before its player has pressed SHOW QUESTION. */
+/** People who share the screen: nobody sees or hears the question before its player has pressed SHOW QUESTION. */
 @Timeout(120)
 class QuestionCurtainTest {
     private static final Question QUESTION = new Question("curtain", Difficulty.EASY, "Walkthroughs", "Who leads an inspection?",
@@ -31,24 +36,21 @@ class QuestionCurtainTest {
     private ScreenPlayer player;
     private SpeechReader before;
     private SpeechReaderTest.FakeVoice voice;
-    private boolean privacy;
+    private boolean watched = true;
     private final AtomicReference<QuestionDialog.Result> result = new AtomicReference<>();
 
     @BeforeEach
     void openTheGame() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a Swing window");
-        privacy = FamilySettings.privateAnswers;
         player = new ScreenPlayer(home);
         voice = new SpeechReaderTest.FakeVoice("en", "he");
         before = SpeechReader.share(voice.reader());
-        set(() -> FamilySettings.privateAnswers = true);
     }
 
     @AfterEach
     void closeTheGame() throws Exception {
         if (player == null) return;
         set(Accessibility::reset);
-        FamilySettings.privateAnswers = privacy;
         player.close();
         SpeechReader.share(before);
     }
@@ -79,8 +81,8 @@ class QuestionCurtainTest {
 
     // QC-02
     @Test
-    void withoutPrivacyModeTheQuestionOpensAtOnce() throws Exception {
-        set(() -> FamilySettings.privateAnswers = false);
+    void withNobodyElseAtTheScreenTheQuestionOpensAtOnce() throws Exception {
+        watched = false;
         ask("Raghad", new IdleWatch(60_000, 60_000), 0);
         player.awaitText("Who leads an inspection?");
         assertFalse(player.offers(QuestionCurtain.SHOW));
@@ -124,6 +126,29 @@ class QuestionCurtainTest {
         assertEquals(new QuestionDialog.Result(2, false), result.get());
     }
 
+    // QC-12
+    @ParameterizedTest @ValueSource(ints = {1, 2})
+    void theTeamGameCoversTheQuestionOnlyWhenPeopleShareTheScreen(int people) throws Exception {
+        var colors = List.of(PlayerColor.values());
+        var controls = new java.util.EnumMap<PlayerColor, AiLevel>(PlayerColor.class);
+        for (int i = 0; i < 4; i++) controls.put(colors.get(i), i < people ? AiLevel.HUMAN : AiLevel.EASY);
+        var match = new TeamMatch(List.of("Raghad", "Lana", "Ada", "Dana"), colors,
+                Map.of(colors.get(0), 1, colors.get(1), 2, colors.get(2), 1, colors.get(3), 2), controls);
+        assertEquals(colors.get(0), match.game.session().current().color());
+        var mode = ScreenPlayer.get(() -> new D13Mode(player.frame, match, new QuestionBank(new Random(1))));
+        set(() -> mode.start(false));
+        player.await("the opening save", () -> !mode.isBusy());
+        match.pending = QUESTION;
+        var ask = D13Mode.class.getDeclaredMethod("resolveEffect");
+        ask.setAccessible(true);
+        ScreenPlayer.begin(() -> {
+            try { ask.invoke(mode); } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+        });
+        player.awaitText(people > 1 ? "ready to answer?" : "Who leads an inspection?");
+        assertEquals(people > 1, player.offers(QuestionCurtain.SHOW));
+        set(mode::close);
+    }
+
     // QC-08: the chosen answer shows as always, only the question is covered
     @Test
     void theChosenAnswerIsNotDisguised() throws Exception {
@@ -158,16 +183,39 @@ class QuestionCurtainTest {
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void theQuestionIsLaidOutAsWithoutTheCover(boolean hebrew) throws Exception {
         set(() -> Messages.apply(hebrew));
-        set(() -> FamilySettings.privateAnswers = false);
+        watched = false;
         ask("Raghad", new IdleWatch(60_000, 60_000), 0);
         player.await("the question", () -> options().size() == 4);
         var expected = ScreenPlayer.get(() -> options().stream().map(Component::getSize).toList());
-        set(() -> { GameDialog.top(player.frame).dispose(); FamilySettings.privateAnswers = true; });
+        set(() -> GameDialog.top(player.frame).dispose());
+        watched = true;
         ask("Raghad", new IdleWatch(60_000, 60_000), 0);
         player.press(text(QuestionCurtain.SHOW));
         player.await("the question", () -> options().size() == 4);
         assertEquals(expected, ScreenPlayer.get(() -> options().stream().map(Component::getSize).toList()));
     }
+
+    // QC-11: the colour and the word tell how hard it is; after the answer green and red only mean right and wrong
+    @ParameterizedTest @org.junit.jupiter.params.provider.EnumSource(Difficulty.class)
+    void theColourFollowsTheDifficulty(Difficulty difficulty) throws Exception {
+        var question = new Question("colour", difficulty, "Walkthroughs", QUESTION.text(), QUESTION.choices(), 0, "Because.");
+        ScreenPlayer.begin(() -> result.set(QuestionDialog.askTeam(player.frame, question, "Lana", (index, saved, failed) -> saved.run())));
+        player.awaitText("ready to answer?");
+        player.awaitText(difficulty.name());
+        assertEquals(DifficultyLook.color(difficulty), edge());
+        player.press(QuestionCurtain.SHOW);
+        player.awaitText(difficulty.name() + " QUESTION");
+        set(() -> Messages.apply(true));
+        player.awaitText("שאלה ברמה");
+        set(() -> Messages.apply(false));
+        assertEquals(DifficultyLook.color(difficulty), edge());
+        set(() -> options().get(0).setSelected(true));
+        player.press("CHECK ANSWER");
+        player.awaitText("CORRECT!");
+        assertEquals(Theme.Tone.BORDER.color(), edge());
+    }
+
+    private Color edge() throws Exception { return player.shown(DifficultyLook.Card.class).get(0).edge(); }
 
     // QC-05
     @Test
@@ -216,8 +264,8 @@ class QuestionCurtainTest {
     }
 
     private void ask(String name, IdleWatch watch, int computerAnswer) {
-        ScreenPlayer.begin(() -> result.set(QuestionDialog.askRecorded(player.frame, QUESTION, -1, null, null,
-                new QuestionDialog.Absence(name, watch, () -> true, (AiLevel level) -> computerAnswer))));
+        var absence = new QuestionDialog.Absence(name, watch, () -> true, (AiLevel level) -> computerAnswer, watched);
+        ScreenPlayer.begin(() -> result.set(QuestionDialog.askRecorded(player.frame, QUESTION, -1, null, null, absence)));
     }
 
     private void pressKey(int key) throws Exception {

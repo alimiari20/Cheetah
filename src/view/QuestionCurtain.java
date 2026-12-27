@@ -5,9 +5,10 @@ import static view.Theme.Tone.*;
 import java.awt.*;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import model.Difficulty;
 
 /**
- * Privacy mode: covers the question of a {@link QuestionDialog} until its player is ready, so that the others can
+ * Covers the question of a {@link QuestionDialog} until its player is ready, so that the others at the screen can
  * look away. The question is taken out of the window, not only hidden: a screen reader cannot find it either.
  */
 final class QuestionCurtain {
@@ -20,7 +21,7 @@ final class QuestionCurtain {
     private boolean closed = true;
 
     /** @param show what the button does; it has to call {@link #open} */
-    QuestionCurtain(JPanel page, String player, Runnable show) {
+    QuestionCurtain(JPanel page, String player, Difficulty difficulty, Runnable show) {
         this.page = page;
         question = page.getComponents();
         places = new Object[question.length];
@@ -35,7 +36,7 @@ final class QuestionCurtain {
         JButton button = Theme.button(SHOW, true);
         button.setFont(Theme.font(17, Font.BOLD));
         button.setBorder(new EmptyBorder(14, 22, 14, 22));
-        CheetahPeek cheetah = new CheetahPeek();
+        CheetahPeek cheetah = new CheetahPeek(DifficultyLook.color(difficulty));
         button.addActionListener(event -> {
             button.setEnabled(false);
             cheetah.leave(() -> { if (closed) show.run(); });
@@ -52,12 +53,17 @@ final class QuestionCurtain {
         JPanel foot = UiKit.transparent(new BorderLayout(0, 14));
         foot.add(notice, BorderLayout.NORTH);
         foot.add(buttonRow, BorderLayout.CENTER);
-        JPanel card = new UiKit.GlassCard(new BorderLayout(0, 14));
+        JPanel card = new DifficultyLook.Card(new BorderLayout(0, 14), difficulty);
         card.setBorder(new EmptyBorder(16, 30, 24, 30));
         card.add(ready, BorderLayout.NORTH);
         card.add(cheetah, BorderLayout.CENTER);
         card.add(foot, BorderLayout.SOUTH);
-        page.add(UiKit.title("?  QUESTION CHALLENGE", 24), BorderLayout.NORTH);
+        JPanel level = UiKit.transparent(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        level.add(DifficultyLook.badge(difficulty.name(), difficulty));
+        JPanel heading = UiKit.transparent(new BorderLayout(0, 4));
+        heading.add(UiKit.title("?  QUESTION CHALLENGE", 24), BorderLayout.NORTH);
+        heading.add(level, BorderLayout.SOUTH);
+        page.add(heading, BorderLayout.NORTH);
         page.add(card, BorderLayout.CENTER);
     }
 

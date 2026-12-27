@@ -712,6 +712,12 @@ class NestedEffectOwnershipTest {
                         answer(dialog, choices);
                         continue;
                     }
+                    var show = components(dialog, JButton.class).stream()
+                            .filter(button -> Messages.get("SHOW QUESTION").equals(button.getText())).findFirst();
+                    if (show.isPresent()) {
+                        show.get().doClick(0);
+                        continue;
+                    }
                     String title = String.valueOf(dialog.getTitle());
                     if (titled(title, "SURPRISE EFFECT")) {
                         notices.add(role(game.current().color()) + "@" + game.temporaryEffectDepth());

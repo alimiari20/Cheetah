@@ -13,6 +13,15 @@ public final class RewardRules {
         };
     }
 
+    /** What a player pays for one answer of the computer. */
+    public static int answerPrice(Difficulty question) {
+        return switch (question) {
+            case EASY -> 3;
+            case MEDIUM -> 5;
+            case HARD -> 10;
+        };
+    }
+
     public static long total(int correct, boolean winner, boolean humanAtFinish,
                              Difficulty difficulty, int startingProfiles) {
         if (correct < 0 || startingProfiles<0 || startingProfiles>4) throw new IllegalArgumentException();

@@ -21,6 +21,7 @@ import java.awt.Window;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -38,6 +39,11 @@ class PlayerReplacementTest {
     private static final PlayerColor R = PlayerColor.RED, B = PlayerColor.BLUE;
     private static final AiLevel H = AiLevel.HUMAN, E = AiLevel.EASY, MD = AiLevel.MEDIUM, HD = AiLevel.HARD;
     private static final int DRAW_OPPONENT_BACKWARD = 15, DRAW_LOSE_NEXT_TURN = 75;
+
+    private static final ControllerCheckpointTest.Stage RED_BEFORE_A_QUESTION = m -> {
+        m.piece(R, 0).place(m.game.board(), 3);
+        m.mark(R, 6, "question");
+    };
 
     @Test
     void leavingBeforeTheRollChangesOnlyWhoDecides(@TempDir Path dir) throws Exception {
@@ -188,42 +194,82 @@ class PlayerReplacementTest {
         });
     }
 
-    /** The player leaves while the question is open: the computer answers the same question on the same square. */
-    @Test
-    void theComputerAnswersTheOpenQuestionOfAPlayerWhoLeaves(@TempDir Path dir) throws Exception {
-        match(dir, Difficulty.MEDIUM, List.of(H, H), m -> {
-            m.piece(R, 0).place(m.game.board(), 3);
-            m.mark(R, 6, "question");
-        }, t -> {
-            t.leaveQuestion = true;
+    /** The question waits behind the cheetah only when an opponent at the screen could read it. */
+    @ParameterizedTest
+    @CsvSource({"HUMAN, false, false, 1", "HUMAN, true, false, 0", "EASY, false, false, 0", "HUMAN, false, true, 0"})
+    void theQuestionIsCoveredOnlyWhileAnOpponentIsAtTheScreen(AiLevel other, boolean otherLeaves, boolean againstTheCheetah,
+                                                              int covers, @TempDir Path dir) throws Exception {
+        match(dir, Difficulty.MEDIUM, List.of(H, other), RED_BEFORE_A_QUESTION, t -> {
+            if (againstTheCheetah) GameEngine.releaseCheetah(t.m.game, new Random(1));      // everybody is one team
+            if (otherLeaves) t.c.stepAway(B, AiLevel.SUBSTITUTE);
+            t.dice(2, 1);
+            t.c.roll();
+            t.c.selectPiece(t.m.piece(R, 0).id());
+            assertEquals(covers, t.covered.size());
+            assertEquals(1, t.questions);
+            assertEquals(0, t.computerQuestions);
+        });
+    }
+
+    /** A player buys one answer with paws and goes on playing, also when all the others are computers. */
+    @ParameterizedTest
+    @CsvSource({"HUMAN", "EASY"})
+    void aPlayerBuysTheAnswerOfTheComputerAndStaysInTheGame(AiLevel other, @TempDir Path dir) throws Exception {
+        match(dir, Difficulty.MEDIUM, List.of(H, other), RED_BEFORE_A_QUESTION, t -> {
+            t.wallets(20, 20);
+            t.buyAnswer = true;
             t.dice(2, 1);                                 // three steps, multiplier one
             t.c.roll();
             t.c.selectPiece(t.m.piece(R, 0).id());
             assertEquals(1, t.questions);
-            assertEquals(1, t.handedOver, "LET AI ANSWER was offered");
-            assertEquals(HD, t.controls().get(R), "the level chosen in the question");
+            assertEquals(1, t.bought);
+            assertEquals(H, t.controls().get(R), "the player did not leave");
+            assertTrue(t.away().isEmpty());
             var answered = t.recorder().frames().stream().filter(f -> f.kind() == Replay.Kind.QUESTION).toList();
             assertEquals(1, answered.size());
-            assertTrue(t.m.piece(R, 0).pathIndex() == 7 || t.m.piece(R, 0).pathIndex() == 5, "the answer moved the piece");
-            t.c.comeBack(R);
-            assertEquals(1, t.summaries.size());
-            assertTrue(t.summaries.get(0).contains(answered.get(0).answer().correct() ? "1 / 1" : "0 / 1"), t.summaries.get(0));
+            assertTrue(answered.get(0).answer().correct(), "what was paid for is right");
+            int price = RewardRules.answerPrice(answered.get(0).answer().question().difficulty());
+            assertEquals(20 - price, t.paws(R), "paid once");
+            assertEquals(20, t.paws(B));
+            assertTrue(t.m.game.events().stream().anyMatch(e -> e.endsWith("Red bought an answer for " + price + " paws.")));
+            assertTrue(t.m.piece(R, 0).pathIndex() != 6, "the answer moved the piece");
+            t.m.game.mutableRanking().addAll(List.of(B, R));
+            t.m.game.phase(GameSession.Phase.FINISHED);
+            assertEquals(RewardRules.FINISH, t.m.game.rewards().amounts(t.m.game).get(t.profile(R)),
+                    "a bought answer earns no paws");
         });
     }
 
     @Test
-    void theOnlyHumanIsNotOfferedAComputerAnswer(@TempDir Path dir) throws Exception {
-        match(dir, Difficulty.MEDIUM, List.of(H, E), m -> {
-            m.piece(R, 0).place(m.game.board(), 3);
-            m.mark(R, 6, "question");
-        }, t -> {
-            t.leaveQuestion = true;
+    void tooFewPawsBuyNothing(@TempDir Path dir) throws Exception {
+        match(dir, Difficulty.MEDIUM, List.of(H, H), RED_BEFORE_A_QUESTION, t -> {
+            t.wallets(2, 100);
+            t.buyAnswer = true;
             t.dice(2, 1);
             t.c.roll();
             t.c.selectPiece(t.m.piece(R, 0).id());
             assertEquals(1, t.questions);
-            assertEquals(0, t.handedOver);
-            assertEquals(H, t.controls().get(R));
+            assertEquals(0, t.bought, "the button is there but cannot be pressed");
+            assertEquals(2, t.paws(R));
+            assertEquals(100, t.paws(B));
+        });
+    }
+
+    /** A computer never spends paws: neither a computer player nor one that plays for somebody who left. */
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void aComputerNeverSpendsPaws(boolean substitute, @TempDir Path dir) throws Exception {
+        match(dir, Difficulty.MEDIUM, List.of(substitute ? H : HD, H), RED_BEFORE_A_QUESTION, t -> {
+            t.wallets(50, 50);
+            t.buyAnswer = true;
+            if (substitute) t.c.stepAway(R, HD);
+            t.dice(2, 1);
+            t.m.aiCallback();
+            t.m.aiCallback();
+            assertEquals(1, t.computerQuestions);
+            assertEquals(0, t.bought);
+            assertEquals(50, t.paws(R));
+            assertEquals(50, t.paws(B));
         });
     }
 
@@ -345,7 +391,6 @@ class PlayerReplacementTest {
             }
         }, t -> {
             t.m.dice.strict = false;
-            t.leaveQuestion = seed % 2 == 0;
             var random = new Random(seed);
             int steps = 0, changes = 0;
             while (t.m.game.phase() != GameSession.Phase.FINISHED && steps < 80) {
@@ -418,9 +463,13 @@ class PlayerReplacementTest {
         final GameController c;
         final List<String> summaries = new ArrayList<>();
         final Map<JDialog, Long> seen = new IdentityHashMap<>();
-        boolean leaveQuestion;
-        int questions, computerQuestions, handedOver, finals;
+        boolean buyAnswer;
+        final Set<JDialog> covered = Collections.newSetFromMap(new IdentityHashMap<>());
+        int questions, computerQuestions, bought, finals;
         Throwable failure;
+        JDialog buying;
+        static final String APPLY = "APPLY MOVEMENT & CONTINUE  →";
+        private final Map<PlayerColor, PlayerProfile> profiles = new java.util.EnumMap<>(PlayerColor.class);
         final Timer pump = new Timer(10, e -> pump());
 
         Table(Match m) {
@@ -434,6 +483,29 @@ class PlayerReplacementTest {
             frame.setPlayerControls(controls());
             frame.render(m.game);
         }
+
+        /** Both seats belong to saved players with this many paws. */
+        void wallets(long red, long blue) throws Exception {
+            var db = database.DatabaseManager.forFile(m.dir.resolve("history.csv"));
+            var rewards = new database.RewardStore(db);
+            for (var seat : Map.of(R, red, B, blue).entrySet()) {
+                var profile = new database.ProfileStore(db).create(m.game.findPlayer(seat.getKey()).name());
+                String line = java.util.UUID.randomUUID().toString();
+                rewards.prepare(java.util.UUID.randomUUID(), line, Map.of(profile.id(), seat.getValue()));
+                rewards.recover(List.of(line));
+                profiles.put(seat.getKey(), profile);
+            }
+            m.game.attachProfiles(profiles);
+            Field seats = GameController.class.getDeclaredField("startingSeats");
+            seats.setAccessible(true);
+            seats.set(c, new SetupDialog.Config(Difficulty.MEDIUM, List.of("Red", "Blue"), List.of(R, B), List.of(H, H), false, profiles));
+        }
+
+        long paws(PlayerColor color) throws Exception {
+            return new database.ProfileStore(database.DatabaseManager.forFile(m.dir.resolve("history.csv"))).paws(profile(color));
+        }
+
+        java.util.UUID profile(PlayerColor color) { return profiles.get(color).id(); }
 
         void dice(int... draws) { m.dice.load(draws); }
 
@@ -469,11 +541,23 @@ class PlayerReplacementTest {
             for (Window window : Window.getWindows()) {
                 if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
                 try {
+                    var show = button(dialog, "SHOW QUESTION");
+                    if (show != null) {
+                        if (covered.add(dialog)) show.doClick(0);
+                        continue;
+                    }
                     boolean first = !seen.containsKey(dialog);
                     long opened = seen.computeIfAbsent(dialog, d -> System.nanoTime());
                     if (System.nanoTime() - opened > 15_000_000_000L) throw new AssertionError("stuck: " + text(dialog));
                     var radio = all(dialog, JRadioButton.class);
-                    if (radio.size() == 4) { if (first) question(dialog, radio); }
+                    if (radio.size() == 4) {
+                        if (first) question(dialog, radio);
+                        else if (buying == dialog && button(dialog, APPLY) != null) {
+                            buying = null;
+                            bought++;
+                            button(dialog, APPLY).doClick(0);
+                        }
+                    }
                     else if ("WHILE YOU WERE AWAY".equals(dialog.getTitle())) { summaries.add(text(dialog)); dialog.dispose(); }
                     else if ("SURPRISE EFFECT".equals(dialog.getTitle())) dialog.dispose();
                     else if ("LEAVING FOR A MOMENT".equals(dialog.getTitle())) {
@@ -499,21 +583,16 @@ class PlayerReplacementTest {
         private void question(JDialog dialog, List<JRadioButton> radio) {
             questions++;
             if (radio.stream().noneMatch(Component::isEnabled)) { computerQuestions++; return; }
-            var leave = button(dialog, "LET AI ANSWER");
-            if (leaveQuestion && leave != null) {
-                handedOver++;
-                javax.swing.SwingUtilities.invokeLater(() -> {              // later: this timer must also answer the next window
-                    try {
-                        leave.doClick(0);
-                        assertTrue(controls().containsValue(HD), "the chosen level plays");
-                        assertTrue(radio.stream().noneMatch(Component::isEnabled), "the player who left cannot answer any more");
-                    } catch (Throwable error) { if (failure == null) failure = error; }
-                });
+            var buy = all(dialog, AbstractButton.class).stream().filter(b -> b.getText().startsWith("LET AI ANSWER")).findFirst().orElse(null);
+            if (buyAnswer && buy != null && buy.isEnabled()) {
+                buying = dialog;
+                buy.doClick(0);
+                buy.doClick(0);                                              // a double click pays once
                 return;
             }
             radio.get(0).doClick(0);
             button(dialog, "CHECK ANSWER").doClick(0);
-            button(dialog, "APPLY MOVEMENT & CONTINUE  →").doClick(0);
+            button(dialog, APPLY).doClick(0);
         }
 
         private static AbstractButton button(JDialog dialog, String... texts) {

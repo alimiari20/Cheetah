@@ -16,10 +16,13 @@ final class CheetahPeek extends JComponent {
     private static final int WIDTH = 330, HEIGHT = 180, CARD_WIDTH = 210, CARD_TOP = 84, DOT = 5;
     private final long born = System.nanoTime();
     private final Timer motion = new Timer(33, event -> step());
+    private final Color color;
     private long leaving;
     private Runnable gone;
 
-    CheetahPeek() {
+    /** @param color of the covered card */
+    CheetahPeek(Color color) {
+        this.color = color;
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
         setMinimumSize(getPreferredSize());
     }
@@ -58,12 +61,12 @@ final class CheetahPeek extends JComponent {
         Graphics2D g = MenuStyle.smooth(graphics);
         g.translate((getWidth() - WIDTH) / 2, (getHeight() - HEIGHT) / 2);
         boolean still = !motion.isRunning();
-        paint(g, still ? 0 : since(born), gone == null ? 0 : since(leaving));
+        paint(g, still ? 0 : since(born), gone == null ? 0 : since(leaving), color);
         g.dispose();
     }
 
     /** @param age how long it has been sitting, @param left how long ago it began to leave; 0 while it stays */
-    static void paint(Graphics2D g, double age, double left) {
+    static void paint(Graphics2D g, double age, double left, Color color) {
         double duck = Math.min(1, left / DUCK), middle = WIDTH / 2.0;
         double drop = duck * 17 * DOT;
         if (duck < 1) {
@@ -75,7 +78,7 @@ final class CheetahPeek extends JComponent {
             CheetahArt.paintHead(behind, middle - 17 * DOT / 2.0 - 8, CARD_TOP - 15.4 * DOT + bob + drop, DOT, blinks(age));
             behind.dispose();
         }
-        card(g, middle - CARD_WIDTH / 2.0);
+        card(g, middle - CARD_WIDTH / 2.0, color);
         if (left == 0) {
             double tap = Math.sin(age * .0025) > .92 ? 3 : 0;            // now and then it taps with one paw
             CheetahArt.paintPaw(g, middle - 88, CARD_TOP - 16, 4);
@@ -89,10 +92,10 @@ final class CheetahPeek extends JComponent {
     private static boolean blinks(double age) { return age % 2600 > 2450; }
 
     /** The covered question: a large question mark and grey lines instead of words. */
-    private static void card(Graphics2D g, double x) {
+    private static void card(Graphics2D g, double x, Color color) {
         double h = HEIGHT - CARD_TOP - 4;
-        UiKit.frame(g, x, CARD_TOP, CARD_WIDTH, h, 18, 3, ACCENT.color(), SECONDARY.color());
-        g.setColor(ACCENT.color());
+        UiKit.frame(g, x, CARD_TOP, CARD_WIDTH, h, 18, 3, color, SECONDARY.color());
+        g.setColor(color);
         g.setFont(new Font(TextScale.family(), Font.BOLD, 46));
         FontMetrics size = g.getFontMetrics();
         g.drawString("?", (float) (x + 26), (float) (CARD_TOP + h / 2 + size.getAscent() * .36));

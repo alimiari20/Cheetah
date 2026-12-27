@@ -57,6 +57,26 @@ class ShopStoreTest {
         assertEquals(EARS,reopen().equipped());
         assertNull(store.wear(id,null).equipped());
     }
+    @Test void anAnswerIsPaidOnceOrNotAtAll() throws Exception {
+        assertFalse(store.pay(id,3));
+        grant(12);
+        assertTrue(store.pay(id,10));
+        assertEquals(2,store.paws(id));
+        assertFalse(store.pay(id,3));
+        assertEquals(2,reopen().paws());
+        assertThrows(IllegalArgumentException.class,()->store.pay(id,0));
+        assertThrows(IllegalArgumentException.class,()->store.pay(id,-5));
+        assertThrows(DatabaseException.class,()->store.pay(UUID.randomUUID(),3));
+        grant(8);
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var a=pool.submit(()->store.pay(id,10));
+            var b=pool.submit(()->store.pay(id,10));
+            assertTrue(a.get()^b.get());
+            assertEquals(0,reopen().paws());
+        } finally { pool.shutdownNow(); }
+    }
+
     @Test void simultaneousClicks() throws Exception {
         grant(100);
         var pool = java.util.concurrent.Executors.newFixedThreadPool(2);

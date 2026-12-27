@@ -12,21 +12,20 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
-class PrivacyModeTest {
+/** The answer that is confirmed is the one that counts, for people and computers. */
+class QuestionDialogAnswerTest {
     @Test void computerUsesItsOwnDisplayedChoice() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(()->{
             var owner=new JFrame();
-            boolean old=FamilySettings.privateAnswers;
             try {
-                FamilySettings.privateAnswers=true;
                 owner.setSize(900,700);
                 owner.setVisible(true);
                 var question=new Question("ai",Difficulty.EASY,"Test","Choose one",
                         List.of("B","C","D","A"),3,"A");
                 assertEquals(new QuestionDialog.Result(1,false),QuestionDialog.askRecorded(owner,question,1));
                 assertEquals(new QuestionDialog.Result(3,true),QuestionDialog.askRecorded(owner,question,3));
-            } finally {owner.dispose();FamilySettings.privateAnswers=old;}
+            } finally {owner.dispose();}
         });
     }
 
@@ -35,12 +34,10 @@ class PrivacyModeTest {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(()->{
             var owner=new JFrame();
-            boolean old=FamilySettings.privateAnswers;
             var timer=new Timer(100,null);
             var error=new AtomicReference<Throwable>();
             int[] writes={0};
             try {
-                FamilySettings.privateAnswers=true;
                 owner.setSize(900,700);
                 owner.setVisible(true);
                 var question=new Question("team",Difficulty.EASY,"Test","Pick two",
@@ -76,29 +73,8 @@ class PrivacyModeTest {
             } finally {
                 timer.stop();
                 owner.dispose();
-                FamilySettings.privateAnswers=old;
             }
         });
-    }
-
-    @Test void isolatedSettingsRoundTrip() throws Exception {
-        var prefs=java.util.prefs.Preferences.userRoot().node("/com/cheetahludo/tests/"+java.util.UUID.randomUUID());
-        boolean old=FamilySettings.privateAnswers;
-        try {
-            FamilySettings.store(prefs);
-            prefs.remove("privateAnswers");
-            FamilySettings.load(prefs);
-            assertFalse(FamilySettings.privateAnswers);
-            FamilySettings.privateAnswers=true;
-            FamilySettings.store(prefs);
-            prefs.flush();
-            FamilySettings.privateAnswers=false;
-            FamilySettings.load(prefs);
-            assertTrue(FamilySettings.privateAnswers);
-        } finally {
-            FamilySettings.privateAnswers=old;
-            prefs.removeNode();
-        }
     }
 
     @ParameterizedTest @ValueSource(booleans={false,true})
@@ -106,12 +82,11 @@ class PrivacyModeTest {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             var owner = new JFrame();
-            boolean language = Messages.isHebrew(), privacy = FamilySettings.privateAnswers;
+            boolean language = Messages.isHebrew();
             var failure = new AtomicReference<Throwable>();
             var timer = new Timer(80,null);
             try {
                 Messages.apply(hebrew);
-                FamilySettings.privateAnswers = true;
                 var question = new Question("q",Difficulty.EASY,"Test","Choose three",
                         List.of("4","1","3","2"),2,"Three",
                         new QuestionTranslation("בחרו שלוש",List.of("ארבע","אחת","שלוש","שתיים"),"שלוש"));
@@ -148,7 +123,6 @@ class PrivacyModeTest {
             } finally {
                 timer.stop();
                 owner.dispose();
-                FamilySettings.privateAnswers = privacy;
                 Messages.apply(language);
             }
         });

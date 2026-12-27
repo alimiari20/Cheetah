@@ -83,8 +83,6 @@ public final class HebrewMessages extends ListResourceBundle {
         TEAM 2=>קבוצה 2
         Choosing a teammate pairs both players. Picking a used color swaps colors.=>בחירת שותף מחברת אתכם לקבוצה. בחירת צבע תפוס מחליפה בין הצבעים.
         Rematch=>משחק חוזר
-        Privacy mode: hide question until ready=>מצב פרטיות: השאלה מוסתרת עד שמוכנים
-        The question stays hidden until its player presses SHOW QUESTION, so the others can look away.=>השאלה מוסתרת עד לחיצה על ״הצגת השאלה״, כדי שהאחרים יוכלו להסתכל הצידה.
         Main menu=>תפריט ראשי
         Move selected hero=>הזזת הגיבור שנבחר
         Move selected heroes=>הזזת הגיבורים שנבחרו
@@ -975,6 +973,13 @@ public final class HebrewMessages extends ListResourceBundle {
         No answer? {0} takes over in {1} seconds.=>אין תשובה? בעוד {1} שניות במקומך: {0t}.
         I'M HERE, WAIT=>אני כאן, להמתין
         LET AI ANSWER=>שהמחשב יענה
+        You have {0} paws. The AI knows the answer.=>יש לכם {0} נקודות. המחשב יודע את התשובה.
+        You need {0} more paws.=>חסרות לכם {0} נקודות.
+        You need 1 more paw.=>חסרה לכם נקודה אחת.
+        To use paws, choose a player name in Game Setup.=>כדי להשתמש בנקודות, בחרו שם שחקן בהגדרת המשחק.
+        The AI answered. You paid {0} paws.=>המחשב ענה. שילמתם {0} נקודות.
+        The payment did not work. No paws were taken.=>התשלום לא הצליח. לא ירדו נקודות.
+        {0} bought an answer for {1} paws.=>{0}: קניית תשובה תמורת {1} נקודות.
         I'M BACK=>חזרתי
         STEP AWAY=>יציאה לרגע
         {0}: take your pieces back=>{0}: קבלת הכלים בחזרה

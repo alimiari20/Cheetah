@@ -405,6 +405,14 @@ final class D13Mode {
     return controls.getOrDefault(game.session().current().color(), AiLevel.HUMAN).automated();
   }
 
+  /** Others than the current player could read their question. */
+  private boolean sharedScreen() {
+    return game.session().players().stream()
+            .filter(p -> !controls.getOrDefault(p.color(), AiLevel.HUMAN).automated())
+            .count()
+        > 1;
+  }
+
   private boolean available() {
     return !closed
         && !frame.isPaused()
@@ -791,7 +799,7 @@ final class D13Mode {
     QuestionDialog.askTeam(
         parent,
         q,
-        game.session().current().name(),
+        sharedScreen() ? game.session().current().name() : null,
         (index, saved, failed) -> {
           String event;
           try {

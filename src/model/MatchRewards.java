@@ -43,8 +43,9 @@ public final class MatchRewards implements GameObserver {
         else away.remove(color);
     }
 
-    void submitted(PlayerColor owner, GameEvent.QuestionAnswered answer) {
-        respondent = seats.containsKey(owner) && !away.contains(owner) ? owner : null;
+    /** @param bought the computer answered for paws: a right answer then earns none, or buying would make a profit */
+    void submitted(PlayerColor owner, GameEvent.QuestionAnswered answer, boolean bought) {
+        respondent = seats.containsKey(owner) && !bought && !away.contains(owner) ? owner : null;
         staged = answer;
         correctSubmission = false;
     }
