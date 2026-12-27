@@ -36,7 +36,7 @@ public final class BoardPanel extends JPanel {
 
     boolean playCapture(CaptureMove move, double speed) {
         if (playback != null) throw new IllegalStateException("A capture is already playing");
-        playback = new CapturePlayback(new CaptureAnimation(move, session.board()), speed, this::repaint);
+        playback = new CapturePlayback(new CaptureAnimation(move, session.board(), session::appearance), speed, this::repaint);
         try {
             return playback.play();
         } finally {
@@ -1505,8 +1505,8 @@ private void drawCastles(Graphics2D d, Board board,
     private void drawHero(Graphics2D d,Piece p,double cx,double cy,double diameter,double grow) {
         // a little life: the heroes blink now and then (each one at its own moment)
         int phase=Math.floorMod(p.id().hashCode(),40);
-        paintHero(d,p.number(),Theme.player(p.color()),cx,cy,diameter,
-                (lifeTick+phase)%30==0 && !reducedMotion(),true,grow);
+        paintDressed(d,p.number(),Theme.player(p.color()),cx,cy,diameter,
+                (lifeTick+phase)%30==0 && !reducedMotion(),grow,session==null ? null : session.appearance(p.color()));
     }
     /** Paints hero number {@code number} (0 knight, 1 wizard, 2 archer, 3 lancer) centred on (cx,cy); also used outside the board. */
     static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,boolean blink) {
@@ -1523,6 +1523,14 @@ private void drawCastles(Graphics2D d, Board board,
      *  each size step shows, instead of jumping to the next whole pixel. {@code diameter} already counts it. */
     static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
                           boolean blink, boolean restingWeapon, double grow) {
+        paintHero(d,number,outfit,cx,cy,diameter,blink,restingWeapon,grow,null);
+    }
+    static void paintDressed(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
+                             boolean blink,double grow,ShopItem item) {
+        paintHero(d,number,outfit,cx,cy,diameter,blink,true,grow,item);
+    }
+    static void paintHero(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
+                                  boolean blink,boolean restingWeapon,double grow,ShopItem item) {
         java.awt.image.BufferedImage sprite=null;
         AffineTransform at=d.getTransform();
         double scale=at.getScaleX();
@@ -1537,7 +1545,7 @@ private void drawCastles(Graphics2D d, Board board,
             // A hero that stands still is asked for again with exactly the same key: from the second
             // time on it is copied from an image. A moving hero has a new key each frame and is painted directly.
             HeroKey key=new HeroKey(Math.floorMod(number,HEROES.length),outfit.getRGB(),diameter,grow,blink,restingWeapon,scale,
-                    at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top);
+                    at.getTranslateX()+cx*scale-left,at.getTranslateY()+cy*scale-top,item);
             synchronized(HERO_SPRITES) {
                 sprite=HERO_SPRITES.get(key);
                 if(sprite==null) {
@@ -1549,14 +1557,14 @@ private void drawCastles(Graphics2D d, Board board,
                     g.setRenderingHints(d.getRenderingHints());
                     g.translate(-left,-top);
                     g.transform(at);                                  // same pixel grid as painting on the screen
-                    paintHeroPixels(g,number,outfit,cx,cy,diameter,blink,restingWeapon,grow);
+                    paintHeroPixels(g,number,outfit,cx,cy,diameter,blink,restingWeapon,grow,item);
                     g.dispose();
                     HERO_SPRITES.put(key,sprite);
                 }
             }
         }
         if(sprite==null || sprite==SEEN_ONCE) {
-            paintHeroPixels(d,number,outfit,cx,cy,diameter,blink,restingWeapon,grow);
+            paintHeroPixels(d,number,outfit,cx,cy,diameter,blink,restingWeapon,grow,item);
             return;
         }
         Graphics2D pixels=(Graphics2D)d.create();
@@ -1565,13 +1573,13 @@ private void drawCastles(Graphics2D d, Board board,
         pixels.dispose();
     }
     private record HeroKey(int who,int outfit,double diameter,double grow,boolean blink,boolean restingWeapon,
-                           double scale,double offsetX,double offsetY) {}
+                           double scale,double offsetX,double offsetY,ShopItem item) {}
     private static final Map<HeroKey,java.awt.image.BufferedImage> HERO_SPRITES=new HashMap<>();
     private static final java.awt.image.BufferedImage SEEN_ONCE=
             new java.awt.image.BufferedImage(1,1,java.awt.image.BufferedImage.TYPE_INT_ARGB);
 
     private static void paintHeroPixels(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
-                          boolean blink, boolean restingWeapon, double grow) {
+                          boolean blink, boolean restingWeapon, double grow, ShopItem item) {
         int who=Math.floorMod(number,HEROES.length);
         Color ink=new Color(14,18,40);
         // Work in whole screen pixels: every art pixel becomes k x k screen pixels, so no pixel is
@@ -1598,6 +1606,7 @@ private void drawCastles(Graphics2D d, Board board,
             g.setColor(new Color(10,15,40,62));
             fillCells(g,ox,oy,kk,body-wide/2,art.length-1,wide);
             fillCells(g,ox,oy,kk,body-narrow/2,art.length,narrow);
+            if (item==ShopItem.CAPE) HeroCosmetics.paint(g,item,art,body,ox,oy,kk,size.compact());
             for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
                 if (!restingWeapon && col >= weapon) continue;
                 char ch=art[row].charAt(col);
@@ -1624,6 +1633,7 @@ private void drawCastles(Graphics2D d, Board board,
                     }
                 }
             }
+            if (item!=null && item!=ShopItem.CAPE) HeroCosmetics.paint(g,item,art,body,ox,oy,kk,size.compact());
         } finally {
             g.dispose();
         }

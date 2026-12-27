@@ -149,6 +149,9 @@ final class GlobalHeader extends JPanel {
     static void install(JDialog dialog, Container body, boolean named) {
         String title = dialog.getTitle();
         GlobalHeader header = new GlobalHeader();
+        // The shop has room for the full language name even at maximum text size.
+        if (java.util.Arrays.stream(body.getComponents()).anyMatch(ShopPage.class::isInstance))
+            header.language.setPreferredSize(null);
         boolean page = dialog instanceof GameDialog game && game.isPage();
         if (page || named) header.lead(page ? ((GameDialog) dialog)::goBack : null, named ? title : null);
         JPanel shell = wrap(page ? new GameDialog.PageBody((GameDialog) dialog, body) : body, header);
