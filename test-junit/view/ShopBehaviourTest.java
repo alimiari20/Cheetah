@@ -449,11 +449,15 @@ class ShopBehaviourTest {
         setup(new Players().add("Robin",85));
         var fields=edt(() -> all(frame,JTextField.class,JTextField::isShowing));
         var seats=edt(() -> all(frame,ProfileSelector.class,s -> true));
-        edt(() -> { fields.get(0).setText("Player 1"); frame.validate(); return null; });
-        var before=edt(() -> fields.get(0).getSize());
         edt(() -> {
+            // One size on every computer: high enough for the four lines, or a scroll bar would take some of the width.
+            var page=frame.getContentPane();
+            page.setSize(1300,1300);
+            fields.get(0).setText("Player 1");
+            page.validate();
+            var before=fields.get(0).getSize();
             for (int i=0;i<4;i++) fields.get(i).setText("Robin the "+i);
-            frame.validate();
+            page.validate();
             for (int i=0;i<4;i++) {
                 assertTrue(seats.get(i).isShowing());
                 assertEquals(before,fields.get(i).getSize());

@@ -59,9 +59,9 @@ final class RequirementsMapPage extends MenuStyle.Page {
         GridBagConstraints c = new GridBagConstraints();
         c.fill = GridBagConstraints.BOTH;
         c.weighty = 1;
-        c.weightx = .52;
+        c.weightx = .57;                                                 // room for the names of the chapters in a wide font
         body.add(mapCard(), c);
-        c.weightx = .48;
+        c.weightx = .43;
         c.insets = new Insets(0, 12, 0, 0);
         body.add(listCard(), c);
         add(body, BorderLayout.CENTER);
