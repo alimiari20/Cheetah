@@ -38,12 +38,13 @@ class ShopBehaviourTest {
         }
         @Override public PlayerProfile create(String name) { throw new AssertionError(); }
         @Override public List<PlayerProfile> resolveNames(List<String> names) { throw new AssertionError(); }
-        @Override public PlayerProfile buy(UUID id,ShopItem item) throws IOException {
-            return change(id,p -> {
+        @Override public boolean hasPin(UUID id) { return true; }
+        @Override public PurchaseResult buy(UUID id,ShopItem item,char[] pin,char[] confirmation) throws IOException {
+            return new PurchaseResult(change(id,p -> {
                 var owned=new HashSet<>(p.owned());
                 owned.add(item);
                 return new PlayerProfile(id,p.name(),p.paws()-item.price,owned,p.equipped());
-            });
+            }),true);
         }
         @Override public PlayerProfile wear(UUID id,ShopItem item) throws IOException {
             return change(id,p -> new PlayerProfile(id,p.name(),p.paws(),p.owned(),item));
@@ -139,6 +140,15 @@ class ShopBehaviourTest {
 
     private void buy(ShopItem item) throws Exception {
         SwingUtilities.invokeLater(() -> look(item).doClick(0));
+        await("masked PIN",() -> GameDialog.top(frame)!=null &&
+                !all(GameDialog.top(frame),JPasswordField.class,f -> f.isShowing()).isEmpty());
+        edt(() -> {
+            var fields=all(GameDialog.top(frame),JPasswordField.class,f -> f.isShowing());
+            assertEquals(1,fields.size());
+            assertTrue(fields.get(0).echoCharIsSet());
+            fields.get(0).setText("0172");
+            return null;
+        });
         answer("BUY");
     }
 
