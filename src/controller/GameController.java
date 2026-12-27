@@ -370,7 +370,11 @@ view.setOpponentSelectionIds(Set.of());
      */
     @Override public boolean canStepAway(PlayerColor color) {
         return isPresentHuman(color) && !session.findPlayer(color).hasFinished()
-                && session.players().stream().map(Player::color).anyMatch(c -> c != color && isPresentHuman(c));
+                && anotherHumanIsPresent(color);
+    }
+
+    private boolean anotherHumanIsPresent(PlayerColor color) {
+        return session.players().stream().map(Player::color).anyMatch(c -> c != color && isPresentHuman(c));
     }
 
     private boolean isPresentHuman(PlayerColor color) {
@@ -443,6 +447,36 @@ view.setOpponentSelectionIds(Set.of());
             resolvingDialog = false;
             gameAvailabilityChanged();
         }
+    }
+
+    /** The right answer, which a player may buy in the regular game; null where there are no paws. A computer never gets this offer. */
+    private PaidAnswer paidAnswer(PlayerColor owner, Question question) {
+        ProfileRepository shop = history.shop();
+        if (shop == null || session.cheetah() != null || !isPresentHuman(owner)) return null;
+        PlayerProfile profile = startingSeats == null ? null : startingSeats.profiles().get(owner);
+        int price = RewardRules.answerPrice(question.difficulty());
+        GameSession match = session;
+        return new PaidAnswer() {
+            @Override public int price() { return price; }
+
+            @Override public long paws() {
+                if (profile == null) return NO_WALLET;
+                try {
+                    return shop.paws(profile.id());
+                } catch (java.io.IOException failure) {
+                    return NO_WALLET;
+                }
+            }
+
+            @Override public boolean pay() throws java.io.IOException {
+                // The paws of a player who left stay untouched: only somebody who is here can buy.
+                if (profile == null || match != session || !isPresentHuman(owner) || !shop.pay(profile.id(), price)) return false;
+                session.note(profile.name() + " bought an answer for " + price + " paws.");
+                return true;
+            }
+
+            @Override public int choose() { return question.correctIndex(); }
+        };
     }
 
     private AiLevel control(PlayerColor color) {
@@ -1320,23 +1354,24 @@ private void resolveSpecial(
                 resolvingDialog = true;
                 try {
                     PlayerColor owner = piece.color();
-                    java.util.function.IntSupplier computerAnswer = () -> {
+                    java.util.function.ToIntFunction<AiLevel> computerAnswer = level -> {
                         Question original = presentation.original();
-                        int answer = AiMoveStrategy.answer(control(owner), original.difficulty(), original.text(),
+                        int answer = AiMoveStrategy.answer(level, original.difficulty(), original.text(),
                                 original.choices(), aiRandom);
                         return presentation.displayIndex(answer);
                     };
                     if (control(owner).automated()) {
-                        result = QuestionDialog.askRecorded(view, session, pending, computerAnswer.getAsInt());
+                        result = QuestionDialog.askRecorded(view, session, pending, computerAnswer.applyAsInt(control(owner)));
                     } else {
                         // The player may leave while the question is open: the computer then answers this same question.
                         var absence = new QuestionDialog.Absence(session.findPlayer(owner).name(),
                                 new IdleWatch(QUESTION_ASK_AFTER, QUESTION_TAKE_OVER_AFTER),
                                 () -> canStepAway(owner), substitute -> {
                                     handOver(owner, substitute);
-                                    return computerAnswer.getAsInt();
-                                });
-                        result = QuestionDialog.askRecorded(view, session, pending, absence);
+                                    return computerAnswer.applyAsInt(substitute);
+                                }, session.cheetah() == null && anotherHumanIsPresent(owner));   // against the cheetah all are one team
+                        result = QuestionDialog.askRecorded(view, session, pending, absence,
+                                paidAnswer(owner, question));
                         if (!control(owner).automated()) view.playerActed(owner);
                     }
                 } finally {

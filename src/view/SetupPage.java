@@ -44,7 +44,6 @@ public final class SetupPage extends UiKit.GradientPage {
     private final Consumer<SetupDialog.Config> onStart;
     private final CheetahCard.Choice cheetah=new CheetahCard.Choice(this::updatePreview);
 
-    private final JCheckBox privacy = new JCheckBox();
     public SetupPage(Runnable onBack, Consumer<SetupDialog.Config> onStart) {
         super(new BorderLayout(8,8));this.onStart=onStart;
         setBorder(new EmptyBorder(8,16,10,16));
@@ -73,7 +72,6 @@ public final class SetupPage extends UiKit.GradientPage {
             distribute(values);
             proceed.setEnabled(true);
         },() -> { if (visit==current) proceed.setEnabled(true); },"Unable to load the saved players.");
-        privacy.setSelected(FamilySettings.privateAnswers);
         previewProvider=fn;
         updatePreview();
     }
@@ -160,23 +158,7 @@ public final class SetupPage extends UiKit.GradientPage {
         preview.setOpaque(false);
         preview.setPreferredSize(new Dimension(330,330));
         card.add(preview,BorderLayout.CENTER);
-        JPanel foot=UiKit.transparent(new BorderLayout(0,6));
-        foot.add(boardHint,BorderLayout.NORTH);
-        privacy.setOpaque(false);
-        privacy.setSelected(FamilySettings.privateAnswers);
-        privacy.setFont(Theme.font(13,Font.BOLD));
-        Theme.foreground(privacy,TEXT);
-        Messages.bind(privacy,()->{
-            String name=Messages.get("Privacy mode: hide question until ready");
-            String help=Messages.get("The question stays hidden until its player presses SHOW QUESTION, so the others can look away.");
-            privacy.setText("<html><div style='width:205px'>"+name+"</div></html>");
-            privacy.getAccessibleContext().setAccessibleName(name);
-            privacy.getAccessibleContext().setAccessibleDescription(help);
-            privacy.setToolTipText(help);
-        });
-        privacy.addActionListener(e->FamilySettings.privateAnswers(privacy.isSelected()));
-        foot.add(privacy,BorderLayout.CENTER);
-        card.add(foot,BorderLayout.SOUTH);
+        card.add(boardHint,BorderLayout.SOUTH);
         return card;
     }
     private void chooseCount(int n) {

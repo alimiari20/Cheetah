@@ -396,11 +396,14 @@ public final class GameSession implements GameSubject {
         return pendingQuestion;
     }
 
-    public void submitAnswer(PendingQuestion pending, int selected) {
+    public void submitAnswer(PendingQuestion pending, int selected) { submitAnswer(pending, selected, false); }
+
+    /** @param bought the player paid the computer for this answer */
+    public void submitAnswer(PendingQuestion pending, int selected, boolean bought) {
         requireActiveQuestion(pending);
         if (pending.answer != null) throw new IllegalStateException("This question has already been answered.");
         pending.answer = gradeAnswer(pending.question, selected);
-        if (rewards!=null) rewards.submitted(pending.piece.color(),pending.answer);
+        if (rewards!=null) rewards.submitted(pending.piece.color(),pending.answer,bought);
         notifyObservers(pending.answer);
     }
 

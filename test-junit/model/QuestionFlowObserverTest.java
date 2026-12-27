@@ -58,6 +58,7 @@ class QuestionFlowObserverTest {
                     if (!(window instanceof JDialog dialog) || !dialog.isShowing()) continue;
                     try {
                         assertEquals(Messages.get("QUESTION SQUARE"), dialog.getTitle());
+                        if (uncovers(dialog)) continue;
                         assertTrue(opened.compareAndSet(false, true));
                         assertEquals(10, fixture.attacker().pathIndex());
                         assertEquals(1, fixture.game.pendingExtraRolls());
@@ -971,6 +972,10 @@ class QuestionFlowObserverTest {
                                 || !dialog.getTitle().equals(Messages.get("QUESTION SQUARE"))) continue;
                         try {
                             if (System.nanoTime() > deadline) fail("Question dialog did not complete");
+                            if (uncovers(dialog)) {
+                                assertFalse(initiatorAi, "nobody else is there to read the question");
+                                continue;
+                            }
                             var choices = components(dialog, JRadioButton.class);
                             assertEquals(4, choices.size());
                             if (openedAt[0] == 0) {
@@ -1035,6 +1040,14 @@ class QuestionFlowObserverTest {
                 throw new AssertionError(error);
             }
         });
+    }
+
+    /** Presses SHOW QUESTION while the cheetah covers the question from the other people. */
+    private static boolean uncovers(JDialog dialog) {
+        var show = components(dialog, JButton.class).stream()
+                .filter(button -> button.getText().equals(Messages.get("SHOW QUESTION"))).findFirst();
+        show.ifPresent(button -> button.doClick(0));
+        return show.isPresent();
     }
 
     private static <T extends Component> List<T> components(Component root, Class<T> type) {

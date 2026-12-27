@@ -38,6 +38,10 @@ public final class AdminEmailRepositoryTests {
                 check(reopened.load().orElseThrow().equals(address), "Stored email changed");
             }
 
+            Files.delete(emailFile);
+            check(repository.loadOrInitialize().equals("admin@example.com"),
+                    "A new installation must start with an address that belongs to nobody");
+
             Files.writeString(emailFile, "invalid stored email");
             try {
                 reopened.load();

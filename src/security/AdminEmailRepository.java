@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 public final class AdminEmailRepository {
-    private static final String INITIAL_EMAIL = "kabiyaarghad@outlook.com";
+    private static final String INITIAL_EMAIL = "admin@example.com";
     private static final String ATOM = "[a-zA-Z0-9!#$%&'*+/=?^_`{|}~-]+";
     private static final String DOMAIN_LABEL =
             "[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?";
