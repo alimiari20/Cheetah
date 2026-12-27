@@ -31,6 +31,8 @@ public class TeamSwingTest {
     assertEquals(2, csv.lines().filter(line -> line.contains(",Loss,")).count());
     assertTrue(csv.contains("\"Maya, Noa\""));
     assertTrue(csv.contains("'=1+1"));
+    assertTrue(csv.contains(",RED,PLAYER,"));
+    assertFalse(csv.contains("HUMAN"));
     assertTrue(TeamHistory.title(p).contains("Maya, Noa & YELLOW"));
     assertFalse(csv.contains("1st_place"));
   }

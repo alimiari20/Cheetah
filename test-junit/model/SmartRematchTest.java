@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class SmartRematchTest {
-    @Test void resultButtonStartsOnceAndKeepsReplayAndWaitingList(@TempDir Path home) throws Exception {
+    @Test void resultButtonStartsOnceAndKeepsReplay(@TempDir Path home) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             Theme.install();
@@ -41,10 +41,6 @@ class SmartRematchTest {
                 var sessions = GameController.class.getDeclaredField("session");
                 sessions.setAccessible(true);
                 var old = (GameSession)sessions.get(controller);
-                var waiting = GameFrame.class.getDeclaredField("waitingPlayers");
-                waiting.setAccessible(true);
-                var queue = (PlayerQueue)waiting.get(frame);
-                assertEquals(PlayerQueue.Result.ADDED,queue.add("Lana",config.players()));
                 var bank = GameController.class.getDeclaredField("questions");
                 bank.setAccessible(true);
                 var previous = (QuestionBank)bank.get(controller);
@@ -82,7 +78,6 @@ class SmartRematchTest {
                 assertEquals(GameSession.Phase.FINISHED,old.phase());
                 assertNotSame(old,sessions.get(controller));
                 assertFalse(controller.rematch(old));
-                assertEquals(List.of("Lana"),queue.snapshot());
                 assertNotSame(previous,bank.get(controller));
                 var remaining=new java.util.Properties();
                 ((QuestionBank)bank.get(controller)).checkpoint(remaining);

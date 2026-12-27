@@ -244,7 +244,7 @@ final class TeamHistory {
                     team.equals(p.getProperty("winner")) ? "Win" : "Loss",
                     "\"" + name.replace("\"", "\"\"") + "\"",
                     c.name(),
-                    p.getProperty("ai" + c),
+                    AiLevel.HUMAN.name().equals(p.getProperty("ai" + c)) ? "PLAYER" : p.getProperty("ai" + c),
                     p.getProperty("home" + c),
                     p.getProperty("moves" + c, "0"),
                     p.getProperty("captures" + c, "0"),

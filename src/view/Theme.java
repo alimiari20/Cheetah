@@ -167,6 +167,13 @@ public final class Theme {
         }
     }
 
+    /** Brings a part that was outside every window up to date: the look or the language may have changed meanwhile. */
+    static void refresh(Component part) {
+        SwingUtilities.updateComponentTreeUI(part);
+        applyStyles(part);
+        Messages.refresh(part);
+    }
+
     private static void applyStyles(Component component) {
         if (component instanceof JComponent swing && swing.getClientProperty(STYLES) instanceof Styles styles) {
             styles.values.values().forEach(Runnable::run);

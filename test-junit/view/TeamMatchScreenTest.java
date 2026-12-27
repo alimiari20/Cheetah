@@ -230,7 +230,7 @@ class TeamMatchScreenTest {
     @Test
     void theComputerPassesWhenItHasNoMove() throws Exception {
         play(position(seats(RED), RED, D13Game.Face.TWO, Map.of()));
-        player.awaitText("Computer has no move; passing turn.");
+        player.awaitText("Robot Cheetah has no move; passing turn.");
         player.await("the human's turn", () -> page().roll.isEnabled());
         assertEquals("Maya · Pass", onlySavedMatch().getProperty("event"));
     }
@@ -279,7 +279,7 @@ class TeamMatchScreenTest {
         assertEquals("HARD", onlySavedMatch().getProperty("aiRED"));
         assertEquals("HARD", onlySavedMatch().getProperty("replacement.RED"));
         assertEquals("HUMAN", onlySavedMatch().getProperty("aiGREEN"));
-        player.awaitText("Maya · 0/4 AI");
+        player.awaitText("Maya · 0/4 Robot");
     }
 
     @Test

@@ -44,18 +44,22 @@ public final class QuestionDialog {
     }
     static Result askRecorded(JFrame owner, Question question, int givenAnswer,
                               GameSession session, GameSession.PendingQuestion pending, Absence absence) {
-        return askRecorded(owner,question,givenAnswer,session,pending,absence,null);
+        return askRecorded(owner,question,givenAnswer,session,pending,absence,absence==null?null:absence.player(),null);
     }
     @FunctionalInterface
     interface AnswerCommit {
         void submit(int selected, Runnable saved, Runnable failed);
     }
     static Result askTeam(JFrame owner, Question question, AnswerCommit commit) {
-        return askRecorded(owner,question,-1,null,null,null,commit);
+        return askTeam(owner,question,null,commit);
+    }
+    /** @param player whose question it is; Privacy mode asks them first whether they are ready */
+    static Result askTeam(JFrame owner, Question question, String player, AnswerCommit commit) {
+        return askRecorded(owner,question,-1,null,null,null,player,commit);
     }
     private static Result askRecorded(JFrame owner, Question question, int givenAnswer,
                                       GameSession session, GameSession.PendingQuestion pending, Absence absence,
-                                      AnswerCommit commit) {
+                                      String player, AnswerCommit commit) {
         JDialog dialog=new GameDialog(owner,"QUESTION SQUARE");
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         UiKit.GradientPage root=new UiKit.GradientPage(new BorderLayout(0,8));
@@ -108,7 +112,7 @@ public final class QuestionDialog {
             radio[i].setOpaque(true);radio[i].setBorder(new EmptyBorder(9,10,9,10));
             group.add(radio[i]);answers.add(radio[i]);
         }
-        var answerScroll = new JScrollPane(answers);
+        var answerScroll = new JScrollPane(new FitWidthPanel(answers));
         answerScroll.setBorder(BorderFactory.createEmptyBorder());
         answerScroll.setOpaque(false);
         answerScroll.getViewport().setOpaque(false);
@@ -116,8 +120,6 @@ public final class QuestionDialog {
         answerScroll.getVerticalScrollBar().setUnitIncrement(16);
         center.add(answerScroll,BorderLayout.CENTER);
         JLabel feedback=Theme.label("Select one answer to continue.",12,Font.BOLD,MUTED);
-        boolean concealed=FamilySettings.privateAnswers && givenAnswer<0;
-        if(concealed) conceal(radio,feedback);
         JTextArea explanation=UiKit.area("",2);explanation.setEditable(false);explanation.setFocusable(false);
         Messages.bind(explanation, () -> {
             explanation.setText(question.rationale(Messages.isHebrew()));
@@ -138,7 +140,6 @@ public final class QuestionDialog {
         int[] choice = {-1}, automaticAnswer = {givenAnswer};
         Consumer<GameEvent.QuestionAnswered> showFeedback=result->{
             int selected=result.selected();
-            if(concealed) reveal(radio);
             choice[0]=selected;
             boolean success=result.correct();correct.set(success);
             for(int i=0;i<4;i++){
@@ -170,7 +171,6 @@ public final class QuestionDialog {
                     submitting.set(false);
                 }
                 if (!answered.get()) {
-                    if(concealed) reveal(radio);
                     var recorded = session.submittedAnswer(pending);
                     choice[0] = recorded.selected();
                     correct.set(recorded.correct());
@@ -192,7 +192,21 @@ public final class QuestionDialog {
             } else showFeedback.accept(new GameEvent.QuestionAnswered(question,selected,selected==question.correctIndex()));
         };
         apply.addActionListener(e->submit.run());
+        QuestionCurtain[] curtain={null};
+        Runnable uncover=()->{
+            if(curtain[0]==null || !curtain[0].closed()) return;
+            curtain[0].open();
+            fitToContent(dialog,owner);
+            fitToContent(dialog,owner);                              // the texts know their height once they had their width
+            dialog.setLocationRelativeTo(owner);
+            dialog.getContentPane().requestFocusInWindow();          // the button that had it is gone
+        };
+        if(FamilySettings.privateAnswers && givenAnswer<0 && player!=null) curtain[0]=new QuestionCurtain(root,player,()->{
+            uncover.run();
+            voice.open(root);
+        });
         GlobalHeader.install(dialog,root);dialog.setSize(670,600);dialog.setMinimumSize(new Dimension(580,420));
+        if(curtain[0]!=null) TextScale.apply(dialog);                // larger buttons count for the height
         fitToContent(dialog,owner);
         Timer finish=new Timer(1450,event -> dialog.dispose());
         finish.setRepeats(false);
@@ -203,6 +217,7 @@ public final class QuestionDialog {
         });
         think.setRepeats(false);
         Runnable answerByComputer=()->{
+            uncover.run();
             for (JRadioButton option:radio) option.setEnabled(false);
             apply.setEnabled(false);
             leave.setVisible(false);
@@ -221,12 +236,12 @@ public final class QuestionDialog {
             var level=SubstituteChoice.choose(dialog,absence.player());
             if(level!=null)takeOver.accept(level);
         });
-        AbsenceWatch watch=absence==null?null:new AbsenceWatch(dialog,absence,feedback,takeOver,
+        AbsenceWatch watch=absence==null?null:new AbsenceWatch(dialog,absence,feedback,curtain[0],takeOver,
                 ()->automaticAnswer[0]>=0,answered::get,voice::speaking);
         dialog.setLocationRelativeTo(owner);
         GameFrame observer=session==null?null:(GameFrame)owner;
         if(observer!=null) observer.setQuestionFeedback(showFeedback);
-        if(givenAnswer<0) voice.open(root);
+        if(givenAnswer<0 && curtain[0]==null) voice.open(root);   // a covered question must not be heard either
         try { dialog.setVisible(true); } finally {
             voice.close();
             think.stop();
@@ -237,38 +252,6 @@ public final class QuestionDialog {
         return new Result(choice[0],correct.get());
     }
 
-    // The ButtonGroup remains the sole selection model, including for keyboard and assistive technology.
-    static void conceal(JRadioButton[] options, JLabel status) {
-        Icon neutral = new Icon() {
-            public int getIconWidth(){return 16;}
-            public int getIconHeight(){return 16;}
-            public void paintIcon(Component c, Graphics g, int x, int y){
-                Graphics copy=g.create();
-                try {
-                    copy.setColor(c.getForeground());
-                    copy.drawOval(x+2,y+2,11,11);
-                } finally {copy.dispose();}
-            }
-        };
-        Messages.set(status,"Privacy mode • Choose an answer");
-        for(var option:options){
-            option.setIcon(neutral);
-            option.setSelectedIcon(neutral);
-            option.setRolloverEnabled(false);
-            option.addItemListener(e->{
-                if(option.isSelected() && option.isEnabled() && option.getIcon()==neutral)
-                    Messages.set(status,"Answer hidden • Change it or confirm");
-            });
-        }
-    }
-
-    private static void reveal(JRadioButton[] options) {
-        for(var option:options){
-            option.setIcon(null);
-            option.setSelectedIcon(null);
-        }
-    }
-
     /** Asks a silent player whether they are still here, in the line above the buttons. A question has no time limit. */
     private static final class AbsenceWatch {
         private final IdleWatch watch;
@@ -276,7 +259,7 @@ public final class QuestionDialog {
         private final Runnable stopListening;
         private long last=Activity.now();
 
-        AbsenceWatch(JDialog dialog,Absence absence,JLabel line,Consumer<model.AiLevel> takeOver,
+        AbsenceWatch(JDialog dialog,Absence absence,JLabel feedback,QuestionCurtain curtain,Consumer<model.AiLevel> takeOver,
                      java.util.function.BooleanSupplier computer,java.util.function.BooleanSupplier answered,
                      java.util.function.BooleanSupplier reading){
             watch=absence.watch();
@@ -296,6 +279,7 @@ public final class QuestionDialog {
                 }
                 if(signal==IdleWatch.Signal.TAKE_OVER)takeOver.accept(model.AiLevel.SUBSTITUTE);
                 else if(watch.asking()){
+                    JLabel line=covered(curtain)?curtain.notice():feedback;
                     Theme.foreground(line,ACCENT);
                     Messages.set(line,absence.player()+", are you still here?"
                             +(absence.canLeave().getAsBoolean()?" The AI answers in "+watch.secondsLeft()+" seconds.":""));
@@ -304,13 +288,17 @@ public final class QuestionDialog {
             stopListening=Activity.listen(()->{
                 // unlike the board, any sign of life here is an answer: the LET AI ANSWER button is always there
                 if(watch.asking() && !answered.getAsBoolean() && !computer.getAsBoolean()){
-                    Theme.foreground(line,MUTED);
-                    Messages.set(line,"Select one answer to continue.");
+                    if(covered(curtain))Messages.set(curtain.notice(),"");
+                    else{
+                        Theme.foreground(feedback,MUTED);
+                        Messages.set(feedback,"Select one answer to continue.");
+                    }
                 }
                 watch.reset();
             });
             timer.start();
         }
+        private static boolean covered(QuestionCurtain curtain){return curtain!=null && curtain.closed();}
         void stop(){timer.stop();stopListening.run();}
     }
 

@@ -32,7 +32,7 @@ final class TeamBoard extends UiKit.GradientPage {
                 + " · "
                 + player.finishedCount()
                 + "/4"
-                + (match.controls.get(c).automated() ? " " + t("AI", "מחשב") : ""));
+                + (match.controls.get(c).automated() ? " " + t("Robot", "רובוט") : ""));
         label.setToolTipText(
             name
                 + " · "

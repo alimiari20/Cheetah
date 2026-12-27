@@ -251,16 +251,18 @@ class Ludo13InputTest {
 
     @Test
     void aSavedStepUnlocksTheMatchAlsoWhenItsCallbackFails() throws Exception {
-        var waiting = GameFrame.class.getDeclaredField("waitingPlayers");
-        waiting.setAccessible(true);
-        var queue = waiting.get(player.frame);
-        waiting.set(player.frame, null);                          // the first save tells the waiting list who plays
-        try {
-            play(TeamMatchScreenTest.position(HUMANS, RED, null, Map.of("red-0", 4)));
-            player.await("the first turn", () -> page().roll.isEnabled());
-        } finally {
-            waiting.set(player.frame, queue);
-        }
+        play(TeamMatchScreenTest.position(HUMANS, RED, null, Map.of("red-0", 4)));
+        player.await("the turn", () -> page().roll.isEnabled());
+        var persist = D13Mode.class.getDeclaredMethod("persist", String.class, Runnable.class, Runnable.class);
+        persist.setAccessible(true);
+        var called = new boolean[1];
+        Runnable fails = () -> { called[0] = true; throw new IllegalStateException("the callback fails"); };
+        Runnable nothing = () -> { };
+        assertFalse(ScreenPlayer.get(() -> {
+            persist.invoke(mode(), "Test", fails, nothing);
+            return page().roll.isEnabled();
+        }), "locked while the step is being saved");
+        player.await("the turn again", () -> called[0] && !mode().isBusy() && page().roll.isEnabled());
     }
 
     @Test

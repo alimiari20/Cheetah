@@ -1807,22 +1807,28 @@ private void drawCastles(Graphics2D d, Board board,
         HeroScale size=heroScale(diameter/grow*1.3/38.0*(grid?scale:1));   // the art and pixel size of the normal hero
         String[] art=size.compact()?COMPACT_HEROES[who]:HEROES[who];
         int weapon=size.compact()?COMPACT_WEAPON_COLUMN[who]:WEAPON_COLUMN[who];
+        int rows=art.length, above=0, before=0;             // the look may stand out over the hero and beside it
+        if(item!=null) {
+            art=HeroCosmetics.dress(item,who,size.compact(),art);
+            above=HeroCosmetics.TOP;
+            before=HeroCosmetics.LEFT;
+            weapon+=before;
+        }
         int k=size.pixel();
         double kk=k*grow;                                   // screen pixels per art pixel (k when grow is 1)
-        int body=size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who];
+        int body=(size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who])+before;
         Point2D centre=grid?at.transform(new Point2D.Double(cx,cy),null):new Point2D.Double(cx,cy);
         Graphics2D g=(Graphics2D)d.create();
         try {
             if(grid) g.setTransform(new AffineTransform());
             int ox=(int)Math.round(centre.getX()-body*kk);
-            int oy=(int)Math.round(centre.getY()-art.length*kk*.55);
-            int wide=Math.max(6,(int)Math.round(art.length*.5)), narrow=wide-4;
+            int oy=(int)Math.round(centre.getY()-(rows*.55+above)*kk);
+            int wide=Math.max(6,(int)Math.round(rows*.5)), narrow=wide-4;
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
             // ground shadow in whole pixels: a wide row under the feet and a narrower row below it
             g.setColor(new Color(10,15,40,62));
             fillCells(g,ox,oy,kk,body-wide/2,art.length-1,wide);
             fillCells(g,ox,oy,kk,body-narrow/2,art.length,narrow);
-            if (item==ShopItem.CAPE) HeroCosmetics.paint(g,item,art,body,ox,oy,kk,size.compact());
             for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
                 if (!restingWeapon && col >= weapon) continue;
                 char ch=art[row].charAt(col);
@@ -1849,7 +1855,6 @@ private void drawCastles(Graphics2D d, Board board,
                     }
                 }
             }
-            if (item!=null && item!=ShopItem.CAPE) HeroCosmetics.paint(g,item,art,body,ox,oy,kk,size.compact());
         } finally {
             g.dispose();
         }
@@ -1881,7 +1886,7 @@ private void drawCastles(Graphics2D d, Board board,
             case 'L' -> new Color(248,248,252);
             case 'P' -> Theme.blend(outfit,Color.WHITE,.6f);
             case 'R' -> new Color(200,90,90);
-            default -> null;
+            default -> HeroCosmetics.color(ch);
         };
     }
     /** Outline pixels inside the hero take a dark tint of their neighbour; the outer edge and the face stay dark. */

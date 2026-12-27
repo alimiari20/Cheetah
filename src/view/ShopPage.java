@@ -14,7 +14,7 @@ final class ShopPage extends JPanel {
     private final Picker profiles = new Picker();
     private final JPanel summary=new Panel();
     private final JScrollPane room=FitWidthPanel.scroll(summary);
-    private final JButton original = new LookButton();
+    private boolean spoken;
     private final GridLayout layout = new GridLayout(0,3);
     private final JPanel cards = UiKit.transparent(layout);
     private final JLabel paws = caption("",30);
@@ -39,12 +39,14 @@ final class ShopPage extends JPanel {
             var id=player==null ? null : player.id();
             if (!java.util.Objects.equals(greeted,id)) {
                 motion.stop();
-                if (greeted!=null && id!=null) motion.greet(String.format(Messages.get("Hi %s!"),player.name()));
+                if (greeted!=null && id!=null) {
+                    motion.greet(String.format(Messages.get("Hi %s!"),player.name()));
+                    remember(id);
+                }
                 greeted=id;
             }
             refresh();
         });
-        original.addActionListener(e -> change(null,original));
         add(new Front(),BorderLayout.NORTH);
         for (var item : ShopItem.values()) cards.add(new Card(item));
         var content=UiKit.transparent(new BorderLayout(19,0));
@@ -85,10 +87,21 @@ final class ShopPage extends JPanel {
 
     ShopMotion motion() { return motion; }
 
+    /** The next visit opens on the player chosen last. A failure only means another order, so nobody is disturbed. */
+    private void remember(java.util.UUID id) {
+        new SwingWorker<Void,Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                shop.used(List.of(id));
+                return null;
+            }
+        }.execute();
+    }
+
     private void advance() {
         if (motion.paid()) receive();
-        if (motion.still() && motion.words()==null && original.getClientProperty("spoken")==null) return;
-        original.putClientProperty("spoken",motion.words());       // one more picture after the last word
+        boolean speaking=motion.words()!=null;
+        if (motion.still() && !speaking && !spoken) return;
+        spoken=speaking;                                           // one more picture after the last word
         showWallet();
         // What is slow is painted less often: the sign and the clouds, then the rays of the cards, then the room.
         if (motion.quick() || ++tick%4==0) repaint();
@@ -134,7 +147,7 @@ final class ShopPage extends JPanel {
         var player=current();
         if (player==null || !pending.add(player.id())) return;
         if (!player.canWear(item)) {
-            String order=player.name()+"   ·   "+Messages.get(item.label)+"   ·   "+item.price+" "+Messages.get("PAWS");
+            String order=String.format(Messages.get("Buy %s for %s?  %d paws"),Messages.get(item.label),player.name(),item.price);
             if (!player.canBuy(item) || Dialogs.choose(this,order,"Confirm purchase","BUY","Cancel")!=0
                     || !player.equals(current())) {
                 pending.remove(player.id());
@@ -203,7 +216,6 @@ final class ShopPage extends JPanel {
 
     private void refresh() {
         var player = current();
-        original.setEnabled(player!=null && !pending.contains(player.id()) && player.equipped()!=null);
         updateSummary(player);
         for (var item : ShopItem.values()) card(item).show(player);
         cards.applyComponentOrientation(Messages.orientation());
@@ -224,11 +236,6 @@ final class ShopPage extends JPanel {
         var identity=UiKit.transparent(new BorderLayout(4,6));
         if (player!=null) {
             identity.add(fit(plain(player.name(),28),inside),BorderLayout.CENTER);
-            if (player.equipped()!=null) {
-                var row=UiKit.transparent(new FlowLayout(FlowLayout.CENTER,0,0));
-                row.add(original);
-                identity.add(row,BorderLayout.SOUTH);
-            }
         } else if (failed) {
             identity.add(fit(caption("Players are unavailable",20),inside),BorderLayout.CENTER);
         } else if (loaded) {
@@ -257,10 +264,8 @@ final class ShopPage extends JPanel {
         stats.add(stat("Looks",fit(plain(player==null?"–":owned+" / 6",30),tile),false));
         footer.add(stats,BorderLayout.NORTH);
         var rules=UiKit.transparent(new GridBagLayout());
-        rule(rules,"Correct answer in a saved match","+5",inside);
+        rule(rules,"Correct answer","+5",inside);
         rule(rules,"Win: Easy / Medium / Hard","10 / 20 / 40",inside);
-        rule(rules,"Finish without winning","+5",inside);
-        rule(rules,"Win and finish count with 2+ human profiles at the start",null,inside);
         footer.add(rules,BorderLayout.CENTER);
         summary.add(footer,BorderLayout.SOUTH);
         summary.applyComponentOrientation(Messages.orientation());
@@ -269,14 +274,13 @@ final class ShopPage extends JPanel {
 
     private static void rule(JPanel rules,String text,String amount,int width) {
         var line=UiKit.transparent(new BorderLayout(8,0));
-        if (amount!=null) {
-            var value=plain(amount,15);
-            value.setIcon(ShopArt.pawIcon(19));
-            line.add(value,BorderLayout.LINE_END);
-            width-=value.getPreferredSize().width+8;
-        }
-        var label=caption(text,amount==null?12:14);
-        label.setFont(Theme.font(amount==null?12:14,Font.PLAIN));
+        var value=plain(amount,16);
+        value.setIcon(ShopArt.pawIcon(20));
+        line.add(value,BorderLayout.LINE_END);
+        width-=value.getPreferredSize().width+8+6;                 // the gap and the sides of the line
+        var label=caption(text,15);
+        label.setFont(Theme.font(15,Font.PLAIN));
+        fit(label,(int)(width/1.12));                              // one line whenever it stays readable
         label.setForeground(ShopArt.soft());
         label.setHorizontalAlignment(SwingConstants.LEADING);
         var metrics=label.getFontMetrics(label.getFont());
@@ -287,6 +291,7 @@ final class ShopPage extends JPanel {
         var place=new GridBagConstraints();
         place.gridx=0;
         place.weightx=1;
+        place.insets=new Insets(4,3,5,3);
         place.fill=GridBagConstraints.HORIZONTAL;
         rules.add(line,place);
     }
@@ -427,12 +432,13 @@ final class ShopPage extends JPanel {
             button.setFont(Theme.font(16,Font.BOLD));
             button.setBorder(BorderFactory.createEmptyBorder(12,10,14,10));
             Messages.set(button,action);
-            button.setEnabled(player!=null && !paying && !pending.contains(player.id()) && !wearing && (owned || player.canBuy(item)));
+            button.setEnabled(player!=null && !paying && !pending.contains(player.id()) && (owned || player.canBuy(item)));
             button.setName(item.name());
             button.addActionListener(e -> {
-                if (player!=null && player.equals(current()) && button==findButton(item.name())) change(item,button);
+                if (player!=null && player.equals(current()) && button==findButton(item.name())) change(wearing?null:item,button);
             });
             button.getAccessibleContext().setAccessibleName(Messages.get(action)+" "+description);
+            if (wearing) button.setToolTipText(Messages.get("Click to take it off"));
             return button;
         }
 
@@ -502,25 +508,6 @@ final class ShopPage extends JPanel {
         g.drawPolyline(new int[]{left,left+6,left+17},new int[]{y,y+6,y-7},3);
     }
 
-    /** Back to the original hero; it is only shown while the player wears something. */
-    private static final class LookButton extends JButton {
-        LookButton() {
-            clear(this);
-            setFont(Theme.font(13,Font.BOLD));
-            setBorder(BorderFactory.createEmptyBorder(7,20,7,20));
-            Messages.set(this,"Original Look");
-            setForeground(Color.WHITE);
-        }
-        @Override protected void paintComponent(Graphics graphics) {
-            var g=MenuStyle.smooth(graphics);
-            boolean chosen=isEnabled() && (getModel().isRollover() || hasFocus());
-            ShopArt.round(g,1.5,1.5,getWidth()-3,getHeight()-3,getHeight()-3,getModel().isPressed()?ShopArt.tile().darker():ShopArt.tile(),
-                    chosen?Color.WHITE:new Color(0x8fd4ff),2);
-            g.dispose();
-            super.paintComponent(graphics);
-        }
-    }
-
     /** The large panel on the left. */
     private static final class Panel extends JPanel {
         Panel() {
@@ -570,7 +557,7 @@ final class ShopPage extends JPanel {
         private Font small() { return getFont().deriveFont(getFont().getSize2D()*.7f); }
         /** The free room for the arrow of the list, which grows with the text. */
         private int arrow() { return Math.max(50,getFontMetrics(getFont()).getHeight()*2); }
-        private String shown() { return getSelectedItem() instanceof PlayerProfile player ? player.name() : "–"; }
+        private String shown() { return getSelectedItem() instanceof PlayerProfile player ? player.name() : Messages.get("choose player"); }
 
         @Override public Dimension getPreferredSize() {
             if (getFont()==null) return super.getPreferredSize();
@@ -650,16 +637,5 @@ final class ShopPage extends JPanel {
         label.setBorder(BorderFactory.createEmptyBorder(0,2,0,2));      // some digits are wider than their metrics
         label.setFont(Theme.font(size,Font.BOLD));
         return label;
-    }
-
-    static final class Paw implements Icon {
-        public int getIconWidth() { return 20; }
-        public int getIconHeight() { return 18; }
-        public void paintIcon(Component c, Graphics g, int x, int y) {
-            g.setColor(new Color(0xe69b09));
-            for (int i=0;i<4;i++) g.fillRect(x+5*i,y+(i==0 || i==3 ? 4 : 1),4,5);
-            g.fillRect(x+6,y+8,7,8);
-            g.fillRect(x+3,y+11,13,5);
-        }
     }
 }

@@ -29,10 +29,6 @@ final class D13MatchSetup extends JPanel {
   private final Portrait[] portraits = new Portrait[4];
 
   D13MatchSetup() {
-    this(new PlayerQueue());
-  }
-
-  D13MatchSetup(PlayerQueue queue) {
     super(new BorderLayout(0, 10));
     setOpaque(false);
     setBorder(new EmptyBorder(10, 32, 14, 32));
@@ -61,7 +57,6 @@ final class D13MatchSetup extends JPanel {
     JPanel bottom = UiKit.transparent(new BorderLayout(0, 4));
     bottom.add(centered(problem), BorderLayout.NORTH);
     JPanel holder = UiKit.transparent(new FlowLayout(FlowLayout.CENTER, 0, 0));
-    holder.add(PlayerQueuePanel.button(queue, this::names, fields, controllers));
     holder.add(start);
     bottom.add(holder, BorderLayout.CENTER);
     add(bottom, BorderLayout.SOUTH);
@@ -126,7 +121,7 @@ final class D13MatchSetup extends JPanel {
             who.getAccessibleContext()
                 .setAccessibleName(
                     TeamBoard.t(
-                        "Player " + (seat + 1) + " human or computer", "אדם או מחשב לשחקן " + (seat + 1))));
+                        "Seat " + (seat + 1) + ": player or computer", "מקום " + (seat + 1) + ": שחקן או מחשב")));
     JPanel choices = UiKit.transparent(new BorderLayout(0, 4));
     choices.add(paws, BorderLayout.LINE_START);
     choices.add(who, BorderLayout.SOUTH);

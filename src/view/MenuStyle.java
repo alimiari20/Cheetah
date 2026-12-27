@@ -115,7 +115,7 @@ final class MenuStyle {
         }
     }
 
-    private static final class MenuButton extends JButton {
+    static class MenuButton extends JButton {
         private final String detail;
         private final boolean primary;
         private float highlight;
@@ -151,6 +151,9 @@ final class MenuStyle {
             });
         }
 
+        /** Rows at the top of the button that the title leaves free. */
+        int top() { return 0; }
+
         private float target() {
             return isEnabled() && getModel().isRollover() ? 1 : 0;
         }
@@ -178,6 +181,8 @@ final class MenuStyle {
             int width = getWidth();
             int height = getHeight();
             UiKit.paintButton(g, this, primary, false, highlight);
+            g.translate(0, top());
+            height -= top();
             g.setFont(getFont());
             FontMetrics metrics = g.getFontMetrics();
             g.setColor((!isEnabled() ? MUTED : primary ? ON_PRIMARY : ON_BUTTON).color());

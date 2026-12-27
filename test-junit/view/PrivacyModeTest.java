@@ -57,10 +57,8 @@ class PrivacyModeTest {
                                     .findFirst().orElseThrow();
                             submit.doClick(0);
                             assertFalse(submit.isEnabled());
-                            assertNotNull(options.get(1).getSelectedIcon());
                             submit.doClick(0);
                         } else {
-                            assertNull(options.get(1).getSelectedIcon());
                             buttons.stream().filter(b->Messages.get("OK").equals(b.getText()))
                                     .findFirst().orElseThrow().doClick(0);
                         }
@@ -102,26 +100,6 @@ class PrivacyModeTest {
             prefs.removeNode();
         }
     }
-    @Test void keyboardSelectionRemainsAccessibleAndVisuallyNeutral() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            var group = new ButtonGroup();
-            var options = new JRadioButton[]{new JRadioButton("A"),new JRadioButton("B")};
-            for(var button:options)group.add(button);
-            var feedback = new JLabel();
-            QuestionDialog.conceal(options,feedback);
-            assertNull(group.getSelection());
-            for(var button:options){
-                button.getActionMap().get("pressed").actionPerformed(new java.awt.event.ActionEvent(button,0,"SPACE"));
-                button.getActionMap().get("released").actionPerformed(new java.awt.event.ActionEvent(button,0,"SPACE"));
-                assertTrue(button.isSelected());
-                assertNotNull(button.getIcon());
-                assertSame(button.getIcon(),button.getSelectedIcon());
-                assertTrue(button.getAccessibleContext().getAccessibleStateSet()
-                        .contains(javax.accessibility.AccessibleState.CHECKED));
-            }
-            assertFalse(options[0].isSelected());
-        });
-    }
 
     @ParameterizedTest @ValueSource(booleans={false,true})
     void changeThenConfirmDisplayedIndex(boolean hebrew) throws Exception {
@@ -153,10 +131,7 @@ class PrivacyModeTest {
                             assertTrue(radios.get(1).isEnabled());
                             radios.get(1).doClick(0);
                             radios.get(2).doClick(0);
-                            assertNotNull(radios.get(2).getIcon());
-                            assertSame(radios.get(2).getSelectedIcon(),radios.get(2).getIcon());
                             check.doClick(0);
-                            assertNull(radios.get(2).getIcon());
                             assertFalse(radios.get(2).isEnabled());
                             check.doClick(0);
                         } catch(Throwable t) {

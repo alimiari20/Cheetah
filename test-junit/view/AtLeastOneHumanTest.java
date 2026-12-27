@@ -21,7 +21,7 @@ class AtLeastOneHumanTest {
     void aSetupWithOnlyComputerPlayersIsRejected() {
         var rejected = assertThrows(IllegalArgumentException.class, () -> new SetupDialog.Config(Difficulty.EASY,
                 List.of("A", "B"), TWO, List.of(AiLevel.EASY, AiLevel.HARD)));
-        assertEquals("At least one player must be human.", rejected.getMessage());
+        assertEquals("Choose Player for at least one seat.", rejected.getMessage());
         assertThrows(IllegalArgumentException.class, () -> new SetupDialog.Config(Difficulty.HARD,
                 List.of("A", "B", "C", "D"), List.of(PlayerColor.values()),
                 List.of(AiLevel.MEDIUM, AiLevel.MEDIUM, AiLevel.HARD, AiLevel.EASY)));
@@ -68,8 +68,8 @@ class AtLeastOneHumanTest {
                         timer.stop();
                     }
                     assertTrue(started.isEmpty(), "an all-computer match must not start");
-                    assertEquals(List.of(Messages.get("At least one player must be human.")), shown);
-                    if (hebrew) assertNotEquals("At least one player must be human.", shown.get(0));
+                    assertEquals(List.of(Messages.get("Choose Player for at least one seat.")), shown);
+                    if (hebrew) assertNotEquals("Choose Player for at least one seat.", shown.get(0));
 
                     controls.get(2).setSelectedItem(AiLevel.HUMAN);
                     invoke(page, "submit");

@@ -22,10 +22,8 @@ public final class SetupPage extends UiKit.GradientPage {
     private final JLabel boardHint=UiKit.sub("★ Safe squares      ? Questions      ◈ Surprises");
     private final JTextField[] names=new JTextField[4];
     private final ProfileSelector[] profiles=new ProfileSelector[4];
-    private final ProfileDetails details=new ProfileDetails(this::equip);
     private ProfileRepository shop;
     private int visit;
-    private int focused=-1;
     private boolean saving;
     private final JButton proceed=Theme.button("PROCEED TO FIRST PLAYER ROLL   →",true);
     private List<PlayerProfile> saved=List.of();
@@ -46,15 +44,9 @@ public final class SetupPage extends UiKit.GradientPage {
     private final Consumer<SetupDialog.Config> onStart;
     private final CheetahCard.Choice cheetah=new CheetahCard.Choice(this::updatePreview);
 
-    private final PlayerQueue queue;
     private final JCheckBox privacy = new JCheckBox();
     public SetupPage(Runnable onBack, Consumer<SetupDialog.Config> onStart) {
-        this(onBack,onStart,new PlayerQueue());
-    }
-
-    SetupPage(Runnable onBack, Consumer<SetupDialog.Config> onStart, PlayerQueue queue) {
         super(new BorderLayout(8,8));this.onStart=onStart;
-        this.queue=queue;
         setBorder(new EmptyBorder(8,16,10,16));
         JPanel header=UiKit.transparent(new BorderLayout());
         JButton back=Theme.button("← BACK TO MENU",false);back.addActionListener(e->onBack.run());
@@ -62,8 +54,7 @@ public final class SetupPage extends UiKit.GradientPage {
         JPanel headline=UiKit.transparent(new GridLayout(2,1));
         headline.add(UiKit.title("GAME SETUP",21));headline.add(UiKit.sub("Choose players, colors and board difficulty"));
         header.add(headline,BorderLayout.CENTER);
-        header.add(PlayerQueuePanel.button(queue,()->Arrays.stream(names,0,playerCount)
-                .map(field->field.getText().trim()).toList(),names,controls),BorderLayout.LINE_END);
+        header.add(Box.createHorizontalStrut(140),BorderLayout.LINE_END);
         add(header,BorderLayout.NORTH);
         JPanel layout=UiKit.transparent(new GridBagLayout());
         GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.fill=GridBagConstraints.BOTH;c.weighty=1;c.insets=new Insets(3,5,3,5);
@@ -74,10 +65,7 @@ public final class SetupPage extends UiKit.GradientPage {
     }
     public void setPreviewProvider(BiFunction<Difficulty,List<PlayerColor>,GameSession> fn){
         int current=++visit;
-        focused=-1;
-        for (var profile : profiles) profile.clear();
-        saved=List.of();
-        for (var selector:profiles) selector.saved(saved);
+        distribute(List.of());
         // Do not offer to create an existing name while the first lookup is in flight.
         proceed.setEnabled(shop==null);
         if (shop!=null) ProfileSelector.work(this,shop::profiles,values -> {
@@ -92,10 +80,7 @@ public final class SetupPage extends UiKit.GradientPage {
     private JPanel form(){
         JPanel root=new JPanel(new BorderLayout(0,7)){
             // bigger text (accessibility) needs more height: the page then scrolls and no choice is cut off
-            @Override public Dimension getPreferredSize(){
-                int width=profiles[0]!=null && profiles[0].isVisible() ? 500 : 430;
-                return new Dimension(width,Math.max(490,super.getPreferredSize().height));
-            }
+            @Override public Dimension getPreferredSize(){return new Dimension(430,Math.max(490,super.getPreferredSize().height));}
         };
         root.setOpaque(false);
         JPanel stack=UiKit.transparent();stack.setLayout(new BoxLayout(stack,BoxLayout.Y_AXIS));
@@ -108,12 +93,16 @@ public final class SetupPage extends UiKit.GradientPage {
         stack.add(counts);stack.add(Box.createVerticalStrut(7));
         JPanel people=new FormCard(225);people.setBorder(new EmptyBorder(9,12,9,12));
         people.add(UiKit.goldLabel("PLAYER DETAILS & COLORS"),BorderLayout.NORTH);
-        JPanel rows=UiKit.transparent(new GridLayout(4,1,0,4));
+        JPanel rows=UiKit.transparent();rows.setLayout(new BoxLayout(rows,BoxLayout.Y_AXIS));
         PlayerColor[] colors=PlayerColor.values();
         for(int i=0;i<4;i++) {
-            JPanel row=UiKit.transparent(new BorderLayout(6,0));row.setBorder(new EmptyBorder(1,2,1,2));
+            JPanel row=new JPanel(new BorderLayout(6,0)){
+                // a line that appears under one name does not squeeze the fields
+                @Override public Dimension getMaximumSize(){return new Dimension(Integer.MAX_VALUE,getPreferredSize().height);}
+            };
+            row.setOpaque(false);row.setBorder(new EmptyBorder(3,2,3,2));
             JLabel circle=Theme.label("●",22,Font.BOLD,Theme.player(colors[i]));colorMarkers[i]=circle;row.add(circle,BorderLayout.LINE_START);
-            names[i]=UiKit.field("Player "+(i+1));
+            names[i]=ProfileSelector.field("Player "+(i+1));row.add(names[i],BorderLayout.CENTER);
             JPanel choices=UiKit.transparent(new FlowLayout(FlowLayout.TRAILING,2,0));
             for(int j=0;j<4;j++){
                 final int rowIndex=i;final PlayerColor chosen=colors[j];
@@ -122,7 +111,7 @@ public final class SetupPage extends UiKit.GradientPage {
                 colorButtons[i][j]=dot;choices.add(dot);
             }
             JComboBox<AiLevel> control = new JComboBox<>(AiLevel.values());
-            Messages.renderCombo(control);
+            Messages.renderCombo(control, level -> level.label(cheetah.chosen()));
             int player = i + 1;
             Messages.bind(control, () -> control.getAccessibleContext().setAccessibleName(
                     Messages.get("Player " + player + " control")));
@@ -130,34 +119,13 @@ public final class SetupPage extends UiKit.GradientPage {
             JPanel options=UiKit.transparent(new FlowLayout(FlowLayout.TRAILING,4,1));
             profiles[i]=new ProfileSelector(names[i],control);
             int seat=i;
-            profiles[i].bind(candidate -> available(seat,candidate),source -> {
-                focused=seat;
-                details.showPlayer(source.selected(),selectedColors[seat]);
-            });
+            profiles[i].bind(candidate -> available(seat,candidate),this::refreshProfiles);
             Messages.bind(names[i],() -> names[seat].getAccessibleContext().setAccessibleName(
-                    Messages.get("Select profile")+" "+(seat+1)));
-            var identity=UiKit.transparent(new BorderLayout(4,0));
-            identity.add(names[i],BorderLayout.CENTER);
-            identity.add(profiles[i],BorderLayout.LINE_END);
-            row.add(identity,BorderLayout.CENTER);
+                    Messages.get("Player name")+" "+(seat+1)));
             options.add(choices);
             options.add(control);
-            var selector=profiles[i];
-            Runnable arrange=() -> {
-                boolean stacked=selector.isVisible() && TextScale.buttonFactor()>1;
-                String side=stacked ? BorderLayout.SOUTH : BorderLayout.LINE_END;
-                if (!side.equals(((BorderLayout)row.getLayout()).getConstraints(options))) {
-                    row.remove(options);
-                    row.add(options,side);
-                    row.revalidate();
-                }
-            };
-            selector.addPropertyChangeListener("font",e -> arrange.run());
-            selector.addComponentListener(new java.awt.event.ComponentAdapter() {
-                @Override public void componentShown(java.awt.event.ComponentEvent e) { arrange.run(); }
-                @Override public void componentHidden(java.awt.event.ComponentEvent e) { arrange.run(); }
-            });
-            arrange.run();
+            row.add(options,BorderLayout.LINE_END);
+            row.add(profiles[i],BorderLayout.SOUTH);           // the line under the name uses the whole width
             playerRows[i]=row;rows.add(row);
         }
         people.add(rows,BorderLayout.CENTER);
@@ -193,21 +161,18 @@ public final class SetupPage extends UiKit.GradientPage {
         preview.setPreferredSize(new Dimension(330,330));
         card.add(preview,BorderLayout.CENTER);
         JPanel foot=UiKit.transparent(new BorderLayout(0,6));
-        var info=UiKit.transparent(new BorderLayout(0,5));
-        info.add(details,BorderLayout.CENTER);
-        info.add(boardHint,BorderLayout.SOUTH);
-        foot.add(info,BorderLayout.NORTH);
+        foot.add(boardHint,BorderLayout.NORTH);
         privacy.setOpaque(false);
         privacy.setSelected(FamilySettings.privateAnswers);
         privacy.setFont(Theme.font(13,Font.BOLD));
         Theme.foreground(privacy,TEXT);
         Messages.bind(privacy,()->{
-            String name=Messages.get("Privacy mode: hide my answer until confirmation");
-            String warning=Messages.get("Others may still see your input or hear spoken feedback.");
+            String name=Messages.get("Privacy mode: hide question until ready");
+            String help=Messages.get("The question stays hidden until its player presses SHOW QUESTION, so the others can look away.");
             privacy.setText("<html><div style='width:205px'>"+name+"</div></html>");
             privacy.getAccessibleContext().setAccessibleName(name);
-            privacy.getAccessibleContext().setAccessibleDescription(warning);
-            privacy.setToolTipText(warning);
+            privacy.getAccessibleContext().setAccessibleDescription(help);
+            privacy.setToolTipText(help);
         });
         privacy.addActionListener(e->FamilySettings.privateAnswers(privacy.isSelected()));
         foot.add(privacy,BorderLayout.CENTER);
@@ -218,11 +183,7 @@ public final class SetupPage extends UiKit.GradientPage {
         playerCount=n;for(int i=0;i<3;i++)((UiKit.GlowButton)countButtons[i]).setActive(i==n-2);
         // two players start in opposite corners (red and yellow, green and blue); any colour can still be chosen after that
         if(n==2)chooseColor(1,opposite(selectedColors[0]));
-        for(int i=0;i<4;i++){
-            playerRows[i].setVisible(i<n);
-            names[i].setEnabled(i<n);
-            if(i>=n) profiles[i].clear();
-        }
+        for(int i=0;i<4;i++){playerRows[i].setVisible(i<n);names[i].setEnabled(i<n);}
         for(int i=0;i<3;i++)Messages.set(countButtons[i],(i+2)+" PLAYERS"+(i==n-2?"  ✓":""));
         updatePreview();revalidate();repaint();
     }
@@ -255,7 +216,7 @@ public final class SetupPage extends UiKit.GradientPage {
     }
     private void updatePreview(){
         for (var selector : profiles) if (selector!=null) selector.regular(!cheetah.chosen());
-        if (focused>=0) details.showPlayer(profiles[focused].selected(),selectedColors[focused]);
+        for (var control : controls) control.repaint();                   // a computer has another name against the cheetah
         if(previewProvider!=null){
             List<PlayerColor> active=new ArrayList<>();for(int i=0;i<playerCount;i++)active.add(selectedColors[i]);
             GameSession shown=previewProvider.apply(difficulty,active);
@@ -280,25 +241,12 @@ public final class SetupPage extends UiKit.GradientPage {
 
     private void distribute(List<PlayerProfile> values) {
         saved=List.copyOf(values);
-        int active=focused;
         for (var selector:profiles) selector.saved(saved);
-        if (active>=0) {
-            focused=active;
-            details.showPlayer(profiles[active].selected(),selectedColors[active]);
-        }
     }
 
-    private void equip(PlayerProfile player,ShopItem look) {
-        if (saving || shop==null) return;
-        int current=visit;
-        saving=true;
-        details.setBusy(true);
-        ProfileSelector.work(this,() -> shop.wear(player.id(),look),updated -> {
-            saving=false;
-            details.setBusy(false);
-            if (visit!=current) return;
-            remember(updated);
-        },() -> { saving=false; details.setBusy(false); updatePreview(); },"Unable to save the change. Please try again.");
+    /** A name belongs to one seat: when a seat changes, the others may lose or win theirs. */
+    private void refreshProfiles() {
+        for (var selector:profiles) if (selector!=null) selector.refresh();
     }
 
     private void submit(){
@@ -310,8 +258,7 @@ public final class SetupPage extends UiKit.GradientPage {
             if(name.isEmpty()){Dialogs.showMessageDialog(this,"Player "+(i+1)+" needs a name.");names[i].requestFocus();return;}
             if(name.length()>24){Dialogs.showMessageDialog(this,"Player names must be 24 characters or less.");return;}
             boolean duplicate=list.stream().anyMatch(name::equalsIgnoreCase);
-            if (shop!=null && !cheetah.chosen() && controls.get(i).getSelectedItem()==AiLevel.HUMAN
-                    && !profiles[i].explicitGuest()) {
+            if (shop!=null && !cheetah.chosen() && controls.get(i).getSelectedItem()==AiLevel.HUMAN) {
                 try { duplicate |= !keys.add(PlayerProfile.key(name)); }
                 catch (IllegalArgumentException invalid) {
                     Dialogs.showMessageDialog(this,"Choose a unique name of up to 24 characters.");
@@ -332,7 +279,7 @@ public final class SetupPage extends UiKit.GradientPage {
         var selected = new EnumMap<PlayerColor,PlayerProfile>(PlayerColor.class);
         var pending=new ArrayList<Integer>();
         for (int i=0;i<playerCount;i++) {
-            if (cheetah.chosen() || shop==null || levels.get(i).automated() || profiles[i].explicitGuest()) continue;
+            if (cheetah.chosen() || shop==null || levels.get(i).automated()) continue;
             String input=list.get(i);
             String key;
             try {
@@ -355,12 +302,11 @@ public final class SetupPage extends UiKit.GradientPage {
                 pending.add(i);
             }
         }
-        if (!PlayerQueuePanel.confirm(this,queue,list)) return;
         if (pending.isEmpty()) {
             onStart.accept(new SetupDialog.Config(difficulty,list,active,levels,cheetah.chosen(),selected));
             return;
         }
-        // Proceed is the confirmation. No writes before all seats and the queue are valid.
+        // Proceed is the confirmation. No writes before all seats are valid.
         var inputs=pending.stream().map(list::get).toList();
         var board=difficulty;
         int current=visit;

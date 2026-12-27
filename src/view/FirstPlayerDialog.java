@@ -181,7 +181,7 @@ public final class FirstPlayerDialog extends GameDialog.Page {
             }
             // tag above the card
             String tag=isWinner?"★ STARTS FIRST ★":current?(rollingCard==index?"ROLLING...":
-                    controls.get(index).automated()?"AI is thinking…":"CLICK THE DIE"):
+                    controls.get(index).automated()?"Thinking…":"CLICK THE DIE"):
                     (tie&&selection.isContender(index)&&selection.rollOf(index)==0?"TIE - ROLL AGAIN":null);
             if(tag!=null){
                 d.setFont(Theme.font(12,Font.BOLD));

@@ -90,7 +90,7 @@ final class FamilySettings {
         l = new JCheckBox("Larger guidance and move text (recommended)", large),
         r = new JCheckBox("Reduced motion (instant moves)", reduced),
         sl = new JCheckBox("Slow animations", slow),
-        privacy = new JCheckBox("Privacy mode: hide my answer until confirmation", privateAnswers),
+        privacy = new JCheckBox("Privacy mode: hide question until ready", privateAnswers),
         d = new JCheckBox("Dark, high-contrast palette", Theme.isDarkMode());
     for (JCheckBox c : new JCheckBox[] {s, m, l, r, sl, d, privacy}) {
       c.setText(Messages.get(c.getText()));
