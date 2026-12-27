@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -93,7 +94,8 @@ class RequirementsMapTest {
         assertTrue(RequirementsMap.load(project).codeChanged(), "other code than that of the saved run");
         assertEquals(saved.run(), RequirementsMap.load(project).run());
 
-        Instant later = saved.run().finished().plus(Duration.ofDays(1));
+        // whole seconds: Windows keeps the time of a file less exactly than a Mac
+        Instant later = saved.run().finished().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
         report("One", later, "<testsuite><testcase classname=\"model.One\" name=\"a\" time=\"0\"/></testsuite>");
         Files.setLastModifiedTime(code, FileTime.from(later.minusSeconds(60)));
         var map = RequirementsMap.load(project);

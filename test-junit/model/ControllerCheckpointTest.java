@@ -491,6 +491,7 @@ class ControllerCheckpointTest {
     static void edt(FrameBody body) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Drives the production GameController and its Swing dialogs");
         var failure = new AtomicReference<Throwable>();
+        var opened = new AtomicReference<GameFrame>();
         SwingUtilities.invokeAndWait(() -> {
             AWTEventListener quiet = event -> {
                 if (event instanceof HierarchyEvent change && change.getChanged() instanceof Window window) {
@@ -506,6 +507,7 @@ class ControllerCheckpointTest {
             Toolkit.getDefaultToolkit().addAWTEventListener(quiet, AWTEvent.HIERARCHY_EVENT_MASK);
             Theme.install();
             var frame = new GameFrame();
+            opened.set(frame);
             try {
                 body.run(frame);
             } catch (Throwable error) {
@@ -516,9 +518,34 @@ class ControllerCheckpointTest {
                 Toolkit.getDefaultToolkit().removeAWTEventListener(quiet);
             }
         });
+        awaitSavedPlayers(opened.get());
         if (failure.get() instanceof Error error) throw error;
         if (failure.get() instanceof Exception error) throw error;
         if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    /**
+     * A setup page reads the saved players in the background and enables its button afterwards. Windows cannot delete
+     * the profile of the test while that is going on.
+     */
+    private static void awaitSavedPlayers(GameFrame frame) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        var reading = new AtomicReference<Boolean>();
+        while (true) {
+            SwingUtilities.invokeAndWait(() -> reading.set(waitsForPlayers(frame)));
+            if (!reading.get()) return;
+            assertTrue(System.nanoTime() < end, "The setup page did not finish reading the saved players");
+            Thread.sleep(10);
+        }
+    }
+
+    private static boolean waitsForPlayers(Container container) {
+        for (Component part : container.getComponents()) {
+            if (part instanceof JButton button && !button.isEnabled()
+                    && button.getText().startsWith("PROCEED TO FIRST PLAYER ROLL")) return true;
+            if (part instanceof Container inside && waitsForPlayers(inside)) return true;
+        }
+        return false;
     }
 
     static void staged(Path dir, Difficulty board, List<PlayerColor> seated, List<AiLevel> controls, Stage stage,
