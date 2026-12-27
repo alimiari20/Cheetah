@@ -252,14 +252,16 @@ class QuestionCurtainTest {
     }
 
     // QC-13
-    @Test
-    void aNameOfWideLettersIsDrawnSmallerAndGrowsBackWithTheTextSize() throws Exception {
-        String wide = "W".repeat(24);
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void aNameOfWideLettersIsDrawnSmallerAndGrowsBackWithTheTextSize(boolean wideFont) throws Exception {
+        String wide = "W".repeat(18);                        // fits at the normal size in every font, but not in large text
+        set(() -> Accessibility.set(Accessibility.Option.READABLE_FONT, wideFont));
         set(() -> Accessibility.set(Accessibility.Size.TEXT_SIZE, 175));
         ask(wide, new IdleWatch(60_000, 60_000), 0);
         player.awaitText("ready to answer?");
         JLabel name = player.shown(JLabel.class).stream().filter(label -> label.getText().contains(wide)).findFirst().orElseThrow();
         assertTrue(name.getPreferredSize().width <= name.getWidth(), "the whole name is shown");
+        assertTrue(name.getFont().getSize() < Theme.font(22, Font.BOLD).getSize(), "it was too long for large text");
         float large = name.getFont().getSize2D();
         set(() -> Accessibility.set(Accessibility.Size.TEXT_SIZE, 100));
         player.await("the normal size", () -> name.getFont().getSize() == 22);
