@@ -112,15 +112,28 @@ public final class ProfileStore implements ProfileRepository {
         return result;
     }
 
-    @Override public PlayerProfile buy(UUID id, ShopItem item) throws DatabaseException {
+    @Override public boolean hasPin(UUID id) throws DatabaseException {
+        return db.read(c -> ShopPin.exists(c,id));
+    }
+
+    private record Purchase(PlayerProfile player, ShopPin.Decision decision) {}
+
+    @Override public PurchaseResult buy(UUID id, ShopItem item, char[] pin, char[] confirmation)
+            throws DatabaseException, PinRejected {
         if (id==null || item==null) throw new IllegalArgumentException("Missing purchase details");
-        return change(c -> {
-            var before = load(c,id);
-            if (!before.canBuy(item)) return before;
+        Purchase result=db.transaction(c -> {
+            var before=load(c,id);
+            if (!before.canBuy(item)) return new Purchase(before,null);
+            var decision=ShopPin.authorize(c,id,pin,confirmation);
+            if (decision!=ShopPin.Decision.ACCEPT) return new Purchase(null,decision);
             DatabaseManager.update(c,"UPDATE player_profiles SET paws=paws-? WHERE id=?",item.price,id.toString());
             DatabaseManager.update(c,"INSERT INTO owned_cosmetics VALUES(?,?)",id.toString(),item.name());
-            return load(c,id);
+            return new Purchase(load(c,id),decision);
         });
+        // Commit the attempt counter before reporting rejection. SQL failures roll back enrollment too.
+        if (result.decision()!=null) ProfileSync.snapshot(db);
+        if (result.player()==null) throw new PinRejected(result.decision()==ShopPin.Decision.LOCKED);
+        return new PurchaseResult(result.player(),result.decision()==ShopPin.Decision.ACCEPT);
     }
 
     @Override public long paws(UUID id) throws DatabaseException {
