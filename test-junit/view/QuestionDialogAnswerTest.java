@@ -1,0 +1,139 @@
+package view;
+
+import model.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import javax.swing.*;
+import java.awt.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+/** The answer that is confirmed is the one that counts, for people and computers. */
+class QuestionDialogAnswerTest {
+    @Test void computerUsesItsOwnDisplayedChoice() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(()->{
+            var owner=new JFrame();
+            try {
+                owner.setSize(900,700);
+                owner.setVisible(true);
+                var question=new Question("ai",Difficulty.EASY,"Test","Choose one",
+                        List.of("B","C","D","A"),3,"A");
+                assertEquals(new QuestionDialog.Result(1,false),QuestionDialog.askRecorded(owner,question,1));
+                assertEquals(new QuestionDialog.Result(3,true),QuestionDialog.askRecorded(owner,question,3));
+            } finally {owner.dispose();}
+        });
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void teamFeedbackWaitsForSaveAndFailedSaveReturnsNoAnswer(boolean saved) throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(()->{
+            var owner=new JFrame();
+            var timer=new Timer(100,null);
+            var error=new AtomicReference<Throwable>();
+            int[] writes={0};
+            try {
+                owner.setSize(900,700);
+                owner.setVisible(true);
+                var question=new Question("team",Difficulty.EASY,"Test","Pick two",
+                        List.of("1","2","3","4"),1,"Two");
+                timer.addActionListener(e->{
+                    var modal=GameDialog.top(owner);
+                    if(modal==null)return;
+                    try {
+                        var buttons=find(modal,JButton.class);
+                        var options=find(modal,JRadioButton.class);
+                        if(writes[0]==0){
+                            options.get(1).doClick(0);
+                            var submit=buttons.stream().filter(b->Messages.get("CHECK ANSWER").equals(b.getText()))
+                                    .findFirst().orElseThrow();
+                            submit.doClick(0);
+                            assertFalse(submit.isEnabled());
+                            submit.doClick(0);
+                        } else {
+                            buttons.stream().filter(b->Messages.get("OK").equals(b.getText()))
+                                    .findFirst().orElseThrow().doClick(0);
+                        }
+                    } catch(Throwable t){error.set(t);modal.dispose();}
+                });
+                timer.start();
+                var answer=QuestionDialog.askTeam(owner,question,(index,success,failed)->{
+                    writes[0]++;
+                    assertEquals(1,index);
+                    SwingUtilities.invokeLater(saved?success:failed);
+                });
+                if(error.get()!=null)throw new AssertionError(error.get());
+                assertEquals(1,writes[0]);
+                assertEquals(new QuestionDialog.Result(saved?1:-1,saved),answer);
+            } finally {
+                timer.stop();
+                owner.dispose();
+            }
+        });
+    }
+
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void changeThenConfirmDisplayedIndex(boolean hebrew) throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        SwingUtilities.invokeAndWait(() -> {
+            var owner = new JFrame();
+            boolean language = Messages.isHebrew();
+            var failure = new AtomicReference<Throwable>();
+            var timer = new Timer(80,null);
+            try {
+                Messages.apply(hebrew);
+                var question = new Question("q",Difficulty.EASY,"Test","Choose three",
+                        List.of("4","1","3","2"),2,"Three",
+                        new QuestionTranslation("בחרו שלוש",List.of("ארבע","אחת","שלוש","שתיים"),"שלוש"));
+                owner.setSize(900,700);
+                owner.setVisible(true);
+                long end = System.nanoTime()+6_000_000_000L;
+                timer.addActionListener(e -> {
+                    for(var window:owner.getOwnedWindows()){
+                        if(!(window instanceof JDialog dialog)||!dialog.isShowing())continue;
+                        try {
+                            assertTrue(System.nanoTime()<end);
+                            var radios = find(dialog,JRadioButton.class);
+                            assertEquals(4,radios.size());
+                            var check = find(dialog,JButton.class).stream().filter(b->Messages.get("CHECK ANSWER")
+                                    .equals(b.getText())).findFirst().orElseThrow();
+                            check.doClick(0);
+                            assertTrue(radios.get(1).isEnabled());
+                            radios.get(1).doClick(0);
+                            radios.get(2).doClick(0);
+                            check.doClick(0);
+                            assertFalse(radios.get(2).isEnabled());
+                            check.doClick(0);
+                        } catch(Throwable t) {
+                            failure.set(t);
+                            dialog.dispose();
+                        }
+                    }
+                });
+                timer.start();
+                var result = QuestionDialog.askRecorded(owner,question,-1);
+                if(failure.get()!=null)throw new AssertionError(failure.get());
+                assertEquals(2,result.selected());
+                assertTrue(result.correct());
+            } finally {
+                timer.stop();
+                owner.dispose();
+                Messages.apply(language);
+            }
+        });
+    }
+
+    private static <T> List<T> find(Container root,Class<T> type){
+        var result = new ArrayList<T>();
+        for(Component c:root.getComponents()){
+            if(type.isInstance(c)) result.add(type.cast(c));
+            if(c instanceof Container nested) result.addAll(find(nested,type));
+        }
+        return result;
+    }
+}

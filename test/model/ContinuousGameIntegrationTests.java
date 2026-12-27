@@ -30,9 +30,13 @@ public class ContinuousGameIntegrationTests {
  f.setPlayerControls(roles);field(c,"recorder",new ReplayRecorder(g,roles));var delay=(javax.swing.Timer)field(c,"aiDelay");
 
  field(c,"questions",new QuestionBank(new Random(41)));var rec=field(c,"recorder");
- int[] dialogs={0,0,0};var seen=new HashSet<JDialog>();var t=new javax.swing.Timer(120,x->{for(var w:f.getOwnedWindows())if(w instanceof JDialog j&&j.isShowing()&&seen.add(j)){
+ int[] dialogs={0,0,0};var seen=new HashSet<JDialog>();var covered=new HashSet<JDialog>();var t=new javax.swing.Timer(120,x->{for(var w:f.getOwnedWindows())if(w instanceof JDialog j&&j.isShowing()&&seen.add(j)){
  var bs=new ArrayList<AbstractButton>();buttons(j,bs);System.out.println("Dialog "+j.getTitle()+" "+bs.stream().map(AbstractButton::getText).toList());
- if(bs.stream().anyMatch(v->v instanceof JRadioButton)){dialogs[0]++;bs.stream().filter(v->v instanceof JRadioButton).findFirst().get().doClick(0);var btn=bs.get(bs.size()-1);btn.doClick(0);System.out.println("feedback "+btn.getText());btn.doClick(0);}
+ // The cheetah covers the question until its player is ready; the question then opens in the same window.
+ var show=bs.stream().filter(v->Messages.get("SHOW QUESTION").equals(v.getText())).findFirst();
+ boolean question=bs.stream().anyMatch(v->v instanceof JRadioButton);
+ if(show.isPresent()||!question&&covered.contains(j)){covered.add(j);seen.remove(j);show.ifPresent(v->v.doClick(0));}
+ else if(question){dialogs[0]++;bs.stream().filter(v->v instanceof JRadioButton).findFirst().get().doClick(0);var btn=bs.get(bs.size()-1);btn.doClick(0);System.out.println("feedback "+btn.getText());btn.doClick(0);}
  else if(bs.size()==4&&g.phase()==GameSession.Phase.FINISHED){dialogs[2]++;j.dispose();}
  else{dialogs[1]++;bs.get(bs.size()-1).doClick(0);}
  }});
