@@ -343,8 +343,12 @@ class ShopBehaviourTest {
 
     // ---- the setup
 
-    @Test void theSeatSaysWhatAnUnknownNameBecomes() throws Exception {
-        var robin=new Players().add("Robin",0);
+    private static String line(ProfileSelector selector) {
+        return selector.isVisible() ? selector.getText().substring(1) : "";     // after the mark of the direction
+    }
+
+    @Test void theLineUnderANameSaysWhoPlays() throws Exception {
+        var robin=new Players().add("Robin",85);
         edt(() -> {
             var name=new JTextField("Player 1");
             var control=new JComboBox<>(AiLevel.values());
@@ -352,29 +356,117 @@ class ShopBehaviourTest {
             selector.setShop(robin);
             selector.regular(true);
             selector.saved(robin.all);
-            assertEquals("Guest",selector.getText());
+            assertEquals("",line(selector),"a default name is never saved");
             name.setText("Casey");
-            assertEquals("New player",selector.getText());
-            name.setText("robin");
-            assertEquals("Profile",selector.getText());
+            assertEquals("New player, starts with 0 paws",line(selector));
+            assertNull(selector.selected());
+            name.setText(" robin ");
+            assertEquals("Robin already plays here, 85 paws. Not you? Choose another name.",line(selector));
+            assertEquals("Robin",selector.selected().name());
+            Messages.apply(true);
+            selector.refresh();
+            assertTrue(line(selector).startsWith("Robin כבר משחק כאן, 85"),line(selector));
+            Messages.apply(false);
+            selector.refresh();
             name.setText("  ");
-            assertEquals("Guest",selector.getText());
-            name.setText("Casey");
-            selector.doClick(0);
-            assertEquals("Guest ✓",selector.getText());
-            selector.doClick(0);
-            assertEquals("New player",selector.getText());
+            assertEquals("",line(selector));
+            name.setText("Robin");
             control.setSelectedItem(AiLevel.HARD);
-            assertEquals("Guest",selector.getText());
-            assertFalse(selector.isEnabled());
+            assertEquals("",line(selector));
+            assertNull(selector.selected());
+            control.setSelectedItem(AiLevel.HUMAN);
+            selector.regular(false);
+            assertEquals("",line(selector),"only the regular game has profiles");
             return null;
         });
     }
 
-    private List<SetupDialog.Config> setup(ProfileRepository shop,PlayerQueue queue) throws Exception {
+    @Test void theListFollowsTheTypedLetters() throws Exception {
+        var players=new Players().add("Raghad",0).add("רון",0).add("رنا",0).add("Omar",0).add("Rami",0).add("Lana",0).add("Noa",0);
+        edt(() -> {
+            var name=new JTextField("Player 1");
+            var selector=new ProfileSelector(name,new JComboBox<>(AiLevel.values()));
+            selector.setShop(players);
+            selector.regular(true);
+            selector.saved(players.all);
+            java.util.function.Function<String,List<String>> typed=text -> {
+                name.setText(text);
+                return selector.matches().stream().map(PlayerProfile::name).toList();
+            };
+            assertEquals(List.of("Raghad","רון","رنا","Omar","Rami"),typed.apply(""),"the five last players");
+            assertEquals(typed.apply(""),typed.apply("Player 1"));
+            assertEquals(List.of("Raghad","Rami"),typed.apply("rA"));
+            assertEquals(List.of("Raghad"),typed.apply("rag"));
+            assertEquals(List.of(),typed.apply("amar"),"only the beginning counts");
+            assertEquals(List.of("רון"),typed.apply("ר"));
+            assertEquals(List.of("رنا"),typed.apply("ر"));
+            selector.bind(p -> !p.name().equals("Rami"),() -> {});
+            assertEquals(List.of("Raghad"),typed.apply("ra"),"a name of another seat is not offered");
+            return null;
+        });
+    }
+
+    private static void press(JTextField field,int key) {
+        field.dispatchEvent(new java.awt.event.KeyEvent(field,java.awt.event.KeyEvent.KEY_PRESSED,0,0,key,
+                java.awt.event.KeyEvent.CHAR_UNDEFINED));
+    }
+    private boolean listOpen() { return !all(frame.getLayeredPane(),JList.class,Component::isShowing).isEmpty(); }
+
+    @Test void aNameIsChosenWithTheArrowsAndBelongsToOneSeat() throws Exception {
+        setup(new Players().add("Robin",85).add("Alex",10));
+        var fields=edt(() -> all(frame,JTextField.class,JTextField::isShowing));
+        var seats=edt(() -> all(frame,ProfileSelector.class,s -> true));
+        edt(() -> {
+            fields.get(0).setText("");
+            all(frame,SetupPage.class,p -> true).get(0).setPreviewProvider((board,colors) -> null);   // the page is entered
+            return null;
+        });
+        await("the saved names",() -> seats.get(0).matches().size()==2);
+        edt(() -> {
+            press(fields.get(0),java.awt.event.KeyEvent.VK_DOWN);
+            assertTrue(listOpen());
+            press(fields.get(0),java.awt.event.KeyEvent.VK_ESCAPE);
+            assertFalse(listOpen());
+            assertEquals("",fields.get(0).getText());
+            press(fields.get(0),java.awt.event.KeyEvent.VK_DOWN);
+            press(fields.get(0),java.awt.event.KeyEvent.VK_DOWN);
+            press(fields.get(0),java.awt.event.KeyEvent.VK_ENTER);
+            assertFalse(listOpen());
+            assertEquals("Alex",fields.get(0).getText());
+            assertEquals("Alex",seats.get(0).selected().name());
+
+            assertEquals(List.of("Robin"),seats.get(1).matches().stream().map(PlayerProfile::name).toList());
+            fields.get(1).setText("alex");
+            assertNull(seats.get(1).selected());
+            assertEquals("Alex is already chosen for another player.",line(seats.get(1)));
+            fields.get(0).setText("Robin");
+            assertEquals("Alex",seats.get(1).selected().name(),"the name is free again");
+            return null;
+        });
+    }
+
+    @Test void theLineDoesNotChangeTheColumnsOfTheSetup() throws Exception {
+        setup(new Players().add("Robin",85));
+        var fields=edt(() -> all(frame,JTextField.class,JTextField::isShowing));
+        var seats=edt(() -> all(frame,ProfileSelector.class,s -> true));
+        edt(() -> { fields.get(0).setText("Player 1"); frame.validate(); return null; });
+        var before=edt(() -> fields.get(0).getSize());
+        edt(() -> {
+            for (int i=0;i<4;i++) fields.get(i).setText("Robin the "+i);
+            frame.validate();
+            for (int i=0;i<4;i++) {
+                assertTrue(seats.get(i).isShowing());
+                assertEquals(before,fields.get(i).getSize());
+            }
+            assertNull(button(frame,"Guest"));
+            return null;
+        });
+    }
+
+    private List<SetupDialog.Config> setup(ProfileRepository shop) throws Exception {
         var starts=new ArrayList<SetupDialog.Config>();
         edt(() -> {
-            var page=new SetupPage(() -> {},starts::add,queue);
+            var page=new SetupPage(() -> {},starts::add);
             page.setShop(shop);
             frame=new JFrame();
             frame.setContentPane(page);
@@ -387,19 +479,18 @@ class ShopBehaviourTest {
     }
     private void proceed() { SwingUtilities.invokeLater(() -> button(frame,"PROCEED TO FIRST PLAYER ROLL   →").doClick(0)); }
 
-    @Test void aGuestOrAComputerSeatNeverGetsAProfile() throws Exception {
+    @Test void aDefaultNameOrAComputerSeatNeverGetsAProfile() throws Exception {
         var store=new ProfileStore(new DatabaseManager(dir));
-        var starts=setup(store,new PlayerQueue());
-        edt(() -> { all(frame,ProfileSelector.class,s -> s.isShowing()).get(0).doClick(0); return null; });
+        var starts=setup(store);
+        edt(() -> { all(frame,JTextField.class,JTextField::isShowing).get(0).setText("Player 1"); return null; });
         proceed();
         await("the match",() -> starts.size()==1);
         assertTrue(starts.get(0).profiles().isEmpty());
         edt(() -> {
-            var selector=all(frame,ProfileSelector.class,s -> s.isShowing()).get(0);
-            selector.doClick(0);
-            assertEquals("New player",selector.getText());
+            var name=all(frame,JTextField.class,JTextField::isShowing).get(0);
+            name.setText("Casey");
             // the second seat plays, the first one is a computer
-            var control=all(selector.getParent().getParent(),JComboBox.class,c -> c.getItemAt(0) instanceof AiLevel).get(0);
+            var control=all(name.getParent(),JComboBox.class,c -> c.getItemAt(0) instanceof AiLevel).get(0);
             control.setSelectedItem(AiLevel.EASY);
             return null;
         });
@@ -409,17 +500,11 @@ class ShopBehaviourTest {
         assertTrue(store.profiles().isEmpty());
     }
 
-    @Test void decliningTheWaitingPlayersCreatesNoProfile() throws Exception {
+    @Test void aTypedNameGetsAProfileWhenTheMatchStarts() throws Exception {
         var store=new ProfileStore(new DatabaseManager(dir));
-        var queue=new PlayerQueue();
-        assertEquals(PlayerQueue.Result.ADDED,queue.add("Casey",List.of()));
-        var starts=setup(store,queue);
-        proceed();
-        answer("No");
-        assertTrue(edt(starts::isEmpty));
+        var starts=setup(store);
         assertTrue(store.profiles().isEmpty());
         proceed();
-        answer("Yes");
         await("the match",() -> starts.size()==1);
         assertEquals("Casey",store.profiles().get(0).name());
         assertEquals(0,store.profiles().get(0).paws());

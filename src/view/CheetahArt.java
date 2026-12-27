@@ -38,6 +38,29 @@ final class CheetahArt {
         d.dispose();
     }
 
+    /** Where the head is in the picture of the whole cheetah, with its outline. */
+    private static final Rectangle HEAD=new Rectangle(17,0,17,16);
+    private static final class Peek {
+        static final BufferedImage AWAKE=new Sketch().headOnly(false), BLINK=new Sketch().headOnly(true), PAW=new Sketch().paw();
+        static final BufferedImage[] TAIL=java.util.stream.IntStream.rangeClosed(-3,3)
+                .mapToObj(bend->new Sketch().tail(bend)).toArray(BufferedImage[]::new);
+    }
+    /** Its head from the front: (x, y) is the upper left corner and every dot is {@code dot} pixels large. */
+    static void paintHead(Graphics2D g,double x,double y,double dot,boolean blink) { dots(g,x,y,dot,blink?Peek.BLINK:Peek.AWAKE); }
+    static void paintPaw(Graphics2D g,double x,double y,double dot) { dots(g,x,y,dot,Peek.PAW); }
+    /** @param swing from -1 to 1 */
+    static void paintTail(Graphics2D g,double x,double y,double dot,double swing) {
+        dots(g,x,y,dot,Peek.TAIL[(int)Math.round((swing+1)/2*(Peek.TAIL.length-1))]);
+    }
+    private static void dots(Graphics2D graphics,double x,double y,double dot,BufferedImage picture) {
+        Graphics2D g=(Graphics2D)graphics.create();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.translate(x,y);
+        g.scale(dot,dot);
+        g.drawImage(picture,0,0,null);
+        g.dispose();
+    }
+
     static Icon icon(int width) {
         return new Icon() {
             @Override public int getIconWidth() { return width; }
@@ -50,6 +73,7 @@ final class CheetahArt {
 
     /** Draws the cheetah once, box by box, and puts a dark outline around it. */
     private static final class Sketch {
+        private static final Map<Character,Integer> COLORS=Map.of('Y',0xF2A93B,'D',0xCF8526,'S',0x2A1B12,'W',0xFFF1D6,'L',0xFFFFFF);
         private final char[][] grid=new char[ROWS][COLUMNS];
         private void dot(int x,int y,char color) {
             if(y+2>=0 && y+2<ROWS && x+1>=0 && x+1<COLUMNS) grid[y+2][x+1]=color;
@@ -74,6 +98,10 @@ final class CheetahArt {
             box(6,10,18,8,'Y',2); box(9,16,12,2,'W',1);                                    // body
             for(int[] spot:new int[][]{{8,12},{11,11},{14,13},{10,14},{13,15},{17,14},{16,11},{7,15}})
                 box(spot[0],spot[1],2,1,'S',0);
+            head(asleep);
+            return picture();
+        }
+        private void head(boolean asleep) {
             box(17,1,14,12,'Y',2); box(17,-1,4,3,'Y',1); box(26,-1,4,3,'Y',1);              // head and ears
             dots('S',18,0,19,0,27,0,28,0);
             box(23,8,9,5,'W',1);
@@ -82,11 +110,30 @@ final class CheetahArt {
             box(22,7,1,4,'S',0); box(30,7,1,4,'S',0);                                       // the tear lines
             box(26,8,3,2,'S',0);
             dots('S',25,11,26,11,28,11,29,11);
-
-            Map<Character,Integer> colors=Map.of('Y',0xF2A93B,'D',0xCF8526,'S',0x2A1B12,'W',0xFFF1D6,'L',0xFFFFFF);
+        }
+        /** Only its head, looking at the player. */
+        BufferedImage headOnly(boolean asleep) {
+            for(char[] row:grid) Arrays.fill(row,'.');
+            head(asleep);
+            return picture().getSubimage(HEAD.x,HEAD.y,HEAD.width,HEAD.height);
+        }
+        /** One paw, seen from the front as it holds on to an edge. */
+        BufferedImage paw() {
+            for(char[] row:grid) Arrays.fill(row,'.');
+            box(0,0,6,7,'Y',1); box(0,4,6,3,'W',1);
+            dots('S',2,5,2,6,4,5,4,6,2,1);
+            return picture().getSubimage(0,1,8,9);
+        }
+        /** The tail from its root at the foot; {@code bend} swings the tip to one side or the other. */
+        BufferedImage tail(int bend) {
+            for(char[] row:grid) Arrays.fill(row,'.');
+            for(int i=0;i<16;i++) box(8+(int)Math.round(bend*(i/15.0)*(i/15.0)*1.6),16-i,3,1,i>12||i==4||i==8?'S':'Y',0);
+            return picture().getSubimage(0,0,21,20);
+        }
+        private BufferedImage picture() {
             var image=new BufferedImage(COLUMNS,ROWS,BufferedImage.TYPE_INT_ARGB);
             for(int y=0;y<ROWS;y++) for(int x=0;x<COLUMNS;x++) {
-                Integer color=grid[y][x]=='.' ? touches(x,y) ? 0x0E1228 : null : colors.get(grid[y][x]);
+                Integer color=grid[y][x]=='.' ? touches(x,y) ? 0x0E1228 : null : COLORS.get(grid[y][x]);
                 if(color!=null) image.setRGB(x,y,0xFF000000|color);
             }
             return image;

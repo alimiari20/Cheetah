@@ -13,16 +13,16 @@ import java.util.function.Consumer;
 
 /** HiDPI-friendly scalable, clickable Ludo board. Painting never changes game state. */
 public final class BoardPanel extends JPanel {
-    /** The colours around the heroes: blue in Day Mode, like the panels beside the board; gold in Dark Mode; wood at sunset. The 2 vs 2 match has its own, see gold and deluxe. */
+    /** The colours around the heroes: blue in Day Mode, like the panels beside the board; gold in Dark Mode; wood at sunset. The 2 vs 2 mode has its own, see gold and deluxe. */
     private static Color around(int day, int dark, int sunset) {
         return new Color(Theme.isSunset() ? sunset : Theme.isDarkMode() ? dark : day);
     }
-    /** The board of the 2 vs 2 match: the blue-white squares of the usual game in Day Mode, midnight blue in Dark Mode. */
+    /** The flat board of the 2 vs 2 practice: light squares in a dark wooden frame in Day Mode, midnight blue in Dark Mode. */
     private static Color deluxe(int day, int dark) { return new Color(Theme.isDarkMode() ? dark : day); }
     private static Color gold() { return deluxe(0xEDC05A, 0xB98A35); }
     /** The floor of a castle, and the shapes of the heroes that left it, before the team colour is mixed in. */
-    private static Color floor() { return deluxe(0xF4F8FF, 0x0B1A3A); }
-    private static Color track() { return Theme.isDeluxe() ? deluxe(0xEAF4FF, 0x26406E) : around(0xEAF4FF, 0xFBFCFF, 0xFFF7E2); }
+    private static Color floor() { return deluxe(0xFFFAF0, 0x0B1A3A); }
+    private static Color track() { return Theme.isDeluxe() ? deluxe(0xFBF3E2, 0x26406E) : around(0xEAF4FF, 0xFBFCFF, 0xFFF7E2); }
     private GameSession session;
     private CapturePlayback playback;
     private final boolean interactive;
@@ -66,6 +66,10 @@ public final class BoardPanel extends JPanel {
         super.removeNotify();
     }
 
+    /** The board of the 2 vs 2 match lies in the scenery of its page, which paints it; only the heroes are painted here. */
+    private boolean inScenery;
+    void lieInScenery() { inScenery=true; }
+
     private boolean quiet;
     void setReducedMotion(boolean quiet) {
         this.quiet=quiet;
@@ -105,6 +109,7 @@ public final class BoardPanel extends JPanel {
         for (Hit hit : hitTargets) {
             if (!glowing.contains(hit.id())) continue;
             double diameter = Math.max(hit.size(), hit.radius() * 2);   // the drawn hero, or its click area if larger
+            if (inScenery) diameter *= 1.7;                    // here the light lies around its feet
             int side = (int) Math.ceil(diameter / 2 + 12);     // the glow reaches 9 px past the hero
             int above = (int) Math.ceil(diameter * 1.3 + 6);   // the arrow bounces above the hero
             repaint((int) Math.floor(hit.x()) - side, (int) Math.floor(hit.y()) - above, 2 * side + 1, above + side + 1);
@@ -421,6 +426,7 @@ public final class BoardPanel extends JPanel {
         double progress=hopProgress();
         Piece piece=session.findPiece(hopPieceId);
         if(piece==null || steps<1 || progress>=steps){cancelHop();return false;}
+        if(inScenery){drawHopInScenery(d,piece,progress);return true;}
         int k=Math.max(0,(int)progress); double t=Math.max(0,progress-k);
         Board.Position a=Board.Position.parse(hopSquares.get(k)), b=Board.Position.parse(hopSquares.get(k+1));
         double ax=x+(a.column()-.5)*s, ay=y+(a.row()-.5)*s, bx=x+(b.column()-.5)*s, by=y+(b.row()-.5)*s;
@@ -444,6 +450,7 @@ public final class BoardPanel extends JPanel {
         hitTargets.clear();
         if(session==null) { d.dispose(); return; }
         Board board=session.board();
+        if(inScenery){paintInScenery(d,board);d.dispose();return;}
         int n=board.size();
         double square=Math.min((getWidth()-22.0)/n,(getHeight()-22.0)/n);   // small margin: the board uses almost all its space
         if(square<=0){d.dispose();return;}
@@ -478,6 +485,215 @@ public final class BoardPanel extends JPanel {
         d.setStroke(new BasicStroke(2f));
         d.draw(new RoundRectangle2D.Double(x-1,y-1,size+2,size+2,6,6));
         d.dispose();
+    }
+
+    // ---- The match in the scenery: the board is part of the picture behind this panel (see SunsetScene). ----
+
+    /** A hero and the place of its feet, in squares from the top-left corner of the board. */
+    private record Stand(Piece piece,double column,double row,double diameter,double reach) {}
+    private static final double FEET=.34;                          // the feet are below the middle of the square
+    private static final Color LIGHT=new Color(0xFFE27A), LIGHT_EDGE=new Color(0xFFF2B8), AIM=new Color(0xFF2D41);
+
+    private void paintInScenery(Graphics2D d,Board board) {
+        SunsetBoard place=SunsetBoard.fit(getWidth(),getHeight());
+        paintTeamAreas(d,board,place);
+        boolean hopping=hopPieceId!=null;
+        if(hopping && playback!=null && playback.animation.hides(session.findPiece(hopPieceId))) {cancelHop();hopping=false;}
+        for(String square:tutorialHighlights) paintSquareLight(d,place,square,1);
+        for(String square:hoverSquares()) paintSquareLight(d,place,square,.55+.45*pulse());
+        List<Stand> stands=stands(board,place,hopping);
+        stands.sort(Comparator.comparingDouble(Stand::row));       // the nearer hero stands in front
+        for(Stand stand:stands) if(selectable(stand.piece().id())) paintGroundLight(d,place,stand);
+        for(Stand stand:stands) {
+            Point2D feet=place.at(stand.column(),stand.row());
+            paintLongShadow(d,stand.piece().number(),feet,stand.diameter());
+        }
+        for(Stand stand:stands) {
+            Point2D feet=place.at(stand.column(),stand.row());
+            double tall=tall(stand.piece().number(),stand.diameter()), cy=feet.getY()-tall*.45;
+            drawHero(d,stand.piece(),feet.getX(),cy,stand.diameter(),1);
+            if(Accessibility.symbols()) PlayerSymbols.badge(d,stand.piece().color(),feet.getX()+stand.diameter()*.42,feet.getY()-tall*.1,
+                    Math.max(stand.diameter()*.42,12)*Math.min(Accessibility.factor(Accessibility.Size.SYMBOL_SIZE),1.6));
+            hitTargets.add(new Hit(stand.piece().id(),feet.getX(),cy,stand.reach(),stand.diameter()));
+            if(selectable(stand.piece().id()) && opponentSelectionIds.isEmpty()) paintMoveMe(d,feet.getX(),feet.getY()-tall-stand.diameter()*.2,stand.diameter());
+        }
+        if(hopping && !drawHop(d,0,0,1)) repaint();
+        if(playback!=null) playback.animation.paint(d,point -> {
+            double unit=place.unit(point.y());
+            Point2D at=place.at(point.x(),point.y());
+            return new AffineTransform(unit,0,0,unit,at.getX()-point.x()*unit,at.getY()-(point.y()+.16)*unit);
+        },1.12,playback.progress());
+    }
+
+    private List<Stand> stands(Board board,SunsetBoard place,boolean hopping) {
+        List<Stand> stands=new ArrayList<>();
+        Map<String,List<Piece>> squares=new LinkedHashMap<>();
+        PlayerColor[] goal=goalColors(board.difficulty());
+        double[][] side={{0,-1},{1,0},{0,1},{-1,0}};
+        double larger=Accessibility.factor(Accessibility.Size.TOKEN_SIZE), middle=board.size()/2.0;
+        for(Player player:session.players()) {
+            double[] yard=castleArea(board,player.color(),0,0,1);
+            int k=Arrays.asList(goal).indexOf(player.color()), home=0;
+            for(Piece piece:player.pieces()) {
+                boolean shown=!(hopping && piece.id().equals(hopPieceId)) && (playback==null || !playback.animation.hides(piece));
+                if(piece.state()==Piece.State.FINISHED) {
+                    double[] spot=HOME_SPOTS[home++];
+                    double column=middle+side[k][0]*spot[0]-side[k][1]*spot[1], row=middle+side[k][1]*spot[0]+side[k][0]*spot[1];
+                    if(shown) stands.add(stand(place,piece,column,row+.2,.62));
+                } else if(!shown) continue;
+                else if(piece.state()==Piece.State.CASTLE) {
+                    double column=yard[0]+yard[2]/2+(leftInCastle(piece.number())?-1.25:1.25), row=yard[1]+yard[3]/2+(piece.number()<2?-1.25:1.25)+.42;
+                    // whole pixels, and never so tall that the back row disappears behind the front row
+                    double unit=place.unit(middle), whole=Math.floor(2.6*unit/BIG_ROWS);
+                    double diameter=whole<1?unit*1.25:Math.min(unit*1.7,(whole+.95)*38/1.3/MAX_GROWTH);
+                    stands.add(new Stand(piece,column,row,diameter,diameter*.55));
+                } else squares.computeIfAbsent(piece.squareId(board),id->new ArrayList<>()).add(piece);
+            }
+        }
+        for(Map.Entry<String,List<Piece>> entry:squares.entrySet()) {
+            Board.Position at=Board.Position.parse(entry.getKey());
+            List<Piece> together=entry.getValue();
+            int count=together.size();
+            for(int i=0;i<count;i++) {
+                if(count==1) {stands.add(stand(place,together.get(i),at.column()-.5,at.row()-.5+FEET,1.16*Math.min(larger,1.25)));continue;}
+                double[] spot=count==2?new double[]{i==0?-.22:.22,0}:new double[]{i%2==0?-.22:.22,i/2%2==0?-.2:.12};
+                double unit=place.unit(middle);
+                stands.add(new Stand(together.get(i),at.column()-.5+spot[0],at.row()-.5+FEET+spot[1],unit*(count==2?.8:.62),Math.max(unit*.24,7)));
+            }
+        }
+        return stands;
+    }
+    private static Stand stand(SunsetBoard place,Piece piece,double column,double row,double size) {
+        double diameter=place.unit(7.5)*size;                         // the same in every row: a hero does not grow while it walks
+        return new Stand(piece,column,row,diameter,Math.max(diameter*.5,9));
+    }
+    /** The height of a hero on the screen. */
+    private static double tall(int number,double diameter) {
+        HeroScale size=heroScale(diameter*1.3/38);
+        return (size.compact()?COMPACT_HEROES:HEROES)[number].length*size.pixel();
+    }
+
+    private void drawHopInScenery(Graphics2D d,Piece piece,double progress) {
+        SunsetBoard place=SunsetBoard.fit(getWidth(),getHeight());
+        int step=Math.max(0,(int)progress);
+        double part=Math.max(0,progress-step);
+        Board.Position a=Board.Position.parse(hopSquares.get(step)), b=Board.Position.parse(hopSquares.get(step+1));
+        double column=a.column()+(b.column()-a.column())*part-.5, row=a.row()+(b.row()-a.row())*part-.5+FEET;
+        Point2D feet=place.at(column,row);
+        double diameter=place.unit(7.5)*1.16*Math.min(Accessibility.factor(Accessibility.Size.TOKEN_SIZE),1.25);
+        paintLongShadow(d,piece.number(),feet,diameter);
+        drawHero(d,piece,feet.getX(),feet.getY()-tall(piece.number(),diameter)*.45,diameter,1);
+    }
+
+    private void paintSquareLight(Graphics2D d,SunsetBoard place,String square,double strength) {
+        Board.Position at=Board.Position.parse(square);
+        Shape area=place.area(at.column()-.95,at.row()-.95,at.column()-.05,at.row()-.05);
+        d.setColor(new Color(255,210,70,(int)(150*strength)));d.fill(area);
+        d.setColor(new Color(0x7A3A00));d.setStroke(new BasicStroke(4.5f));d.draw(area);
+        d.setColor(LIGHT);d.setStroke(new BasicStroke(2.2f));d.draw(area);
+    }
+    /** A pool of light on the ground under a hero that can be chosen; red when it is an opponent's hero. */
+    private void paintGroundLight(Graphics2D d,SunsetBoard place,Stand stand) {
+        boolean opponent=!opponentSelectionIds.isEmpty(), castle=stand.piece().state()==Piece.State.CASTLE;
+        Point2D middle=place.at(stand.column(),stand.row()-(castle?.30:.18));
+        double r=castle?place.unit(stand.row())*1.02:Math.min(stand.diameter()*.5,place.unit(stand.row())*.56), wide=.05+.04*pulse();
+        Color light=opponent?AIM:LIGHT;
+        for(int i=5;i>0;i--) {
+            double glow=r*(1+i*wide);
+            d.setColor(SunsetScene.faint(light,40));
+            d.fill(new Ellipse2D.Double(middle.getX()-glow,middle.getY()-glow*.88,2*glow,1.76*glow));
+        }
+        Shape ring=new Ellipse2D.Double(middle.getX()-r,middle.getY()-r*.88,2*r,1.76*r);
+        d.setColor(new Color(0x7A3A00));d.setStroke(new BasicStroke(4.5f));d.draw(ring);
+        d.setColor(opponent?AIM:LIGHT_EDGE);d.setStroke(new BasicStroke(2.6f));d.draw(ring);
+    }
+    private void paintMoveMe(Graphics2D d,double x,double y,double diameter) {
+        double a=Math.max(6,diameter*.13), top=y-(reducedMotion()?0:Math.abs(Math.sin(lifeTick*.5))*a*.6);
+        Path2D arrow=new Path2D.Double();
+        arrow.moveTo(x-a,top);arrow.lineTo(x+a,top);arrow.lineTo(x,top+a*1.1);arrow.closePath();
+        d.setColor(new Color(0xFFD25A));d.fill(arrow);
+        d.setColor(new Color(0x2A0E12));d.setStroke(new BasicStroke(1.8f));d.draw(arrow);
+    }
+
+    /** The picture has the usual team colours: with a colour profile, patterns or symbols the team areas are painted over it. */
+    private void paintTeamAreas(Graphics2D d,Board board,SunsetBoard place) {
+        boolean recolour=Accessibility.profile()!=Accessibility.Profile.DEFAULT, patterns=Accessibility.on(Accessibility.Option.PATTERNS);
+        int n=board.size(), centre=n/2+1;
+        double middle=n/2.0, symbol=.42*Math.min(Accessibility.factor(Accessibility.Size.SYMBOL_SIZE),1.9);
+        if(recolour || patterns) {
+            for(int row=1;row<=n;row++) for(int col=1;col<=n;col++) {
+                Board.Cell cell=board.cell(row,col);
+                PlayerColor team=parseColor(cell.color());
+                boolean path="homePath".equals(cell.type()), start="start".equals(cell.symbol());
+                if(team!=null && (path || start)) paintTeamArea(d,team,place.area(col-.95,row-.95,col-.05,row-.05),place.unit(row),recolour,patterns && path);
+                if(start && recolour) paintLegendIcon(d,"start",place.at(col-.5,row-.5).getX(),place.at(col-.5,row-.5).getY(),place.unit(row));
+            }
+            for(PlayerColor team:PlayerColor.values()) {
+                double[] yard=castleArea(board,team,0,0,1);
+                Area frame=new Area(place.area(yard[0]+.06,yard[1]+.06,yard[0]+yard[2]-.06,yard[1]+yard[3]-.06));
+                frame.subtract(new Area(place.area(yard[0]+.38,yard[1]+.38,yard[0]+yard[2]-.38,yard[1]+yard[3]-.38)));
+                paintTeamArea(d,team,frame,place.unit(yard[1]+3),recolour,patterns);
+                if(!recolour) continue;
+                d.setColor(SunsetScene.faint(Theme.blend(Theme.player(team),Color.WHITE,.80f),225));
+                d.fill(place.area(yard[0]+.40,yard[1]+.40,yard[0]+yard[2]-.40,yard[1]+yard[3]-.40));
+            }
+            PlayerColor[] goal=goalColors(board.difficulty());
+            double[][] corner={{-1,-1},{1,-1},{1,1},{-1,1}};
+            for(int i=0;i<4;i++) {
+                Path2D triangle=new Path2D.Double();
+                Point2D tip=place.at(middle,middle), a=place.at(middle+1.4*corner[i][0],middle+1.4*corner[i][1]), b=place.at(middle+1.4*corner[(i+1)%4][0],middle+1.4*corner[(i+1)%4][1]);
+                triangle.moveTo(tip.getX(),tip.getY());triangle.lineTo(a.getX(),a.getY());triangle.lineTo(b.getX(),b.getY());triangle.closePath();
+                Area area=new Area(triangle);
+                double r=place.unit(middle)*.66;
+                area.subtract(new Area(new Ellipse2D.Double(tip.getX()-r,tip.getY()-r,2*r,2*r)));
+                paintTeamArea(d,goal[i],area,place.unit(middle),recolour,patterns);
+            }
+        }
+        if(!Accessibility.symbols()) return;
+        for(int row=1;row<=n;row++) for(int col=1;col<=n;col++) {
+            if(Math.abs(row-centre)<=1 && Math.abs(col-centre)<=1) continue;
+            Board.Cell cell=board.cell(row,col);
+            PlayerColor team="homePath".equals(cell.type()) && "-".equals(cell.symbol())?parseColor(cell.color()):null;
+            Point2D at=place.at(col-.5,row-.5);
+            if(team!=null) PlayerSymbols.paint(d,team,at.getX(),at.getY(),place.unit(row)*symbol);
+        }
+        for(PlayerColor team:PlayerColor.values()) {
+            double[] yard=castleArea(board,team,0,0,1);
+            Point2D at=place.at(yard[0]+yard[2]/2,yard[1]+yard[3]/2);
+            PlayerSymbols.paint(d,team,at.getX(),at.getY(),place.unit(yard[1])*symbol*1.3);
+        }
+    }
+    private static void paintTeamArea(Graphics2D d,PlayerColor team,Shape area,double unit,boolean recolour,boolean pattern) {
+        if(recolour) {d.setColor(Theme.player(team));d.fill(area);}
+        if(pattern) PlayerSymbols.pattern(d,team,area,unit,Theme.player(team));
+    }
+
+    /** The shadows of the heroes by number and size: the low sun throws them to the front and to the right. */
+    private final Map<List<Object>,java.awt.image.BufferedImage> longShadows=new HashMap<>();
+    private void paintLongShadow(Graphics2D d,int number,Point2D feet,double diameter) {
+        int side=(int)Math.ceil(diameter*3.4);
+        if(longShadows.size()>80) longShadows.clear();                 // the window was resized many times
+        java.awt.image.BufferedImage shape=longShadows.computeIfAbsent(List.of(number,side),key->shadowShape(number,side,diameter));
+        Graphics2D g=(Graphics2D)d.create();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setComposite(AlphaComposite.SrcOver.derive(.24f));
+        double foot=side/2.0+tall(number,diameter)*.45;
+        for(int i=0;i<2;i++) {
+            AffineTransform lying=new AffineTransform(1,0,-.62-i*.04,-.34-i*.03,feet.getX(),feet.getY()-2);
+            lying.translate(-side/2.0,-foot);
+            g.drawImage(shape,lying,null);
+        }
+        g.dispose();
+    }
+    private static java.awt.image.BufferedImage shadowShape(int number,int side,double diameter) {
+        var shape=new java.awt.image.BufferedImage(side,side,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=shape.createGraphics();
+        paintHero(g,number,Color.GRAY,side/2.0,side/2.0,diameter,false);
+        g.setComposite(AlphaComposite.SrcIn);
+        g.setColor(new Color(24,6,22));
+        g.fillRect(0,0,side,side);
+        g.dispose();
+        return shape;
     }
 
     // The squares, castles, HOME and icons stay the same between frames, so they are painted once
@@ -522,7 +738,7 @@ public final class BoardPanel extends JPanel {
         d.fill(new RoundRectangle2D.Double(x-6,y-2,size+18,size+19,16,16));
         d.setColor(Theme.isDeluxe() ? gold() : around(0x2560AE,0xFFB80B,0x8A4B20));
         d.fill(new RoundRectangle2D.Double(x-9,y-9,size+18,size+18,14,14));
-        d.setColor(Theme.isDeluxe() ? deluxe(0x040F2C,0x01040E) : around(0x0B2450,0x1A2C5B,0x3A1A0C));
+        d.setColor(Theme.isDeluxe() ? deluxe(0x2A1410,0x01040E) : around(0x0B2450,0x1A2C5B,0x3A1A0C));
         d.fill(new RoundRectangle2D.Double(x-4,y-4,size+8,size+8,7,7));
         d.setColor(Color.WHITE);
         d.fill(new RoundRectangle2D.Double(x,y,size,size,3,3));
@@ -1591,22 +1807,28 @@ private void drawCastles(Graphics2D d, Board board,
         HeroScale size=heroScale(diameter/grow*1.3/38.0*(grid?scale:1));   // the art and pixel size of the normal hero
         String[] art=size.compact()?COMPACT_HEROES[who]:HEROES[who];
         int weapon=size.compact()?COMPACT_WEAPON_COLUMN[who]:WEAPON_COLUMN[who];
+        int rows=art.length, above=0, before=0;             // the look may stand out over the hero and beside it
+        if(item!=null) {
+            art=HeroCosmetics.dress(item,who,size.compact(),art);
+            above=HeroCosmetics.TOP;
+            before=HeroCosmetics.LEFT;
+            weapon+=before;
+        }
         int k=size.pixel();
         double kk=k*grow;                                   // screen pixels per art pixel (k when grow is 1)
-        int body=size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who];
+        int body=(size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who])+before;
         Point2D centre=grid?at.transform(new Point2D.Double(cx,cy),null):new Point2D.Double(cx,cy);
         Graphics2D g=(Graphics2D)d.create();
         try {
             if(grid) g.setTransform(new AffineTransform());
             int ox=(int)Math.round(centre.getX()-body*kk);
-            int oy=(int)Math.round(centre.getY()-art.length*kk*.55);
-            int wide=Math.max(6,(int)Math.round(art.length*.5)), narrow=wide-4;
+            int oy=(int)Math.round(centre.getY()-(rows*.55+above)*kk);
+            int wide=Math.max(6,(int)Math.round(rows*.5)), narrow=wide-4;
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_OFF);
             // ground shadow in whole pixels: a wide row under the feet and a narrower row below it
             g.setColor(new Color(10,15,40,62));
             fillCells(g,ox,oy,kk,body-wide/2,art.length-1,wide);
             fillCells(g,ox,oy,kk,body-narrow/2,art.length,narrow);
-            if (item==ShopItem.CAPE) HeroCosmetics.paint(g,item,art,body,ox,oy,kk,size.compact());
             for(int row=0;row<art.length;row++) for(int col=0;col<art[row].length();col++) {
                 if (!restingWeapon && col >= weapon) continue;
                 char ch=art[row].charAt(col);
@@ -1633,7 +1855,6 @@ private void drawCastles(Graphics2D d, Board board,
                     }
                 }
             }
-            if (item!=null && item!=ShopItem.CAPE) HeroCosmetics.paint(g,item,art,body,ox,oy,kk,size.compact());
         } finally {
             g.dispose();
         }
@@ -1665,7 +1886,7 @@ private void drawCastles(Graphics2D d, Board board,
             case 'L' -> new Color(248,248,252);
             case 'P' -> Theme.blend(outfit,Color.WHITE,.6f);
             case 'R' -> new Color(200,90,90);
-            default -> null;
+            default -> HeroCosmetics.color(ch);
         };
     }
     /** Outline pixels inside the hero take a dark tint of their neighbour; the outer edge and the face stay dark. */

@@ -16,7 +16,7 @@ import model.ShopItem;
 final class ShopArt {
     static final Color INK = new Color(0x0e1228), CREAM = new Color(0xfff4dc), GOLD = new Color(0xffd66b);
     private static final Color WOOD = new Color(0xa8703e), WOOD_LIGHT = new Color(0xc98e54), WOOD_DARK = new Color(0x7e4e2a);
-    private static final Color RED = new Color(0xe61a33);
+    private static final Color RED = new Color(0xe61a33), RED_FOLD = new Color(0xb01228), CREAM_FOLD = new Color(0xe3cfa6);
     private static final Color CLEAR_LAMP = new Color(255, 190, 90, 0);
     /** Where the sign and the player selector end in the front of the shop. */
     static final int SIGN_BOTTOM = 82;
@@ -136,6 +136,45 @@ final class ShopArt {
         }
     }
 
+    /** The height of the small awning in art pixels, with its outline. */
+    static final int AWNING = 9;
+
+    /** A small awning of red and cream stripes; {@code p} is the size of one art pixel. */
+    static void awning(Graphics2D g, int left, int top, int p, int stripes, int stripe) {
+        int wide = stripe * p;
+        box(g, left - p, top - p, stripes * wide + 2 * p, 6 * p, INK);
+        for (int i = 0; i < stripes; i++) {
+            int x = left + i * wide;
+            boolean red = i % 2 == 0;
+            Color cloth = red ? RED : CREAM, fold = red ? RED_FOLD : CREAM_FOLD;
+            box(g, x - p, top + 5 * p, wide + 2 * p, p, INK);
+            box(g, x, top + 6 * p, wide, p, INK);
+            box(g, x + p, top + 7 * p, wide - 2 * p, p, INK);
+            box(g, x, top, wide, 5 * p, cloth);
+            box(g, x, top, wide, p, Theme.blend(cloth, Color.WHITE, .35f));
+            box(g, x, top + 4 * p, wide, 2 * p, fold);
+            box(g, x + p, top + 6 * p, wide - 2 * p, p, fold);
+        }
+    }
+
+    private static final String[] SMALL_CROWN = {"G..G..G", "GG.G.GG", "GGGGGGG", "GGRGRGG", "ggggggg"};
+    private static final String[] SMALL_HAT = {"...111....", "..11111...", "..RRRRR...", "1111111111"};
+    /** A very small crown or hat with a dark outline; x and y are its middle and {@code p} is one art pixel. */
+    static void miniature(Graphics2D g, ShopItem item, int x, int y, int p) {
+        String[] art = item == ShopItem.CROWN ? SMALL_CROWN : SMALL_HAT;
+        int left = x - art[0].length() * p / 2, top = y - art.length * p / 2;
+        for (boolean outline : new boolean[]{true, false}) for (int row = 0; row < art.length; row++)
+            for (int col = 0; col < art[row].length(); col++) {
+                char letter = art[row].charAt(col);
+                if (letter == '.') continue;
+                int px = left + col * p, py = top + row * p;
+                if (outline) {
+                    box(g, px - p, py, 3 * p, p, INK);
+                    box(g, px, py - p, p, 3 * p, INK);
+                } else box(g, px, py, p, p, letter == 'G' ? new Color(0xffc428) : letter == 'R' ? RED : HeroCosmetics.color(letter));
+            }
+    }
+
     /** The awning over the whole width and the wooden sign in its middle. */
     static void front(Graphics2D graphics, int w, double t, String title) {
         Graphics2D g = MenuStyle.smooth(graphics);
@@ -143,7 +182,7 @@ final class ShopArt {
         for (int i = 0; i * 60 < w; i++) {
             int x = i * 60;
             boolean red = i % 2 == 0;
-            Color cloth = red ? RED : CREAM, fold = red ? new Color(0xb01228) : new Color(0xe3cfa6);
+            Color cloth = red ? RED : CREAM, fold = red ? RED_FOLD : CREAM_FOLD;
             box(g, x - 2, 0, 64, 48, INK);
             box(g, x + 2, 48, 56, 4, INK);
             box(g, x + 8, 52, 44, 4, INK);

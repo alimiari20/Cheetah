@@ -5,10 +5,10 @@ import java.awt.geom.RoundRectangle2D;
 import javax.swing.*;
 
 /**
- * The rounded gold or royal blue button of the 2 vs 2 mode, with an optional second line.
+ * The rounded gold or dark wooden button of the 2 vs 2 mode, with an optional second line.
  */
 final class DeluxeButton extends JButton {
-  private static final Color OUTLINE = new Color(0x040F2C), GOLD = new Color(0xF2C14E), LIGHT_GOLD = new Color(0xFFE9A8);
+  private static final Color GOLD = new Color(0xF2C14E), LIGHT_GOLD = new Color(0xFFE9A8);
   private static final Color DARK_GOLD = new Color(0x9A6A1E), INK = new Color(0x2B1708), PAPER = new Color(0xFFF3CC);
   private final String detail;
   private final boolean gold;
@@ -60,18 +60,18 @@ final class DeluxeButton extends JButton {
     int w = getWidth(), h = getHeight();
     boolean over = getModel().isRollover(), down = getModel().isPressed() && getModel().isArmed();
     double arc = Math.min(h, 44);
-    layer(g, 0, arc, OUTLINE);
-    layer(g, 2, arc, gold ? DARK_GOLD : GOLD);
+    layer(g, 0, arc, Theme.Tone.OUTLINE.color());
+    layer(g, 2, arc, gold ? DARK_GOLD : over || hasFocus() ? GOLD : Theme.Tone.BORDER.color());
     if (gold) {
       layer(g, 3.5, arc, LIGHT_GOLD);
       Color top = over ? LIGHT_GOLD : new Color(0xFFD877), bottom = over ? GOLD : new Color(0xDFA436);
       g.setPaint(new GradientPaint(0, 6, down ? bottom : top, 0, h - 6, bottom));
     } else {
-      layer(g, 4.5, arc, OUTLINE);
-      Color top = new Color(over ? 0x2F63B8 : 0x1F4C98), bottom = new Color(over ? 0x1C4488 : 0x123370);
+      Color wood = Theme.Tone.SECONDARY.color(), bottom = over ? wood : Theme.Tone.BUTTON.color();
+      Color top = over ? Theme.blend(wood, GOLD, .14f) : wood;
       g.setPaint(new GradientPaint(0, 6, down ? bottom : top, 0, h - 6, bottom));
     }
-    g.fill(shape(6, arc));
+    g.fill(shape(gold ? 6 : 4, arc));
     if (hasFocus()) {
       g.setColor(gold ? INK : PAPER);
       g.setStroke(new BasicStroke(1.5f));

@@ -278,7 +278,7 @@ view.setOpponentSelectionIds(Set.of());
     @Override
 
     public void startConfiguredGame(SetupDialog.Config config) {
-        begin(config, false);
+        begin(config);
     }
 
     @Override public boolean canRematch(GameSession completed) {
@@ -289,11 +289,11 @@ view.setOpponentSelectionIds(Set.of());
 
     @Override public boolean rematch(GameSession completed) {
         if (!canRematch(completed)) return false;
-        begin(startingSeats, true);
+        begin(startingSeats);
         return session != completed;
     }
 
-    private void begin(SetupDialog.Config config, boolean rematch) {
+    private void begin(SetupDialog.Config config) {
         if (startingMatch) return;
 
         if (view.isCapturePlaying() || resolvingDialog || isSelectingOpponentPiece()) {
@@ -312,7 +312,6 @@ view.setOpponentSelectionIds(Set.of());
 
                 view.showGame();
                 if (config.cheetah()) view.showCheetahOpening();
-                if (!rematch) view.setupStarted(config.players());
             });
         } finally {
             startingMatch = false;
@@ -629,6 +628,18 @@ view.setOpponentSelectionIds(Set.of());
                 view.showSecurityDashboard(adminAudit.read(adminSession));
             } catch (IOException ex) {
                 view.showInfo("Security Dashboard", "Security activity could not be read.");
+            }
+        });
+    }
+
+    @Override
+    public void requirementsMap() {
+        tryAction(() -> {
+            requireAdmin();
+            try {
+                view.showRequirementsMap(RequirementsMap.load(java.nio.file.Path.of("")));
+            } catch (IOException ex) {
+                view.showInfo("Requirements Map", "The test results could not be read.");
             }
         });
     }
@@ -1385,7 +1396,7 @@ private void resolveSpecial(
             if (isSelectingOpponentPiece()) {
                 view.showSurprise(
                     "Opponent die: " + die + "\n" + (effectControl(piece.color()).automated()
-                            ? "AI is choosing an opponent piece."
+                            ? (session.cheetah() == null ? AiLevel.COMPUTER : "AI") + " is choosing an opponent piece."
                             : "Choose a red highlighted opponent piece on the board."),
                     effectControl(piece.color()).automated()
                 );

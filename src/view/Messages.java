@@ -211,12 +211,16 @@ public final class Messages {
         table.repaint();
     }
 
-    static <T> void renderCombo(JComboBox<T> box) {
+    static <T> void renderCombo(JComboBox<T> box) { renderCombo(box, Object::toString); }
+
+    /** The same list, with a text that may change while the screen is open. */
+    static <T> void renderCombo(JComboBox<T> box, java.util.function.Function<? super T, String> text) {
         box.setRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                                      boolean selected, boolean focus) {
                 super.getListCellRendererComponent(list, value, index, selected, focus);
-                setText(value == null ? "" : get(value.toString()));
+                @SuppressWarnings("unchecked") T item = (T) value;                                     // the list of this very box
+                setText(item == null ? "" : get(text.apply(item)));
                 setComponentOrientation(orientation());
                 if (index >= 0) setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));   // a row of the open list
                 return this;

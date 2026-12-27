@@ -50,7 +50,7 @@ final class SeatsDialog {
             name.putClientProperty("html.disable", true);                  // a name is never markup
             Messages.bind(name, () -> name.setText(gone ? Messages.get(control.standIn(player.name())) : player.name()));
             text.add(name);
-            JLabel level = Theme.label(gone ? "The AI is playing" : control.toString(), 12, Font.PLAIN, MUTED);
+            JLabel level = Theme.label(gone ? "The AI is playing" : control.label(game.cheetah() != null), 12, Font.PLAIN, MUTED);
             level.setBorder(name.getBorder());
             text.add(level);
             row.add(text, BorderLayout.CENTER);

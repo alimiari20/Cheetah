@@ -15,7 +15,7 @@ import model.AiLevel;
 
 /** Returns configuration only; no model mutations happen inside a dialog. */
 public final class SetupDialog {
-    static final String NEEDS_HUMAN = "At least one player must be human.";
+    static final String NEEDS_HUMAN = "Choose Player for at least one seat.";
 
     /** @param cheetah the team mode: everyone plays together against the cheetah */
     public record Config(Difficulty difficulty, List<String> players, List<PlayerColor> colors, List<AiLevel> controls,

@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class AdminOperationGuardTest {
-    enum Operation { VIEW, ADD, EDIT, DELETE, ACCOUNT }
+    enum Operation { VIEW, ADD, EDIT, DELETE, ACCOUNT, REQUIREMENTS }
 
     @ParameterizedTest
     @EnumSource(Operation.class)
@@ -50,6 +50,7 @@ class AdminOperationGuardTest {
                     switch (operation) {
                         case ACCOUNT -> controller.editAdminAccount();
                         case VIEW -> controller.questionAdmin();
+                        case REQUIREMENTS -> controller.requirementsMap();
                         case DELETE -> controller.deleteQuestion(q.id());
                         case ADD, EDIT -> controller.saveQuestion(new Question(
                                 operation == Operation.ADD ? "new-test-id" : q.id(), q.difficulty(),

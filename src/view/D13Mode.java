@@ -40,7 +40,7 @@ final class D13Mode {
   private boolean updatingList;
   private java.util.List<D13Game.Action> displayed = List.of();
   private final JLabel teammate = Theme.label("", 15, Font.PLAIN, Theme.Tone.MUTED);
-  private final JackarooArt.MarbleBar[] progress = {new JackarooArt.MarbleBar(), new JackarooArt.MarbleBar()};
+  private final JackarooArt.PawBar[] progress = {new JackarooArt.PawBar(), new JackarooArt.PawBar()};
   private final JLabel[] teamLabels = {
     Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT), Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT)
   };
@@ -75,7 +75,7 @@ final class D13Mode {
 
   /** The page of the teams; false when the player goes back to the first page. */
   private static boolean newMatch(GameFrame parent) {
-    var setup = new D13MatchSetup(parent.waitingPlayers);
+    var setup = new D13MatchSetup();
     boolean[] started = {false};
     DeluxePage.show(
         parent,
@@ -86,7 +86,6 @@ final class D13Mode {
         page -> {
           setup.onStart =
               () -> {
-                if (!PlayerQueuePanel.confirm(setup, parent.waitingPlayers, setup.names())) return;
                 started[0] = true;
                 page.dispose();
               };
@@ -242,10 +241,7 @@ final class D13Mode {
     if (resume) {
       match.resumeQuestions(questions);
       afterSave();
-    } else persist("Start", () -> {
-      parent.setupStarted(names);
-      afterSave();
-    }, () -> {});
+    } else persist("Start");
   }
 
   private void newMatch() {
@@ -361,9 +357,7 @@ final class D13Mode {
     try {
       choice =
           Dialogs.choose(
-              parent, "Your turn is saved.", "GAME PAUSED", "Resume", "Change seats", "Restart", "Save & exit",
-              "Waiting players");
-      if (choice == 4) PlayerQueuePanel.manage(parent, parent.waitingPlayers, names);
+              parent, "Your turn is saved.", "GAME PAUSED", "Resume", "Change seats", "Restart", "Save & exit");
       if (choice == 1) change = seatChoices();
     } finally {
       frame.paused = false;
@@ -520,7 +514,7 @@ final class D13Mode {
                         : Messages.get("Moves for selected hero"))
                     + " · "
                     + list.size())
-            : automated() ? "Computer turn" : "Moves appear after rolling");
+            : automated() ? AiLevel.COMPUTER + "'s turn" : "Moves appear after rolling");
     Messages.set(
         ability,
         busy
@@ -541,7 +535,7 @@ final class D13Mode {
           busy
               ? "Watch your heroes move."
               : automated()
-                  ? "The computer is playing its turn."
+                  ? AiLevel.COMPUTER + " is playing its turn."
                   : canAct && !list.isEmpty()
                       ? "Choose a glowing hero or a move above."
                       : selecting
@@ -562,19 +556,19 @@ final class D13Mode {
       Messages.set(
           teamLabels[i], teamName(i + 1) + " · " + teamColors(i + 1));
       progress[i].setValue(n);
-      progress[i].setMarbles(marbles(i + 1));
+      progress[i].setHome(home(i + 1));
       progress[i].setString(n + TeamBoard.t(" / 8 home", " / 8 בבית"));
     }
     die.repaint();
   }
 
-  /** One marble in the player's colour for each hero of the team at Home. */
-  private List<Color> marbles(int team) {
-    List<Color> marbles = new ArrayList<>();
+  /** One paw in the player's colour for each hero of the team at Home. */
+  private List<Color> home(int team) {
+    List<Color> home = new ArrayList<>();
     for (Player player : game.session().players())
       if (teamOf(player.color()) == team)
-        marbles.addAll(Collections.nCopies((int) player.finishedCount(), Theme.player(player.color())));
-    return marbles;
+        home.addAll(Collections.nCopies((int) player.finishedCount(), Theme.player(player.color())));
+    return home;
   }
 
   private void selectionChanged() {
@@ -655,16 +649,16 @@ final class D13Mode {
     if (game.resolving()) return "A star asks an Easy question. Correct +1, incorrect −1.";
     if (game.session().phase() == GameSession.Phase.ROLL)
       return automated()
-          ? "Computer is getting ready to roll."
+          ? AiLevel.COMPUTER + " is getting ready to roll."
           : game.helpingPartner()
               ? "Roll to help your teammate."
               : "Press the gold Roll the die button.";
     return game.legal().isEmpty()
         ? (automated()
-            ? "Computer has no move; passing turn."
+            ? AiLevel.COMPUTER + " has no move; passing turn."
             : "No move this turn. Press End turn.")
         : (automated()
-            ? "Computer is choosing a move."
+            ? AiLevel.COMPUTER + " is choosing a move."
             : "Choose a glowing hero or a move on the right.");
   }
 
@@ -797,6 +791,7 @@ final class D13Mode {
     QuestionDialog.askTeam(
         parent,
         q,
+        game.session().current().name(),
         (index, saved, failed) -> {
           String event;
           try {
@@ -941,9 +936,9 @@ final class D13Mode {
       g.translate(1, 4);
       g.fillPolygon(p);
       g.translate(-1, -4);
-      g.setPaint(new GradientPaint(0, 0, new Color(0x2F6CC8), 90, 100, new Color(0x0A2152)));
+      g.setPaint(new GradientPaint(0, 0, new Color(0xFFC861), 90, 100, new Color(0xB4601C)));
       g.fillPolygon(p);
-      g.setColor(new Color(0xF0C36A));
+      g.setColor(new Color(0x3A1608));
       g.setStroke(new BasicStroke(2));
       g.drawPolygon(p);
       g.drawLine(14, 22, 34, 36);

@@ -256,7 +256,7 @@ final class TutorialWindow extends GameDialog.Page {
                 tile(stack, "Number of players   ·   2", "מספר שחקנים   ·   2", ACCENT);
                 playerTile(stack, true, language("Player", "שחקן"));
                 playerTile(stack, false, stage == 0 ? language("Player", "שחקן")
-                        : language("Computer: Medium", "מחשב: בינוני"));
+                        : Messages.get(model.AiLevel.MEDIUM.toString()));
             }
             case DIFFICULTY -> {
                 tile(stack, "Easy   ·   15 × 15", "קל   ·   15 × 15", stage == 0 ? ACCENT : MUTED);
@@ -305,8 +305,8 @@ final class TutorialWindow extends GameDialog.Page {
                 }
             }
             case CLOCK -> {
-                playerTile(stack, stage == 0, stage == 0 ? language("Human turn", "תור אנושי")
-                        : language("AI turn", "תור מחשב"));
+                playerTile(stack, stage == 0, stage == 0 ? language("Player turn", "תור שחקן")
+                        : language("Robot Cheetah turn", "תור הצ׳יטה הרובוטית"));
                 if (stage == 0) {
                     countdown.setStringPainted(true);
                     Theme.foreground(countdown, PRIMARY);
@@ -338,8 +338,8 @@ final class TutorialWindow extends GameDialog.Page {
     }
 
     private void addDice(JPanel stack, Shot shot) {
-        playerTile(stack, shot.active() == 0, shot.active() == 0 ? language("Human turn", "תור אנושי")
-                : language("AI turn", "תור מחשב"));
+        playerTile(stack, shot.active() == 0, shot.active() == 0 ? language("Player turn", "תור שחקן")
+                : language("Robot Cheetah turn", "תור הצ׳יטה הרובוטית"));
         var dice = UiKit.transparent(new FlowLayout(FlowLayout.LEADING, 8, 3));
         dice.add(regular);
         if (shot.dice().special() != 0) dice.add(special);

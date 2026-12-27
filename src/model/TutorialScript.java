@@ -75,7 +75,7 @@ public final class TutorialScript {
             new Text("Question squares", "משבצות שאלה"),
             new Text("Surprise squares", "משבצות הפתעה"),
             new Text("Boost dice and sixes", "קוביות בוסט ורצף שש"),
-            new Text("Human and AI turns", "תורות אדם ומחשב"),
+            new Text("Player and robot turns", "תורות שחקן ורובוט"),
             new Text("Home and victory", "הגעה לבית וניצחון"),
             new Text("History and replay", "היסטוריה והילוך חוזר"));
 
@@ -98,10 +98,10 @@ public final class TutorialScript {
         chapter(easy);
         cue(3, Visual.MENU, "Choose New Game from the main menu.",
                 "בחרו ״משחק חדש״ בתפריט הראשי.");
-        cue(5, Visual.PLAYERS, "Choose 2–4 players, names and colors. Set each player to Human or choose an AI level.",
-                "בחרו 2–4 שחקנים, שמות וצבעים. הגדירו כל שחקן כאנושי או בחרו רמת מחשב.");
-        cue(5, Visual.DIFFICULTY, "Preview Easy, Medium or Hard. Board difficulty and AI level are separate choices.",
-                "הציגו את לוחות קל, בינוני או קשה. רמת הלוח ורמת המחשב נבחרות בנפרד.");
+        cue(5, Visual.PLAYERS, "Choose 2–4 players, names and colors. Leave a seat on Player or choose a Robot Cheetah.",
+                "בחרו 2–4 שחקנים, שמות וצבעים. השאירו ״שחקן״ או בחרו צ׳יטה רובוטית.");
+        cue(5, Visual.DIFFICULTY, "Preview Easy, Medium or Hard. Board difficulty and Robot Cheetah level are separate choices.",
+                "הציגו את לוחות קל, בינוני או קשה. רמת הלוח ורמת הצ׳יטה הרובוטית נבחרות בנפרד.");
         add(4, Visual.OPENING, "Proceed to the opening roll. The highest roll decides who goes first.",
                 "המשיכו להגרלת הפתיחה. ההטלה הגבוהה קובעת מי מתחיל.",
                 new DiceRoll(5, 3, 1, 0, false), 0, CASTLE, null);
@@ -173,11 +173,11 @@ public final class TutorialScript {
                 regular(6), 0, positions(21, -1, -1, -1), null);
 
         chapter(easy);
-        add(5, Visual.CLOCK, "The human player’s card counts down from 30 seconds. When time runs out, play passes to the next player.",
-                "כרטיס השחקן האנושי סופר לאחור מ־30 שניות. כשהזמן נגמר, התור עובר לשחקן הבא.",
+        add(5, Visual.CLOCK, "The player’s card counts down from 30 seconds. When time runs out, play passes to the next player.",
+                "כרטיס השחקן סופר לאחור מ־30 שניות. כשהזמן נגמר, התור עובר לשחקן הבא.",
                 null, 0, positions(21, -1, 12, -1), null);
-        add(5, Visual.AI, "The AI rolls and chooses a move automatically. When the human turn returns, you control your pieces again.",
-                "המחשב מטיל ובוחר מהלך בעצמו. כשהתור חוזר אליכם, אתם שוב שולטים בגיבורים שלכם.",
+        add(5, Visual.AI, "Robot Cheetah rolls and chooses a move by itself. When your turn returns, you control your pieces again.",
+                "הצ׳יטה הרובוטית מטילה ובוחרת מהלך בעצמה. כשהתור חוזר אליכם, אתם שוב שולטים בגיבורים שלכם.",
                 regular(3), 1, positions(21, -1, 12, -1), new Move(4, 15, -1));
 
         chapter(medium);

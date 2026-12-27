@@ -229,6 +229,8 @@ class Ludo13InputTest {
                 return null;
             });
             click(mode().confirmButton());
+            player.await("the end of the action or a question", () -> page().roll.isEnabled() || questionOpen());
+            if (questionOpen()) answerQuestion();                 // the die is random, so a hero may land on a star
             player.await("the end of the action", () -> page().roll.isEnabled());
         }
     }
@@ -249,16 +251,18 @@ class Ludo13InputTest {
 
     @Test
     void aSavedStepUnlocksTheMatchAlsoWhenItsCallbackFails() throws Exception {
-        var waiting = GameFrame.class.getDeclaredField("waitingPlayers");
-        waiting.setAccessible(true);
-        var queue = waiting.get(player.frame);
-        waiting.set(player.frame, null);                          // the first save tells the waiting list who plays
-        try {
-            play(TeamMatchScreenTest.position(HUMANS, RED, null, Map.of("red-0", 4)));
-            player.await("the first turn", () -> page().roll.isEnabled());
-        } finally {
-            waiting.set(player.frame, queue);
-        }
+        play(TeamMatchScreenTest.position(HUMANS, RED, null, Map.of("red-0", 4)));
+        player.await("the turn", () -> page().roll.isEnabled());
+        var persist = D13Mode.class.getDeclaredMethod("persist", String.class, Runnable.class, Runnable.class);
+        persist.setAccessible(true);
+        var called = new boolean[1];
+        Runnable fails = () -> { called[0] = true; throw new IllegalStateException("the callback fails"); };
+        Runnable nothing = () -> { };
+        assertFalse(ScreenPlayer.get(() -> {
+            persist.invoke(mode(), "Test", fails, nothing);
+            return page().roll.isEnabled();
+        }), "locked while the step is being saved");
+        player.await("the turn again", () -> called[0] && !mode().isBusy() && page().roll.isEnabled());
     }
 
     @Test
@@ -387,6 +391,11 @@ class Ludo13InputTest {
         var at = Board.Position.parse(square);
         int x = (int) ((board.getWidth() - side * size) / 2 + (at.column() - .5) * side);
         int y = (int) ((board.getHeight() - side * size) / 2 + (at.row() - .5) * side);
+        if ((boolean) field(board, "inScenery")) {                  // the leaning board of the match
+            var place = SunsetBoard.fit(board.getWidth(), board.getHeight()).at(at.column() - .5, at.row() - .5);
+            x = (int) place.getX();
+            y = (int) place.getY();
+        }
         return before.getRGB(x, y) != after.getRGB(x, y);
     }
 
@@ -395,6 +404,14 @@ class Ludo13InputTest {
     private void pointAt(String hero) throws Exception { mouse(page().board, ScreenPlayer.get(() -> centre(page().board, hero)), false); }
     private void clickHero(String hero) throws Exception { mouse(page().board, ScreenPlayer.get(() -> centre(page().board, hero)), true); }
     private void click(JComponent button) throws Exception { mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2), true); }
+
+    private boolean questionOpen() throws Exception { return !player.shown(JRadioButton.class).isEmpty(); }
+
+    private void answerQuestion() throws Exception {
+        ScreenPlayer.get(() -> { ScreenPlayer.all(player.front(), JRadioButton.class).get(0).setSelected(true); return null; });
+        player.press("CHECK ANSWER");
+        player.press("OK");
+    }
 
     private void clickButton(String text) throws Exception {
         var found = new AbstractButton[1];

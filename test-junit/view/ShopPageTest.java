@@ -125,7 +125,8 @@ class ShopPageTest {
                 });
             }
             edt(() -> {
-                button(window,"Original Look").doClick(0);
+                assertEquals("Click to take it off",find(window,JButton.class,"EARS").getToolTipText());
+                find(window,JButton.class,"EARS").doClick(0);
                 return null;
             });
             await(() -> "WEAR".equals(find(window,JButton.class,"EARS").getText()));
@@ -137,12 +138,13 @@ class ShopPageTest {
                 assertEquals("25 MORE PAWS",find(window,JProgressBar.class,"EARS").getString());
                 return null;
             });
+            await(() -> store.profiles().get(0).name().equals("Ben"));       // the next visit opens on this player
         } finally {
             edt(() -> { window.dispose(); Messages.apply(he); Theme.applyAppearance(dark); return null; });
         }
     }
 
-    @Test void queueAndComputerClearIdentity() throws Exception {
+    @Test void anotherNameAndComputerClearIdentity() throws Exception {
         var store = new ProfileStore(new DatabaseManager(dir));
         var profile=store.create("Ben");
         edt(() -> {
@@ -151,9 +153,10 @@ class ShopPageTest {
             var selector = new ProfileSelector(name,control);
             selector.setShop(store);
             selector.regular(true);
+            selector.saved(java.util.List.of(profile));
             selector.select(profile);
             assertEquals(profile,selector.selected());
-            name.setText("Waiting player");
+            name.setText("Another name");
             assertNull(selector.selected());
             selector.select(profile);
             control.setSelectedItem(AiLevel.EASY);
@@ -174,7 +177,7 @@ class ShopPageTest {
             var selector=new ProfileSelector(name,new JComboBox<>(AiLevel.values()));
             selector.setShop(store);
             selector.regular(true);
-            selector.bind(p -> !p.id().equals(ids.get(5)),s -> {});
+            selector.bind(p -> !p.id().equals(ids.get(5)),() -> {});
             selector.saved(values);
             assertNull(selector.selected());
             name.setText("NAME");
@@ -187,8 +190,6 @@ class ShopPageTest {
             assertNull(selector.selected());
             name.setText(" robin ");
             assertEquals(first.id(),selector.selected().id());
-            selector.guest();
-            assertNull(selector.selected());
             name.setText("New user");
             assertNull(selector.selected());
             return null;
@@ -234,7 +235,7 @@ class ShopPageTest {
             await(() -> GameDialog.top(frame)==null);
             edt(() -> { frame.showSetup(); return null; });
             var selector=edt(() -> find(frame,ProfileSelector.class,null));
-            assertTrue(edt(selector::isShowing));
+            assertFalse(edt(selector::isShowing),"a default name needs no line");
             edt(() -> {
                 var name=find(selector.getParent(),JTextField.class,null);
                 assertTrue(name.isShowing());
@@ -242,10 +243,7 @@ class ShopPageTest {
                 return null;
             });
             await(() -> player.equals(selector.selected()));
-            edt(() -> { selector.doClick(0); assertNull(GameDialog.top(frame)); return null; });
-            await(() -> selector.explicitGuest() && selector.selected()==null);
-            edt(() -> { selector.doClick(0); return null; });
-            await(() -> player.equals(selector.selected()));
+            assertTrue(edt(selector::isShowing));
             edt(() -> { frame.showMainMenu(); return null; });
             assertEquals(0,history.shop().profiles().get(0).paws());
         } finally {
@@ -313,7 +311,7 @@ class ShopPageTest {
             assertTrue(history.shop().profiles().isEmpty());
             var second=edt(() -> {
                 var first=find(frame,ProfileSelector.class,null);
-                var rows=first.getParent().getParent().getParent();
+                var rows=first.getParent().getParent();
                 return find((Container)rows.getComponent(1),JTextField.class,null);
             });
             edt(() -> { second.setText("Ａlex"); return null; });
@@ -351,54 +349,6 @@ class ShopPageTest {
                 return null;
             });
         }
-    }
-
-    @Test void setupChangesOwnedLooksWithoutPayment() throws Exception {
-        assumeFalse(GraphicsEnvironment.isHeadless());
-        DatabaseManager.start(dir);
-        var history=new HistoryRepository(dir.resolve("history.csv"));
-        var shop=history.shop();
-        var profile=shop.create("Robin");
-        var rewards=new RewardStore(DatabaseManager.forFile(dir.resolve("history.csv")));
-        rewards.prepare(UUID.randomUUID(),"fund",Map.of(profile.id(),65L));
-        rewards.recover(java.util.List.of("fund"));
-        shop.buy(profile.id(),ShopItem.EARS);
-        var ready=shop.buy(profile.id(),ShopItem.HAT);
-        var frame=edt(() -> {
-            var game=new GameFrame();
-            new controller.GameController(game,new GameEngine(new BoardRepository()),history,new Random(1));
-            game.setSize(900,680);
-            game.showSetup();
-            game.setVisible(true);
-            return game;
-        });
-        try {
-            var selector=edt(() -> find(frame,ProfileSelector.class,null));
-            edt(() -> {
-                var name=find(selector.getParent(),JTextField.class,null);
-                assertTrue(name.isShowing());
-                name.setText(" robin ");
-                return null;
-            });
-            await(() -> ready.equals(selector.selected()));
-            edt(() -> {
-                var details=find(frame,ProfileDetails.class,null);
-                assertTrue(details.isShowing());
-                assertTrue(find(details,JTextArea.class,null).getText().contains("Robin"));
-                var combo=find(details,JComboBox.class,null);
-                assertEquals(3,combo.getItemCount());
-                combo.setSelectedIndex(2);
-                return null;
-            });
-            await(() -> selector.selected()!=null && selector.selected().equipped()==ShopItem.HAT);
-            assertEquals(ShopItem.HAT,shop.profiles().get(0).equipped());
-            edt(() -> {
-                find(find(frame,ProfileDetails.class,null),JComboBox.class,null).setSelectedIndex(0);
-                return null;
-            });
-            await(() -> selector.selected()!=null && selector.selected().equipped()==null);
-            assertEquals(ready,shop.profiles().get(0));
-        } finally { edt(() -> { frame.dispose(); return null; }); }
     }
 
     private static JButton button(Container parent,String text) {
@@ -498,11 +448,11 @@ class ShopPageTest {
             return f;
         });
         try {
-            await(() -> button(frame,"Original Look")!=null);
+            await(() -> button(frame,"WEARING")!=null);
             edt(() -> {
                 frame.validate();
                 assertNull(button(frame,"Create Profile"));
-                for (var label:java.util.List.of("Original Look")) {
+                for (var label:java.util.List.of("WEARING")) {
                     var control=button(frame,label);
                     assertEquals(control.getHeight(),control.getVisibleRect().height);
                     assertTrue(control.getWidth()>=control.getFontMetrics(control.getFont()).stringWidth(control.getText()));

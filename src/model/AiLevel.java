@@ -2,7 +2,10 @@ package model;
 
 /** Player control and, for computers, strategy strength. Independent of board difficulty. */
 public enum AiLevel {
-    HUMAN("Player"), EASY("Computer: Easy"), MEDIUM("Computer: Medium"), HARD("Computer: Hard");
+    HUMAN("Player"), EASY("Easy"), MEDIUM("Medium"), HARD("Hard");
+
+    /** The name of the computer player on every screen. The Hebrew name is in HebrewMessages. */
+    public static final String COMPUTER = "Robot Cheetah";
 
     /** Plays for a player who is silent and does not choose a level: neither gives the match away nor wins it for them. */
     public static final AiLevel SUBSTITUTE = MEDIUM;
@@ -10,7 +13,13 @@ public enum AiLevel {
     private final String label;
     AiLevel(String label) { this.label = label; }
     public boolean automated() { return this != HUMAN; }
-    @Override public String toString() { return label; }
+    @Override public String toString() { return label(false); }
+
+    /** Against the cheetah, a computer teammate is not called a cheetah too. */
+    public String label(boolean againstCheetah) {
+        if (!automated()) return label;
+        return againstCheetah ? "Computer: " + label : COMPUTER + " • " + label;
+    }
 
     /** The title behind the name of a player this computer plays for. */
     public String title() {

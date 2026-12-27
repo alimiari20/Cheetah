@@ -35,11 +35,7 @@ final class PlayerMenuPage extends MenuStyle.Page {
         card.add(MenuStyle.button("LUDO X JACKAROO  •  2 VS 2", false,
                 () -> D13Mode.open((GameFrame) SwingUtilities.getWindowAncestor(this))), line);
         card.add(MenuStyle.button("GAME HISTORY", false, history), line);
-        var shop=MenuStyle.button("CHEETAH SHOP", false,
-                () -> ((GameFrame) SwingUtilities.getWindowAncestor(this)).openShop());
-        shop.setIcon(new ShopPage.Paw());
-        shop.setIconTextGap(9);
-        card.add(shop,line);
+        card.add(new ShopButton(() -> ((GameFrame) SwingUtilities.getWindowAncestor(this)).openShop()), line);
         JPanel side = UiKit.transparent(new GridBagLayout());
         GridBagConstraints middle = new GridBagConstraints();
         middle.weightx = 1;
@@ -75,7 +71,7 @@ final class PlayerMenuPage extends MenuStyle.Page {
         return label;
     }
 
-    private static boolean still() {
+    static boolean still() {
         return FamilySettings.reduced || Accessibility.on(Accessibility.Option.REDUCE_MOTION);
     }
 

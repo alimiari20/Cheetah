@@ -77,6 +77,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         void questionAdmin();
         /** The state of the whole question bank, and the two ways from there into the editor. */
         default void questionControl() {}
+        /** The requirements of the SRS with their tests and the results of the last run, read again at every call. */
+        default void requirementsMap() {}
         default void addQuestion(QuestionHealth.Topic topic,Difficulty difficulty) {}
         default void fixQuestion(String questionId) {}
         void saveQuestion(Question question);
@@ -112,7 +114,6 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final GlobalHeader header=new GlobalHeader();
     private final SecurityDashboardPage securityDashboard = new SecurityDashboardPage(this::showMainMenu);
     private final SetupPage setupPage;
-    final PlayerQueue waitingPlayers = new PlayerQueue();
     private final HistoryPage historyPage;
     private final ReplayPage replayPage = new ReplayPage(() -> show("HISTORY"));
     private final QuestionAdminPage adminPage;
@@ -178,6 +179,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JPanel history=new JPanel();
     private final AdminDashboardPage dashboard;
     private final QuestionControlPage controlPage;
+    private final RequirementsMapPage requirementsPage = new RequirementsMapPage(this::showMainMenu, () -> actions.requirementsMap());
     private boolean editingFromControl;          // the editor's back button returns to the control center
     private JMenuItem homeMenuItem;
     private JMenuItem newGameMenuItem;
@@ -202,13 +204,14 @@ public final class GameFrame extends JFrame implements GameObserver {
                 () -> actions.logoutAdmin(), () -> actions.questionAdmin(),
                 () -> actions.history(), () -> actions.editAdminAccount(),
                 () -> actions.showAdminSecurity(), () -> actions.showSecurityDashboard(),
-                () -> actions.questionControl());
+                () -> actions.questionControl(), () -> actions.requirementsMap());
         screens.add(dashboard, "DASHBOARD");
         screens.add(securityDashboard, "SECURITY");
         controlPage = new QuestionControlPage(this::showMainMenu, (topic, level) -> actions.addQuestion(topic, level),
                 question -> actions.fixQuestion(question.id()));
         screens.add(controlPage, "CONTROL");
-        setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);},waitingPlayers);
+        screens.add(requirementsPage, "REQUIREMENTS");
+        setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);});
         screens.add(setupPage,"SETUP");
         screens.add(buildGameScreen(),"GAME");
         historyPage=new HistoryPage(()->{if(actions!=null)actions.showMenu();},()->{if(actions!=null)actions.exportHistory();},
@@ -373,7 +376,6 @@ public final class GameFrame extends JFrame implements GameObserver {
     public void showMainMenu(){show(adminMode ? "DASHBOARD" : "MENU");}
     public void showSetup(){setupPage.setPreviewProvider((diff,colors)->actions.preview(diff,colors));show("SETUP");}
     public void showGame(){show("GAME");}
-    public void setupStarted(List<String> players){waitingPlayers.started(players);}
     public void showHistory(List<HistoryRepository.Entry> entries){showHistory(entries,Set.of());}
     public void showHistory(List<HistoryRepository.Entry> entries,Set<Integer> replayIds){historyPage.setEntries(entries,replayIds);show("HISTORY");}
     public boolean isHistoryVisible(){return "HISTORY".equals(currentScreen);}
@@ -767,7 +769,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         // a single message for the player: what to do now, and how far the dice let them move
         String text; Theme.Tone color;
         if (session.phase() == GameSession.Phase.FINISHED) { text = "Game completed!"; color = ACCENT; }
-        else if (automated) { text = "AI is thinking…"; color = ACCENT; }
+        else if (automated) { text = session.cheetah()==null ? AiLevel.COMPUTER+" is thinking…" : "AI is thinking…"; color = ACCENT; }
         else if (session.phase() == GameSession.Phase.ROLL) { text = "Roll the dice!"; color = ACCENT; }
         else if (session.legalPieceIds().isEmpty()) { text = "No legal moves. Passing the turn…"; color = DANGER; }
         else { text = null; color = SUCCESS; }
@@ -1021,13 +1023,6 @@ public final class GameFrame extends JFrame implements GameObserver {
             for(JButton b:new JButton[]{leave,access,players,resume})b.setPreferredSize(new Dimension(190,48));
             JPanel buttons=UiKit.transparent(new GridLayout(2,2,14,12));
             buttons.add(leave);buttons.add(access);buttons.add(players);buttons.add(resume);
-            JButton queue=Theme.button("Waiting players",false);
-            queue.addActionListener(e->{
-                if(paused && clockSession!=null)
-                    PlayerQueuePanel.manage(GameFrame.this,waitingPlayers,
-                            clockSession.players().stream().map(Player::name).toList());
-            });
-            card.add(queue,BorderLayout.SOUTH);
             card.add(buttons,BorderLayout.CENTER);
             add(card);
         }
@@ -1152,7 +1147,7 @@ public final class GameFrame extends JFrame implements GameObserver {
             boolean active=p==session.current()&&running;
             JPanel target=cardSlot(session.board(),p.color(),i);
             PlayerCard card=new PlayerCard(p,active,running&&!active,
-                    playerControls.getOrDefault(p.color(),AiLevel.HUMAN),seatButton(p,running));
+                    playerControls.getOrDefault(p.color(),AiLevel.HUMAN),session.cheetah()!=null,seatButton(p,running),session.appearance(p.color()));
             if(active && timerSession==session){
                 card.remaining=turnRemaining();
                 activeCard=card;
@@ -1287,19 +1282,24 @@ public final class GameFrame extends JFrame implements GameObserver {
         private final Player player;
         private final boolean active,dimmed;
         private final AiLevel control;
+        private final String controlName;
         private final SeatButton seat;     // may be null
+        private final ShopItem look;       // of the shop; null is the original hero
         private double remaining=-1; // No countdown on inactive cards or automated turns.
 
-        PlayerCard(Player player,boolean active,boolean dimmed,AiLevel control,SeatButton seat){
+        PlayerCard(Player player,boolean active,boolean dimmed,AiLevel control,boolean againstCheetah,SeatButton seat,ShopItem look){
             this.seat=seat;
+            this.look=look;
             if(seat!=null)add(seat);
             this.player=player;
             this.active=active;
             this.dimmed=dimmed;
             this.control=control;
-            int height=seat==null?96:100;                                 // the button needs its own row below the heroes
+            this.controlName=control.label(againstCheetah);
+            int height=seat==null && !computer()?96:100;                   // the button, or the name of the computer, needs its own row below the heroes
             setPreferredSize(new Dimension(234,height));setMaximumSize(new Dimension(236,height));setAlignmentX(LEFT_ALIGNMENT);
         }
+        private boolean computer(){return seat==null && control.automated();}
         private boolean away(){return seat!=null && control.automated();}
         /** The button stands at the foot of the card, so the name and YOUR TURN keep the whole ribbon. */
         private int seatRoom(){return seat==null?0:seat.chipWidth()+8;}
@@ -1320,7 +1320,8 @@ public final class GameFrame extends JFrame implements GameObserver {
                     active?Theme.blend(SURFACE.color(),team,.14f):SURFACE.color());
             if(active && remaining>=0) drawTimerLine(d,team,4,top+2,w-6,h-6);
             // name ribbon
-            int ribbon=seat==null?top:top-3;
+            boolean plain=seat==null && !computer();                                     // nothing below the heroes but the counts
+            int ribbon=plain?top:top-3;
             d.setColor(team);d.fill(new RoundRectangle2D.Double(10,ribbon+8,w-20,24,10,10));
             d.setColor(Theme.teamInk(team));d.setFont(cardFont(13,Font.BOLD));
             String name=player.name();FontMetrics fm=d.getFontMetrics();
@@ -1350,12 +1351,12 @@ public final class GameFrame extends JFrame implements GameObserver {
             // the four heroes
             double slot=(w-20)/4.0;
             for(Piece piece:player.pieces()){
-                double cx=10+slot*(piece.number()+.5), cy=seat==null?top+52:top+50;            // room for the button below
+                double cx=10+slot*(piece.number()+.5), cy=plain?top+52:top+50;                 // room for the row below
                 boolean home=piece.state()==Piece.State.FINISHED, out=piece.state()!=Piece.State.CASTLE;
                 // draw the hero on its own small image first, so a pale hero fades evenly
                 java.awt.image.BufferedImage img=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
                 Graphics2D h2=img.createGraphics();
-                BoardPanel.paintHero(h2,piece.number(),team,32,32,28,false);
+                BoardPanel.paintDressed(h2,piece.number(),team,32,32,28,false,1,look);
                 h2.dispose();
                 Composite old=d.getComposite();
                 if(out) d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,.3f*light));    // left the castle: shown switched off
@@ -1364,14 +1365,20 @@ public final class GameFrame extends JFrame implements GameObserver {
                 if(home){d.setColor(ACCENT.color());d.setFont(cardFont(15,Font.BOLD));d.drawString("★",(int)cx-6,(int)cy+6);}
             }
             // counts
-            d.setFont(cardFont(10,Font.BOLD));d.setColor(MUTED.color());
+            d.setColor(MUTED.color());
             String counts=player.finishedCount()+"/4 HOME   •   "+player.castleCount()+" IN CASTLE";
             counts=Messages.get(counts);
-            if(seat==null)counts=Messages.get(control.toString())+"  ·  "+counts;           // the button already says who is human
             int room=w-seatRoom();
-            for(float size=10;d.getFontMetrics().stringWidth(counts)>room-12 && size>7;size-=.5f) d.setFont(cardFont(size,Font.BOLD));   // bigger text: still one line
-            d.drawString(counts,(room-d.getFontMetrics().stringWidth(counts))/2,top+h-9);
+            if(computer()){                                                              // its long name has a line of its own
+                drawLine(d,Messages.get(controlName),room,top+h-18);
+                drawLine(d,counts,room,top+h-7);
+            }else drawLine(d,plain?Messages.get(controlName)+"  ·  "+counts:counts,room,top+h-9);   // the button already says who is human
             d.dispose();
+        }
+        private static void drawLine(Graphics2D d,String text,int room,int y){
+            d.setFont(cardFont(10,Font.BOLD));
+            for(float size=10;d.getFontMetrics().stringWidth(text)>room-12 && size>7;size-=.5f) d.setFont(cardFont(size,Font.BOLD));   // bigger text: still one line
+            d.drawString(text,(room-d.getFontMetrics().stringWidth(text))/2,y);
         }
         /** The time line: starts full around the card at the top centre and shrinks clockwise; red in the last 10 seconds. */
         private void drawTimerLine(Graphics2D d,Color team,double x,double y,double w,double h){
@@ -1600,7 +1607,7 @@ public final class GameFrame extends JFrame implements GameObserver {
           "Medium: regular die × (boost − 1). Hard: regular die × (UltraBoost − 1).\n\n"+
           "Protected star squares prevent captures. Double blocks stop opponent pieces from passing.\n\n"+
           "Question squares ask a question and move you forward/backward. Surprise squares have random effects.\n\n"+
-          "Each human turn has "+TURN_SECONDS+" seconds (the line around your card). "+
+          "You have "+TURN_SECONDS+" seconds for each turn (the line around your card). "+
           "If time runs out before you roll, your turn is skipped, except that a required surprise UltraBoost roll happens automatically. "+
           "If time runs out after you roll and a legal move is available, the game makes one for you. "+
           "If there is no legal move, the game skips the move and gives you any extra roll you earned.\n\n"+
@@ -1688,5 +1695,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         if (!adminMode) return;
         securityDashboard.setSnapshot(snapshot);
         show("SECURITY");
+    }
+
+    public void showRequirementsMap(model.RequirementsMap map) {
+        if (!adminMode) return;
+        requirementsPage.show(map);
+        show("REQUIREMENTS");
     }
 }

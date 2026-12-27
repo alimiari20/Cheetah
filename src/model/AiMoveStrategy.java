@@ -63,7 +63,7 @@ public interface AiMoveStrategy {
             case EASY -> (engine, game, random) -> randomChoice(game.legalPieceIds(), random);
             case MEDIUM -> (engine, game, random) -> best(engine, game, false);
             case HARD -> (engine, game, random) -> best(engine, game, true);
-            case HUMAN -> throw new IllegalArgumentException("A human has no AI strategy");
+            case HUMAN -> throw new IllegalArgumentException("A player has no AI strategy");
         };
     }
 

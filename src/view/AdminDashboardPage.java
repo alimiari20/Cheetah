@@ -11,7 +11,7 @@ final class AdminDashboardPage extends MenuStyle.Page {
     private final JLabel emailStatus = MenuStyle.label("ACCOUNT EMAIL", 12, Font.BOLD, ACCENT);
 
     AdminDashboardPage(Runnable logout, Runnable questions, Runnable history,
-                       Runnable account, Runnable security, Runnable audit, Runnable control) {
+                       Runnable account, Runnable security, Runnable audit, Runnable control, Runnable requirements) {
         super(new BorderLayout(0, 24));
         setBorder(new EmptyBorder(24, 34, 24, 34));
         JPanel top = UiKit.transparent(new BorderLayout(12, 0));
@@ -32,6 +32,9 @@ final class AdminDashboardPage extends MenuStyle.Page {
         tools.add(MenuStyle.button("SECURITY DASHBOARD", "Review administrator sign-in activity", false, audit));
         tools.setMaximumSize(new Dimension(Integer.MAX_VALUE, tools.getPreferredSize().height));
         MenuStyle.addLine(workspace, tools, 16);
+        JButton map = MenuStyle.button("REQUIREMENTS MAP", "See which tests check every requirement and whether they passed", false, requirements);
+        map.setMaximumSize(new Dimension(Integer.MAX_VALUE, map.getPreferredSize().height));
+        MenuStyle.addLine(workspace, map, 12);
 
         JPanel center = UiKit.transparent(new GridBagLayout());
         GridBagConstraints c = new GridBagConstraints();

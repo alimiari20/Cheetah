@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class BonusWorkflowTest {
     @org.junit.jupiter.api.Test
-    void teamStartConsumesOnlyConfirmedNamesAndRematchResetsRotation(@TempDir Path home) throws Exception {
+    void teamRematchKeepsTheSeatsAndResetsRotation(@TempDir Path home) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         String prior=System.getProperty("user.home");
         try {
@@ -28,11 +28,9 @@ class BonusWorkflowTest {
             SwingUtilities.invokeAndWait(()->{
                 Theme.install();
                 var frame=new GameFrame();
-                var setup=new D13MatchSetup(frame.waitingPlayers);
+                var setup=new D13MatchSetup();
                 setup.fields[0].setText("Ada");
                 setup.teamFields[0].setText("Blue sky");
-                frame.waitingPlayers.add("Ada",List.of());
-                frame.waitingPlayers.add("Noa",List.of());
                 var first=new TeamMatch(setup.names(),setup.colors(),setup.membership(),setup.controls(),setup.teamNames());
                 var bank=new QuestionBank(new Random(42));
                 bank.next(Difficulty.EASY);
@@ -41,7 +39,6 @@ class BonusWorkflowTest {
                     frame.setVisible(true);
                     mode.start(false);
                     awaitSave(mode);
-                    assertEquals(List.of("Noa"),frame.waitingPlayers.snapshot());
                     var restart=D13Mode.class.getDeclaredMethod("newMatch");
                     restart.setAccessible(true);
                     restart.invoke(mode);
@@ -60,7 +57,6 @@ class BonusWorkflowTest {
                         assertEquals(first.membership,restored.membership);
                         assertEquals(first.controls,restored.controls);
                     }
-                    assertEquals(List.of("Noa"),frame.waitingPlayers.snapshot());
                 } catch(Exception failure){throw new AssertionError(failure);}
                 finally {mode.close();frame.dispose();}
             });
@@ -79,7 +75,7 @@ class BonusWorkflowTest {
     }
 
     @ParameterizedTest @ValueSource(booleans={false,true})
-    void queueConfirmationCancellationAndStart(boolean hebrew,@TempDir Path home) throws Exception {
+    void privacySurvivesACancelledRollAndStart(boolean hebrew,@TempDir Path home) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(()->{
             Theme.install();
@@ -99,12 +95,10 @@ class BonusWorkflowTest {
                 controller.newGame();
                 var setup=find(frame,SetupPage.class).get(0);
                 var privacy=find(setup,JCheckBox.class).stream().filter(b->Messages.get(
-                        "Privacy mode: hide my answer until confirmation").equals(
+                        "Privacy mode: hide question until ready").equals(
                                 b.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
                 assertTrue(privacy.isSelected());
                 assertNotNull(privacy.getAccessibleContext().getAccessibleDescription());
-                var queue=frame.waitingPlayers;
-                String name=hebrew?"נועה":"Ada";
                 int[] step={0};
                 long deadline=System.nanoTime()+15_000_000_000L;
                 driver.setCoalesce(false);
@@ -115,31 +109,10 @@ class BonusWorkflowTest {
                         if(problem.get()!=null || System.nanoTime()>deadline)fail("Unexpected modal at "+step[0]);
                         switch(step[0]){
                             case 0 -> {
-                                var panel=find(dialog,PlayerQueuePanel.class).get(0);
-                                var input=find(panel,JTextField.class).get(0);
-                                input.setText(name);
-                                button(panel,"Add player").doClick(0);
-                                assertEquals(List.of(name),queue.snapshot());
-                                step[0]++;
-                                button(panel,"Use seat").doClick(0);
-                            }
-                            case 1,3 -> {
-                                step[0]++;
-                                button(dialog,"Yes").doClick(0);
-                            }
-                            case 2 -> {
                                 step[0]++;
                                 dialog.goBack();
                             }
-                            case 4 -> {
-                                step[0]++;
-                                dialog.goBack();
-                            }
-                            case 5 -> {
-                                step[0]++;
-                                button(dialog,"Yes").doClick(0);
-                            }
-                            case 6 -> {
+                            case 1 -> {
                                 var roll=dialog.getRootPane().getActionMap().get("rollDie");
                                 assertNotNull(roll);
                                 roll.actionPerformed(new java.awt.event.ActionEvent(dialog,0,"ENTER"));
@@ -152,21 +125,14 @@ class BonusWorkflowTest {
                     }
                 });
                 driver.start();
-                button(setup,"Waiting players").doClick(0);
-                if(problem.get()!=null)throw new AssertionError(problem.get());
-                assertEquals(3,step[0]);
-                assertEquals(name,find(setup,JTextField.class).get(0).getText());
                 var proceed=button(setup,"PROCEED TO FIRST PLAYER ROLL   →");
                 proceed.doClick(0);
                 if(problem.get()!=null)throw new AssertionError(problem.get());
-                assertEquals(5,step[0]);
+                assertEquals(1,step[0]);
                 assertFalse(frame.isGameVisible());
-                assertEquals(List.of(name),queue.snapshot());
                 proceed.doClick(0);
                 if(problem.get()!=null)throw new AssertionError(problem.get());
-                assertEquals(6,step[0]);
                 assertTrue(frame.isGameVisible());
-                assertTrue(queue.snapshot().isEmpty());
                 assertTrue(FamilySettings.privateAnswers);
             } finally {
                 driver.stop();
