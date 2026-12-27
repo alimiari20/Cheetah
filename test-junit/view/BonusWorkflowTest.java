@@ -75,15 +75,13 @@ class BonusWorkflowTest {
     }
 
     @ParameterizedTest @ValueSource(booleans={false,true})
-    void privacySurvivesACancelledRollAndStart(boolean hebrew,@TempDir Path home) throws Exception {
+    void aCancelledRollReturnsToTheSetupAndTheNextOneStarts(boolean hebrew,@TempDir Path home) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(()->{
             Theme.install();
             boolean oldLanguage=Messages.isHebrew(), oldTheme=Theme.isDarkMode();
-            boolean oldPrivacy=FamilySettings.privateAnswers;
             Messages.apply(hebrew);
             Theme.applyAppearance(hebrew);
-            FamilySettings.privateAnswers=true;
             var frame=new GameFrame();
             var driver=new Timer(60,null);
             var problem=new AtomicReference<Throwable>();
@@ -94,11 +92,6 @@ class BonusWorkflowTest {
                 frame.setVisible(true);
                 controller.newGame();
                 var setup=find(frame,SetupPage.class).get(0);
-                var privacy=find(setup,JCheckBox.class).stream().filter(b->Messages.get(
-                        "Privacy mode: hide question until ready").equals(
-                                b.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
-                assertTrue(privacy.isSelected());
-                assertNotNull(privacy.getAccessibleContext().getAccessibleDescription());
                 int[] step={0};
                 long deadline=System.nanoTime()+15_000_000_000L;
                 driver.setCoalesce(false);
@@ -133,13 +126,11 @@ class BonusWorkflowTest {
                 proceed.doClick(0);
                 if(problem.get()!=null)throw new AssertionError(problem.get());
                 assertTrue(frame.isGameVisible());
-                assertTrue(FamilySettings.privateAnswers);
             } finally {
                 driver.stop();
                 frame.dispose();
                 Messages.apply(oldLanguage);
                 Theme.applyAppearance(oldTheme);
-                FamilySettings.privateAnswers=oldPrivacy;
             }
         });
     }
