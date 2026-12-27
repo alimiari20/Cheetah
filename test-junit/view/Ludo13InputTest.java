@@ -229,6 +229,8 @@ class Ludo13InputTest {
                 return null;
             });
             click(mode().confirmButton());
+            player.await("the end of the action or a question", () -> page().roll.isEnabled() || questionOpen());
+            if (questionOpen()) answerQuestion();                 // the die is random, so a hero may land on a star
             player.await("the end of the action", () -> page().roll.isEnabled());
         }
     }
@@ -400,6 +402,14 @@ class Ludo13InputTest {
     private void pointAt(String hero) throws Exception { mouse(page().board, ScreenPlayer.get(() -> centre(page().board, hero)), false); }
     private void clickHero(String hero) throws Exception { mouse(page().board, ScreenPlayer.get(() -> centre(page().board, hero)), true); }
     private void click(JComponent button) throws Exception { mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2), true); }
+
+    private boolean questionOpen() throws Exception { return !player.shown(JRadioButton.class).isEmpty(); }
+
+    private void answerQuestion() throws Exception {
+        ScreenPlayer.get(() -> { ScreenPlayer.all(player.front(), JRadioButton.class).get(0).setSelected(true); return null; });
+        player.press("CHECK ANSWER");
+        player.press("OK");
+    }
 
     private void clickButton(String text) throws Exception {
         var found = new AbstractButton[1];

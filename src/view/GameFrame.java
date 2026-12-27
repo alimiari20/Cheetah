@@ -77,6 +77,8 @@ public final class GameFrame extends JFrame implements GameObserver {
         void questionAdmin();
         /** The state of the whole question bank, and the two ways from there into the editor. */
         default void questionControl() {}
+        /** The requirements of the SRS with their tests and the results of the last run, read again at every call. */
+        default void requirementsMap() {}
         default void addQuestion(QuestionHealth.Topic topic,Difficulty difficulty) {}
         default void fixQuestion(String questionId) {}
         void saveQuestion(Question question);
@@ -178,6 +180,7 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final JPanel history=new JPanel();
     private final AdminDashboardPage dashboard;
     private final QuestionControlPage controlPage;
+    private final RequirementsMapPage requirementsPage = new RequirementsMapPage(this::showMainMenu, () -> actions.requirementsMap());
     private boolean editingFromControl;          // the editor's back button returns to the control center
     private JMenuItem homeMenuItem;
     private JMenuItem newGameMenuItem;
@@ -202,12 +205,13 @@ public final class GameFrame extends JFrame implements GameObserver {
                 () -> actions.logoutAdmin(), () -> actions.questionAdmin(),
                 () -> actions.history(), () -> actions.editAdminAccount(),
                 () -> actions.showAdminSecurity(), () -> actions.showSecurityDashboard(),
-                () -> actions.questionControl());
+                () -> actions.questionControl(), () -> actions.requirementsMap());
         screens.add(dashboard, "DASHBOARD");
         screens.add(securityDashboard, "SECURITY");
         controlPage = new QuestionControlPage(this::showMainMenu, (topic, level) -> actions.addQuestion(topic, level),
                 question -> actions.fixQuestion(question.id()));
         screens.add(controlPage, "CONTROL");
+        screens.add(requirementsPage, "REQUIREMENTS");
         setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);},waitingPlayers);
         screens.add(setupPage,"SETUP");
         screens.add(buildGameScreen(),"GAME");
@@ -1688,5 +1692,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         if (!adminMode) return;
         securityDashboard.setSnapshot(snapshot);
         show("SECURITY");
+    }
+
+    public void showRequirementsMap(model.RequirementsMap map) {
+        if (!adminMode) return;
+        requirementsPage.show(map);
+        show("REQUIREMENTS");
     }
 }

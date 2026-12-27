@@ -633,6 +633,18 @@ view.setOpponentSelectionIds(Set.of());
         });
     }
 
+    @Override
+    public void requirementsMap() {
+        tryAction(() -> {
+            requireAdmin();
+            try {
+                view.showRequirementsMap(RequirementsMap.load(java.nio.file.Path.of("")));
+            } catch (IOException ex) {
+                view.showInfo("Requirements Map", "The test results could not be read.");
+            }
+        });
+    }
+
     private void requireAdmin() {
         adminSession.requireAuthenticated();
     }
