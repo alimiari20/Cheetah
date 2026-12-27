@@ -24,6 +24,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import security.AdminAuthService;
 
 /** The administrator at the real requirements map: the way in, a requirement, its tests, and the results. */
@@ -56,7 +58,7 @@ class RequirementsMapScreenTest {
 
     @AfterEach
     void closeTheGame() throws Exception {
-        ScreenPlayer.get(() -> { Messages.apply(false); return null; });
+        ScreenPlayer.get(() -> { Messages.apply(false); Accessibility.reset(); return null; });
         if (player != null) player.close();
     }
 
@@ -125,8 +127,9 @@ class RequirementsMapScreenTest {
     }
 
     // RM-06
-    @Test
-    void inTheSmallestWindowEveryCellKeepsItsSize() throws Exception {
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void inTheSmallestWindowEveryCellKeepsItsSize(boolean wideFont) throws Exception {
+        ScreenPlayer.get(() -> { Accessibility.set(Accessibility.Option.READABLE_FONT, wideFont); return null; });
         ScreenPlayer.get(() -> { player.frame.setSize(player.frame.getMinimumSize()); player.frame.validate(); return null; });
         for (var cell : ScreenPlayer.get(() -> cells(""))) {
             assertTrue(cell.getHeight() >= 30 && cell.getWidth() >= 20, cell.getToolTipText() + " " + cell.getSize());
