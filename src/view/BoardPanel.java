@@ -1334,10 +1334,14 @@ private void drawCastles(Graphics2D d, Board board,
         if(w<=0 || h<=0) return;
         double rugW=w-s*.3, rugH=h-s*.3, left=yard[0]+yard[2]/2-rugW/2, top=yard[1]+yard[3]/2-rugH/2;
         Shape rug=new RoundRectangle2D.Double(left,top,rugW,rugH,s*.5,s*.5);
+        Color cloth=Theme.isDeluxe()?Theme.blend(team,floor(),Theme.isDarkMode()?.78f:.76f):Theme.blend(team,Color.WHITE,.90f);
         Graphics2D g=(Graphics2D)d.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(Theme.isDeluxe()?Theme.blend(team,floor(),Theme.isDarkMode()?.78f:.76f):Theme.blend(team,Color.WHITE,.90f));
-        g.fill(rug);
+        Rectangle bounds=rug.getBounds();
+        KeptPicture.paint(g,bounds,List.of("rug",left-bounds.x,top-bounds.y,rugW,rugH,cloth),picture->{
+            picture.setColor(cloth);
+            picture.fill(rug);
+        });
         g.dispose();
     }
     static double[] yardSpot(double[] a,int number) {

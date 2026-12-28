@@ -181,7 +181,7 @@ public final class HistoryPage extends UiKit.GradientPage {
         double seconds=(System.nanoTime()-openedAt)/1e9;
         if(seconds>3 && motion.getDelay()<66)motion.setDelay(66);   // afterwards only small slow movements are left
         counters.advance(seconds);table.advance(seconds);
-        if(SoftUi.still()||!isShowing())return;
+        if(SoftUi.still()||!isShowing()||SoftUi.resting(this))return;
         drift=seconds*1.6;
         repaint(Savanna.cloudArea(getWidth(),getHeight()));
     }

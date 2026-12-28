@@ -558,10 +558,16 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     private static final String[] HERO_NAMES={"Knight","Wizard","Archer","Lancer"};
     private static final java.util.regex.Pattern EVENT=java.util.regex.Pattern.compile("#(\\d+)\\s+(.*)");
-    /** Rebuilds the move history: a small "TURN n" header for each turn and one clear line per event. */
+    /** The match, the events and the look for which the move history was built last. */
+    private GameSession historySession;
+    private List<Object> historyShown=List.of();
+    /** Rebuilds the move history if it changed: a small "TURN n" header for each turn and one clear line per event. */
     private void updateHistory(GameSession session){
-        history.removeAll();
         List<String> events=session.events();
+        List<Object> shown=List.of(List.copyOf(events),Messages.isHebrew(),Theme.isDarkMode(),Theme.isSunset(),Accessibility.key());
+        if(session==historySession && shown.equals(historyShown))return;
+        historySession=session;historyShown=shown;
+        history.removeAll();
         String lastTurn=null;
         for(int i=events.size()-1;i>=0;i--){
             java.util.regex.Matcher m=EVENT.matcher(events.get(i));

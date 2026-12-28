@@ -5,6 +5,7 @@ import java.awt.*;
 import java.awt.font.GlyphVector;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 
 /** The name of the game in big letters with a dark outline; it follows the language and the width of the page. */
 final class GameTitle extends JPanel {
@@ -65,7 +66,10 @@ final class GameTitle extends JPanel {
     @Override protected void paintComponent(Graphics graphics) {
         Graphics2D g = MenuStyle.smooth(graphics);
         double size = letterSize();
-        paint(g, text(), size, size * .12, size * .9);
+        String text = text();
+        KeptPicture.paint(g, new Rectangle(getSize()),
+                List.of(text, size, Theme.Tone.OUTLINE.color(), Theme.Tone.ON_SCENE.color()),
+                picture -> paint(picture, text, size, size * .12, size * .9));
         g.dispose();
     }
 }

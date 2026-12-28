@@ -300,8 +300,10 @@ final class ShopArt {
         }
         g.dispose();
         g = MenuStyle.smooth(graphics);
-        corners(g, w, h, 28);
-        round(g, 1.5, 1.5, w - 3, h - 3, 26, null, INK, 3);
+        KeptPicture.paint(g, new Rectangle(w, h), List.of("shop card", panel(), INK), picture -> {
+            corners(picture, w, h, 28);
+            round(picture, 1.5, 1.5, w - 3, h - 3, 26, null, INK, 3);
+        });
         g.dispose();
     }
 
@@ -407,9 +409,11 @@ final class ShopArt {
         if (motion.words() != null) speech(g, motion, wide, floor - 172, speech);
         g.dispose();
         g = MenuStyle.smooth(graphics);
-        corners(g, w, h, 32);
-        round(g, 2.5, 2.5, w - 5, h - 5, 29, null, INK, 5);
-        round(g, 1, 1, w - 2, h - 2, 32, null, new Color(0x8fd4ff), 2);
+        KeptPicture.paint(g, new Rectangle(w, h), List.of("shop room", panel(), INK), picture -> {
+            corners(picture, w, h, 32);
+            round(picture, 2.5, 2.5, w - 5, h - 5, 29, null, INK, 5);
+            round(picture, 1, 1, w - 2, h - 2, 32, null, new Color(0x8fd4ff), 2);
+        });
         g.dispose();
     }
 

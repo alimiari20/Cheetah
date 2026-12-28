@@ -99,6 +99,7 @@ final class ShopPage extends JPanel {
 
     private void advance() {
         if (motion.paid()) receive();
+        if (SoftUi.away()) return;
         boolean speaking=motion.words()!=null;
         if (motion.still() && !speaking && !spoken) return;
         spoken=speaking;                                           // one more picture after the last word
