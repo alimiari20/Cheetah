@@ -1,0 +1,21 @@
+# term | meaning | topic | Hebrew term | Hebrew meaning
+Regression testing | Checking that a change did not break code that used to work | Testing | בדיקות רגרסיה | לוודא ששינוי לא קלקל קוד שעבד קודם
+Unit testing | Trying one class or method on its own, apart from the rest | Testing | בדיקות יחידה | הרצה של מחלקה או מתודה אחת בנפרד מכל השאר
+Stress testing | Overloading the system on purpose to see how it fails | Testing | בדיקות עומס | העמסת יתר מכוונת כדי לראות איך המערכת נכשלת
+Acceptance testing | The customer decides whether the product is ready to be used | Testing | בדיקות קבלה | הלקוח מחליט אם המוצר מוכן לשימוש
+Beta testing | Users try an early version at their own place and report problems | Testing | בדיקות בטא | משתמשים מנסים גרסה מוקדמת אצלם ומדווחים על בעיות
+Driver | Temporary code that calls the part under test and gives it input | Testing | דרייבר | קוד זמני שקורא לחלק הנבדק ומספק לו קלט
+Stub | A simple stand-in for a part that is called but not written yet | Testing | סטאב | תחליף פשוט לחלק שקוראים לו אך עדיין לא נכתב
+Test-driven development | Writing a small failing check first and only then the code | Testing | פיתוח מונחה בדיקות | כותבים קודם בדיקה קטנה שנכשלת ורק אז את הקוד
+Corrective maintenance | Repairing faults that were found in the released product | Maintenance | תחזוקה מתקנת | תיקון תקלות שהתגלו במוצר ששוחרר
+Adaptive maintenance | Changing the product to fit a new platform or environment | Maintenance | תחזוקה מסתגלת | התאמת המוצר לפלטפורמה או לסביבה חדשה
+Perfective maintenance | Adding features that the users have asked for | Maintenance | תחזוקה משפרת | הוספת יכולות חדשות שהמשתמשים ביקשו
+Preventive maintenance | Fixing weak spots early, while they still cause no failure | Maintenance | תחזוקה מונעת | טיפול בנקודות חלשות מוקדם, לפני שהן גורמות לכשל
+Legacy system | An old product that is still needed but uses outdated technology | Maintenance | מערכת מורשת | מוצר ישן שעדיין נחוץ אך בנוי בטכנולוגיה מיושנת
+Refactoring | Improving the inner structure of code without changing its behavior | Maintenance | ריפקטורינג | שיפור המבנה הפנימי של הקוד בלי לשנות את התנהגותו
+Reverse engineering | Recovering the design of a program from its source code | Maintenance | הנדסה לאחור | שחזור העיצוב של תוכנית מתוך קוד המקור שלה
+Version management | Keeping track of every edition of a file and who changed it | Software process | ניהול גרסאות | מעקב אחרי כל מהדורה של קובץ ומי שינה אותו
+System building | Compiling and linking all the parts into one runnable program | Software process | בניית מערכת | הידור וקישור של כל החלקים לתוכנית אחת שניתן להריץ
+Change management | Deciding which requested modifications are worth making | Software process | ניהול שינויים | החלטה אילו עדכונים מבוקשים כדאי לבצע
+Release management | Preparing the edition that goes out to customers | Software process | ניהול שחרורים | הכנת המהדורה שיוצאת אל הלקוחות
+Branching | Starting a separate line of work from an existing version | Software process | הסתעפות | פתיחת קו עבודה נפרד מתוך גרסה קיימת
