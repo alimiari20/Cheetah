@@ -44,8 +44,15 @@ public final class UiKit {
     }
     /** The frame of every card and button: a dark outline, a coloured edge and the fill, as thick as pixel art. */
     static void frame(Graphics2D g,double x,double y,double w,double h,double arc,double edge,Color border,Color fill){
+        Color outline=OUTLINE.color();
+        var bounds=new RoundRectangle2D.Double(x,y,Math.max(0,w),Math.max(0,h),arc,arc).getBounds();
+        KeptPicture.paint(g,bounds,java.util.List.of("frame",x-bounds.x,y-bounds.y,w,h,arc,edge,outline,border,fill),
+                picture->drawFrame(picture,x,y,w,h,arc,edge,outline,border,fill));
+        g.setColor(fill);                                                 // as after a direct drawing
+    }
+    private static void drawFrame(Graphics2D g,double x,double y,double w,double h,double arc,double edge,Color outline,Color border,Color fill){
         double[] inset={0,2,2+edge};
-        Color[] color={OUTLINE.color(),border,fill};
+        Color[] color={outline,border,fill};
         for(int i=0;i<3;i++){
             double in=inset[i], corner=Math.max(2,arc-in);
             g.setColor(color[i]);g.fill(new RoundRectangle2D.Double(x+in,y+in,w-2*in,h-2*in,corner,corner));

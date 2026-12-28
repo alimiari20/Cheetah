@@ -81,7 +81,7 @@ final class PlayerMenuPage extends MenuStyle.Page {
     /** How long the usual menu stands between two showings of the story, in milliseconds. */
     static final int REST = 8000;
     private final HeroArtwork artwork = new HeroArtwork();
-    private final Timer story = new Timer(33, event -> tellStory());
+    private final Timer story = new Timer(50, event -> tellStory());   // 20 frames a second
     private long storyAt;
     private boolean telling;
 
@@ -105,15 +105,16 @@ final class PlayerMenuPage extends MenuStyle.Page {
     private void tellStory() {
         long age = storyAge();
         if (age < 0 && !telling) return;
+        boolean before = telling;
         telling = age >= 0;
         artwork.show(telling ? 1 - CheetahStory.seen(age) : 1);
         drift = drift();
-        repaint();
+        if (!SoftUi.resting(this) || telling != before) repaint();         // its time goes on, so it stays with its music
     }
 
     /** The clouds pass slowly behind the title; only their strip of the page is painted again. */
     private void moveClouds() {
-        if (still() || telling) return;
+        if (still() || telling || SoftUi.resting(this)) return;
         drift = drift();
         repaint(Savanna.cloudArea(getWidth(), getHeight()));
     }
@@ -156,7 +157,7 @@ final class PlayerMenuPage extends MenuStyle.Page {
         private long start;
         /** 0 while the story plays: its own cheetah and heroes are on the page then. */
         private double shown = 1;
-        private final Timer motion = new Timer(66, event -> { if (!still() && shown >= 1) repaintHeroes(); });   // 15 frames a second
+        private final Timer motion = new Timer(66, event -> { if (!still() && shown >= 1 && !SoftUi.resting(this)) repaintHeroes(); });   // 15 frames a second
 
         HeroArtwork() {
             setPreferredSize(new Dimension(420, 200));

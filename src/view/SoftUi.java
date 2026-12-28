@@ -22,6 +22,15 @@ final class SoftUi {
         return FamilySettings.reduced || Accessibility.on(Accessibility.Option.REDUCE_MOTION);
     }
 
+    /** The player is in another program: nothing has to move behind it. */
+    static boolean away() { return KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow() == null; }
+
+    /** The window of this page is behind another program, or behind a dialog of the game. */
+    static boolean resting(Component page) {
+        Window window = SwingUtilities.getWindowAncestor(page);
+        return window != null && !window.isActive();
+    }
+
     static Color fade(Color color, double alpha) {
         return new Color(color.getRed(), color.getGreen(), color.getBlue(), (int) Math.round(color.getAlpha() * part(alpha)));
     }
