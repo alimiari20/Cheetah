@@ -13,6 +13,11 @@ class ShopStoreTest {
     DatabaseManager db;
     ProfileStore store;
     UUID id;
+    private PlayerProfile purchase(UUID player,ShopItem item) throws Exception {
+        char[] pin="0172".toCharArray();
+        return store.buy(player,item,pin,player!=null && store.hasPin(player)?null:pin.clone()).player();
+    }
+
     @BeforeEach void open() throws Exception {
         db = new DatabaseManager(dir);
         store = new ProfileStore(db);
@@ -29,7 +34,7 @@ class ShopStoreTest {
     }
     @Test void resolvingSetupNamesReusesOwnershipAndRollsBackTheEntireBatch() throws Exception {
         grant(75);
-        store.buy(id,EARS);
+        purchase(id,EARS);
         var before=store.wear(id,EARS);
         var resolved=store.resolveNames(List.of(" alex ","Robin"));
         assertEquals(before,resolved.get(0));
@@ -46,13 +51,13 @@ class ShopStoreTest {
 
     @Test void exactAndDuplicate() throws Exception {
         assertThrows(DatabaseException.class, () -> store.create(" alex "));
-        assertTrue(store.buy(id,EARS).owned().isEmpty());
+        assertTrue(purchase(id,EARS).owned().isEmpty());
         assertNull(store.wear(id,EARS).equipped());
         grant(25);
-        assertEquals(0,store.buy(id,EARS).paws());
+        assertEquals(0,purchase(id,EARS).paws());
         grant(40);
-        assertEquals(40,store.buy(id,EARS).paws());
-        assertEquals(40,store.buy(id,CAPE).paws());
+        assertEquals(40,purchase(id,EARS).paws());
+        assertEquals(40,purchase(id,CAPE).paws());
         store.wear(id,EARS);
         assertEquals(EARS,reopen().equipped());
         assertNull(store.wear(id,null).equipped());
@@ -81,8 +86,8 @@ class ShopStoreTest {
         grant(100);
         var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
-            var a = pool.submit(() -> store.buy(id,EARS));
-            var b = pool.submit(() -> store.buy(id,EARS));
+            var a = pool.submit(() -> purchase(id,EARS));
+            var b = pool.submit(() -> purchase(id,EARS));
             a.get(); b.get();
             assertEquals(75,reopen().paws());
         } finally { pool.shutdownNow(); }
@@ -95,7 +100,7 @@ class ShopStoreTest {
         sql("INSERT INTO owned_cosmetics SELECT id,'CROWN' FROM player_profiles");
         sql("UPDATE player_profiles SET equipped='CROWN'");
         assertEquals(CROWN,reopen().equipped());
-        assertEquals(85,store.buy(id,CROWN).paws());
+        assertEquals(85,purchase(id,CROWN).paws());
         var other=store.create("Robin");
         assertThrows(DatabaseException.class,()->store.create(" robin "));
         store.used(List.of(id,other.id()));
@@ -109,9 +114,9 @@ class ShopStoreTest {
 
     @Test void invalidRequestsAndNamesLeaveStateIntact() throws Exception {
         var before = store.profiles();
-        assertThrows(DatabaseException.class, () -> store.buy(UUID.randomUUID(),EARS));
-        assertThrows(IllegalArgumentException.class, () -> store.buy(null,EARS));
-        assertThrows(IllegalArgumentException.class, () -> store.buy(id,null));
+        assertThrows(DatabaseException.class, () -> purchase(UUID.randomUUID(),EARS));
+        assertThrows(IllegalArgumentException.class, () -> purchase(null,EARS));
+        assertThrows(IllegalArgumentException.class, () -> purchase(id,null));
         assertThrows(IllegalArgumentException.class, () -> store.wear(null,HAT));
         assertThrows(IllegalArgumentException.class, () -> ShopItem.valueOf("INVALID"));
         assertThrows(DatabaseException.class, () -> sql("UPDATE player_profiles SET paws=-1"));
@@ -129,7 +134,7 @@ class ShopStoreTest {
         assertThrows(DatabaseException.class, () -> store.create("CAFE\u0301"));
         var other=store.create("לאנה 🐾");
         grant(50);
-        store.buy(id,EARS);
+        purchase(id,EARS);
         store.wear(id,EARS);
         assertTrue(store.profiles().containsAll(List.of(first,other)));
         assertEquals(24,store.create("x".repeat(24)).name().length());
@@ -141,14 +146,15 @@ class ShopStoreTest {
         assertThrows(DatabaseException.class, () -> rewards.prepare(UUID.randomUUID(),"overflow",Map.of(id,5L)));
         assertThrows(DatabaseException.class, () -> rewards.prepare(UUID.randomUUID(),"negative",Map.of(id,-1L)));
         assertEquals(Long.MAX_VALUE,reopen().paws());
-        assertEquals(Long.MAX_VALUE-25,store.buy(id,EARS).paws());
+        assertEquals(Long.MAX_VALUE-25,purchase(id,EARS).paws());
         rewards.recover(List.of("overflow"));
         assertEquals(Long.MAX_VALUE-25,reopen().paws());
     }
     @Test void failedPurchaseRollsBackDebit() throws Exception {
         grant(100);
         sql("CREATE TRIGGER fail BEFORE INSERT ON owned_cosmetics BEGIN SELECT RAISE(ABORT,'test'); END");
-        assertThrows(DatabaseException.class, () -> store.buy(id,EARS));
+        assertThrows(DatabaseException.class, () -> purchase(id,EARS));
+        assertFalse(store.hasPin(id));
         assertEquals(100,reopen().paws());
         assertTrue(reopen().owned().isEmpty());
     }
@@ -173,6 +179,7 @@ class ShopStoreTest {
         sql("DROP TABLE match_rewards");
         sql("DROP TABLE shop_matches");
         sql("DROP TABLE shop_recent");
+        sql("DROP TABLE shop_pin_credentials");
         sql("DROP TABLE owned_cosmetics");
         sql("DROP TABLE player_profiles");
         var upgraded = new DatabaseManager(dir);
@@ -211,7 +218,7 @@ class ShopStoreTest {
             var calls=new ArrayList<java.util.concurrent.Future<PlayerProfile>>();
             for (int i=0;i<20;i++) {
                 var item=i%2==0 ? EARS : HAT;
-                calls.add(pool.submit(() -> store.buy(id,item)));
+                calls.add(pool.submit(() -> purchase(id,item)));
             }
             for (var call:calls) call.get();
             var p=reopen();
@@ -225,7 +232,7 @@ class ShopStoreTest {
         var questions = new QuestionRepository(dir.resolve("questions.xlsx"));
         var bank = questions.list();
         grant(100);
-        store.buy(id,EARS);
+        purchase(id,EARS);
         store.wear(id,EARS);
         var copy = DatabaseBackup.create(db);
         var expected = store.profiles();
@@ -235,6 +242,13 @@ class ShopStoreTest {
         var restored = new ProfileStore(new DatabaseManager(dir));
         assertEquals(expected,restored.profiles());
         assertEquals(bank,questions.list());
-        assertEquals(75,restored.buy(id,EARS).paws());
+        assertTrue(restored.hasPin(id));
+        assertEquals(75,restored.buy(id,EARS,"0172".toCharArray(),null).player().paws());
+        assertThrows(ProfileRepository.PinRejected.class,() -> restored.buy(id,HAT,"0000".toCharArray(),null));
+        assertEquals(75,restored.paws(id));
+        var purchased=restored.buy(id,HAT,"0172".toCharArray(),null);
+        assertTrue(purchased.charged());
+        assertEquals(35,purchased.player().paws());
+        assertEquals(EARS,purchased.player().equipped());
     }
 }

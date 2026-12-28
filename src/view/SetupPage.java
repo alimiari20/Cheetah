@@ -59,7 +59,10 @@ public final class SetupPage extends UiKit.GradientPage {
         GridBagConstraints c=new GridBagConstraints();c.gridy=0;c.fill=GridBagConstraints.BOTH;c.weighty=1;c.insets=new Insets(3,5,3,5);
         c.gridx=0;c.weightx=.54;layout.add(form(),c);
         c.gridx=1;c.weightx=.46;layout.add(previewPane(),c);
-        add(FitWidthPanel.scroll(layout),BorderLayout.CENTER);   // the full width in Hebrew too
+        var scroll=FitWidthPanel.scroll(layout);
+        // Keep both columns stable when player messages make the form taller.
+        scroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
+        add(scroll,BorderLayout.CENTER);
         chooseCount(4);chooseDifficulty(Difficulty.MEDIUM);updateColorButtons();
     }
     public void setPreviewProvider(BiFunction<Difficulty,List<PlayerColor>,GameSession> fn){
@@ -76,9 +79,12 @@ public final class SetupPage extends UiKit.GradientPage {
         updatePreview();
     }
     private JPanel form(){
+        JPanel rows=UiKit.transparent();rows.setLayout(new BoxLayout(rows,BoxLayout.Y_AXIS));
         JPanel root=new JPanel(new BorderLayout(0,7)){
-            // bigger text (accessibility) needs more height: the page then scrolls and no choice is cut off
-            @Override public Dimension getPreferredSize(){return new Dimension(430,Math.max(490,super.getPreferredSize().height));}
+            // Allow for enlarged controls alongside the name, and scroll vertically for more lines.
+            @Override public Dimension getPreferredSize(){
+                return new Dimension(Math.max(430,rows.getPreferredSize().width),Math.max(490,super.getPreferredSize().height));
+            }
         };
         root.setOpaque(false);
         JPanel stack=UiKit.transparent();stack.setLayout(new BoxLayout(stack,BoxLayout.Y_AXIS));
@@ -91,7 +97,6 @@ public final class SetupPage extends UiKit.GradientPage {
         stack.add(counts);stack.add(Box.createVerticalStrut(7));
         JPanel people=new FormCard(225);people.setBorder(new EmptyBorder(9,12,9,12));
         people.add(UiKit.goldLabel("PLAYER DETAILS & COLORS"),BorderLayout.NORTH);
-        JPanel rows=UiKit.transparent();rows.setLayout(new BoxLayout(rows,BoxLayout.Y_AXIS));
         PlayerColor[] colors=PlayerColor.values();
         for(int i=0;i<4;i++) {
             JPanel row=new JPanel(new BorderLayout(6,0)){
@@ -152,6 +157,8 @@ public final class SetupPage extends UiKit.GradientPage {
 
     private JPanel previewPane(){
         JPanel card=new UiKit.GlassCard(new BorderLayout(0,6));card.setBorder(new EmptyBorder(10,10,10,10));
+        // Let the preview shrink before the name field disappears at large text sizes.
+        card.setMinimumSize(new Dimension(200,0));
         JPanel intro=UiKit.transparent(new GridLayout(2,1,0,3));previewTitle.setHorizontalAlignment(SwingConstants.CENTER);
         intro.add(previewTitle);intro.add(UiKit.sub("Board dimensions and piece positions update live"));
         card.add(intro,BorderLayout.NORTH);

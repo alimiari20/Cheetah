@@ -716,19 +716,117 @@ view.setOpponentSelectionIds(Set.of());
     }
 
     @Override
-    public void questionControl() {
+    public void questionControl() { openBankPage(this::questionControl, view::showQuestionControl); }
+
+    @Override
+    public void questionGenerator() { openBankPage(this::questionGenerator, view::showQuestionGenerator); }
+
+    private void openBankPage(Runnable again, java.util.function.Consumer<List<Question>> show) {
         tryAction(() -> {
             requireAdmin();
             var authorized = adminSession.captureAuthorization();
-            if (!view.confirmQuestionExit(this::questionControl) || !authorized.getAsBoolean()) return;
+            if (!view.confirmQuestionExit(again) || !authorized.getAsBoolean()) return;
             try {
                 var latest = questionRepository.list();
                 invalidateQuestionEditor();
-                view.showQuestionControl(latest);
+                show.accept(latest);
             } catch (IOException ex) {
                 throw new IllegalStateException(ex.getMessage(), ex);
             }
         });
+    }
+
+    private static final int SUGGESTIONS = 10;
+    private boolean generatorBusy;
+
+    /** Runs {@code work} beside the screen; its result is only used while the same administrator is still on the page. */
+    private <T> void generatorTask(java.util.function.Function<java.util.function.BooleanSupplier, java.util.concurrent.Callable<T>> work,
+                                   java.util.function.Consumer<T> show) {
+        tryAction(() -> {
+            requireAdmin();
+            if (generatorBusy || !view.isQuestionGeneratorVisible()) return;
+            var login = adminSession.captureAuthorization();
+            java.util.function.BooleanSupplier allowed = () -> login.getAsBoolean() && view.isQuestionGeneratorVisible();
+            var task = work.apply(allowed);
+            generatorBusy = true;
+            view.setQuestionGeneratorBusy(true);
+            new SwingWorker<T, Void>() {
+                @Override protected T doInBackground() throws Exception { return task.call(); }
+
+                @Override protected void done() {
+                    generatorBusy = false;
+                    view.setQuestionGeneratorBusy(false);
+                    if (!allowed.getAsBoolean()) return;
+                    try {
+                        show.accept(get());
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    } catch (java.util.concurrent.ExecutionException ex) {
+                        view.showError(new IllegalStateException(ex.getCause().getMessage(), ex.getCause()));
+                    }
+                }
+            }.execute();
+        });
+    }
+
+    @Override
+    public void openStudyMaterial() {
+        tryAction(() -> {
+            requireAdmin();
+            var login = adminSession.captureAuthorization();
+            JFileChooser chooser = Dialogs.fileChooser();
+            chooser.setDialogTitle(Messages.get("Open study material"));
+            chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("TXT", "txt"));
+            if (chooser.showOpenDialog(view) != JFileChooser.APPROVE_OPTION || !login.getAsBoolean()) return;
+            Path file = chooser.getSelectedFile().toPath();
+            generatorTask(allowed -> () -> StudyTerm.open(file), view::setStudyMaterial);
+        });
+    }
+
+    private record Made(StudyTerm.Material material, QuestionGenerator.Result result) {}
+
+    @Override
+    public void makeQuestions(String material, Set<String> decided) {
+        generatorTask(allowed -> () -> {
+            var read = StudyTerm.read(material);
+            return new Made(read, new QuestionGenerator(questionAnalysis, new Random())
+                    .suggest(read.terms(), questionRepository.list(), decided, SUGGESTIONS));
+        }, made -> view.showSuggestions(made.material(), made.result()));
+    }
+
+    private record Added(WriteResult result, List<Question> bank) {}
+
+    /** Adds one approved question with the checks of every other save; a question is never added without this press. */
+    @Override
+    public void addSuggestion(Question question) {
+        generatorTask(allowed -> () -> {
+            var bank = questionRepository.list();
+            if (bank.stream().anyMatch(old -> old.id().equals(question.id()) || old.text().equalsIgnoreCase(question.text())))
+                throw new IllegalArgumentException("This question is already in the bank.");
+            var updated = new ArrayList<>(bank);
+            updated.add(question);
+            QuestionRepository.validate(updated);
+            try {
+                boolean saved = questionRepository.saveIfUnchanged(bank, updated, () -> verifyOnScreen(allowed));
+                return new Added(saved ? WriteResult.SAVED : WriteResult.CONFLICT, updated);
+            } catch (QuestionRepository.PublicationPendingException committed) {
+                return new Added(WriteResult.PENDING, updated);
+            }
+        }, added -> {
+            if (added.result() == WriteResult.CONFLICT) {
+                Dialogs.showMessageDialog(view, "The question bank changed. Press ADD again.");
+                return;
+            }
+            view.suggestionAdded(added.bank());
+            if (added.result() == WriteResult.PENDING) showPendingPublication();
+        });
+    }
+
+    @Override
+    public void editSuggestion(Question question) {
+        if (generatorBusy) return;
+        questionAdmin();
+        if (view.isQuestionAdminVisible()) view.startDraft(question);
     }
 
     @Override
@@ -968,13 +1066,15 @@ view.setOpponentSelectionIds(Set.of());
                 "Question bank", JOptionPane.WARNING_MESSAGE);
     }
 
-    private void verifyQuestionWrite(QuestionOperation operation) {
+    private void verifyQuestionWrite(QuestionOperation operation) { verifyOnScreen(() -> canCompleteQuestionOperation(operation)); }
+
+    private static void verifyOnScreen(java.util.function.BooleanSupplier allowed) {
         if (SwingUtilities.isEventDispatchThread()) {
-            if (!canCompleteQuestionOperation(operation)) throw new SecurityException("Question edit authorization expired");
+            if (!allowed.getAsBoolean()) throw new SecurityException("Question edit authorization expired");
             return;
         }
         try {
-            SwingUtilities.invokeAndWait(() -> verifyQuestionWrite(operation));
+            SwingUtilities.invokeAndWait(() -> verifyOnScreen(allowed));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new SecurityException("Question edit interrupted", ex);

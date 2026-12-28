@@ -12,6 +12,9 @@ import java.util.function.Predicate;
 import java.util.List;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.font.LineBreakMeasurer;
+import java.awt.font.TextAttribute;
+import java.text.AttributedString;
 
 /**
  * Who plays on one seat of the setup: the small line under the name, and the list of saved names that opens at the
@@ -79,6 +82,40 @@ final class ProfileSelector extends JLabel {
     void bind(Predicate<PlayerProfile> allowed,Runnable onChange) {
         available=allowed;
         changed=onChange;
+    }
+
+    // Use the same line breaks for measurement and drawing. BorderLayout supplies the width.
+    private int messageHeight(Graphics2D graphics) {
+        Insets padding=getInsets();
+        if (getText().isEmpty()) return 0;
+        int width=getWidth();
+        if (width==0 && getParent()!=null) width=getParent().getWidth();
+        int available=Math.max(1,width-padding.left-padding.right);
+        var text=new AttributedString(getText());
+        text.addAttribute(TextAttribute.FONT,getFont());
+        var lines=new LineBreakMeasurer(text.getIterator(),getFontMetrics(getFont()).getFontRenderContext());
+        float y=padding.top;
+        while (lines.getPosition()<getText().length()) {
+            var line=lines.nextLayout(available);
+            y+=line.getAscent();
+            if (graphics!=null) line.draw(graphics,padding.left+(line.isLeftToRight()?0:available-line.getAdvance()),y);
+            y+=line.getDescent()+line.getLeading();
+        }
+        return (int)Math.ceil(y)+padding.bottom;
+    }
+
+    @Override public Dimension getPreferredSize() { return new Dimension(0,messageHeight(null)); }
+    @Override public Dimension getMinimumSize() { return getPreferredSize(); }
+
+    @Override protected void paintComponent(Graphics g) {
+        g.setColor(getForeground());
+        messageHeight((Graphics2D)g);
+    }
+
+    @Override public void setBounds(int x,int y,int width,int height) {
+        boolean resized=width!=getWidth();
+        super.setBounds(x,y,width,height);
+        if (resized) revalidate();
     }
 
     void setShop(ProfileRepository value) { shop=value; }
@@ -178,6 +215,9 @@ final class ProfileSelector extends JLabel {
     /** The field of a name: an arrow at its end shows that saved names can be chosen. */
     static JTextField field(String text) {
         var field=new JTextField(text,8) {
+            // GridBagLayout uses minimum sizes in narrow windows. Keep the eight-column
+            // measurement there too, independent of the name being edited.
+            @Override public Dimension getMinimumSize() { return getPreferredSize(); }
             @Override public Dimension getPreferredSize() {
                 Dimension size=super.getPreferredSize();
                 return new Dimension(size.width,size.height+6);
@@ -244,7 +284,7 @@ final class ProfileSelector extends JLabel {
             hint.setText(Messages.get("or type a new name"));
             applyComponentOrientation(Messages.orientation());
             setPreferredSize(null);
-            setPreferredSize(new Dimension(name.getWidth(),getPreferredSize().height));
+            setPreferredSize(new Dimension(name.getWidth(),super.getPreferredSize().height));
             if (isVisible()) pack();
             else show(name,0,name.getHeight()+3);
         }

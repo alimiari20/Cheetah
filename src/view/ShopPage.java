@@ -147,18 +147,46 @@ final class ShopPage extends JPanel {
         if (motion.buying()!=null) receive();
         var player=current();
         if (player==null || !pending.add(player.id())) return;
-        if (!player.canWear(item)) {
-            String order=String.format(Messages.get("Buy %s for %s?  %d paws"),Messages.get(item.label),player.name(),item.price);
-            if (!player.canBuy(item) || Dialogs.choose(this,order,"Confirm purchase","BUY","Cancel")!=0
-                    || !player.equals(current())) {
-                pending.remove(player.id());
-                refresh();
+        if (player.canWear(item)) {
+            save(player,item,button,null);
+            return;
+        }
+        if (!player.canBuy(item)) { release(player); return; }
+        refresh();
+        ProfileSelector.work(this,() -> shop.hasPin(player.id()),enrolled -> {
+            if (!isShowing() || !player.equals(current())) { release(player); return; }
+            var purchase=ShopPurchase.ask(this,player,item,enrolled);
+            if (purchase==null || !isShowing() || !player.equals(current())) {
+                if (purchase!=null) purchase.close();
+                release(player);
                 return;
             }
-        }
+            save(player,item,button,purchase);
+        },() -> release(player),"Unable to save the change. Please try again.");
+    }
+
+    private void release(PlayerProfile player) {
+        pending.remove(player.id());
         refresh();
-        ProfileSelector.work(this,() -> player.canWear(item) ? shop.wear(player.id(),item) : shop.buy(player.id(),item),
-                updated -> {
+    }
+
+    private void save(PlayerProfile player,ShopItem item,JButton button,ShopPurchase purchase) {
+        refresh();
+        ProfileSelector.work(this,() -> {
+            if (purchase==null) return new ProfileRepository.PurchaseResult(shop.wear(player.id(),item),false);
+            try (purchase) {
+                return shop.buy(player.id(),item,purchase.pin,purchase.confirmation);
+            } catch (ProfileRepository.PinRejected rejected) {
+                SwingUtilities.invokeLater(() -> {
+                    if (isShowing() && player.equals(current())) Dialogs.showMessageDialog(this,
+                            rejected.locked ? "Too many attempts. Try again in one minute." : "Incorrect PIN. No PAWS spent.");
+                });
+                return null;
+            }
+        },
+                result -> {
+                    if (result==null) { release(player); return; }
+                    var updated=result.player();
                     pending.remove(player.id());
                     var active=current();
                     for (int i=0;i<profiles.getItemCount();i++) {
@@ -172,7 +200,7 @@ final class ShopPage extends JPanel {
                         refresh();
                         return;
                     }
-                    if (updated.owned().size()>player.owned().size()) {
+                    if (result.charged()) {
                         motion.pay(item,place(paws,.25,.5),place(card(item),.5,.38));
                         if (motion.paid() || !isShowing()) receive();
                         else refresh();
@@ -243,27 +271,42 @@ final class ShopPage extends JPanel {
             identity.add(fit(caption("No players yet",24),inside),BorderLayout.NORTH);
             identity.add(fit(caption("Enter a name in Game Setup",15),inside),BorderLayout.CENTER);
         }
-        summary.add(identity,BorderLayout.NORTH);
         var look=player==null ? null : player.equipped();
+        if (player!=null) {
+            identity.add(portrait(look),BorderLayout.NORTH);
+        }
+        summary.add(identity,BorderLayout.NORTH);
         scene=new JComponent() {
             @Override protected void paintComponent(Graphics g) {
                 ShopArt.room((Graphics2D)g,getWidth(),getHeight(),look,motion,Theme.font(17,Font.BOLD));
             }
         };
-        scene.setPreferredSize(new Dimension(250,268));
+        scene.setPreferredSize(new Dimension(220,132));
         summary.add(scene,BorderLayout.CENTER);
 
         var footer=UiKit.transparent(new BorderLayout(0,12));
-        var stats=UiKit.transparent(new GridLayout(1,3,9,0));
-        int tile=(inside-18)/3-10;
+        var stats=UiKit.transparent(new GridLayout(3,1,0,6));
+        int tile=inside/2;
         showWallet();
         paws.setFont(Theme.font(30,Font.BOLD));
         paws.setIcon(ShopArt.pawIcon(29));
-        stats.add(stat("Paws",fit(paws,tile),true));
-        stats.add(stat("Wins",fit(plain(player==null?"–":Long.toString(player.wins()),30),tile),false));
+        stats.add(stat("Paws",fit(paws,tile),true,panelWidth));
+        stats.add(stat("Wins",fit(plain(player==null?"–":Long.toString(player.wins()),30),tile),false,panelWidth));
         int owned=player==null ? 0 : player.owned().size()-(motion.buying()==null ? 0 : 1);
-        stats.add(stat("Looks",fit(plain(player==null?"–":owned+" / 6",30),tile),false));
-        footer.add(stats,BorderLayout.NORTH);
+        stats.add(stat("Owned Looks",fit(plain(player==null?"–":owned+" / 6",30),tile),false,panelWidth));
+        identity.add(stats,BorderLayout.SOUTH);
+        var appearance=fit(caption(look==null?"Original Look":look.label,18),inside-16);
+        appearance.setForeground(ShopArt.GOLD);
+        footer.add(appearance,BorderLayout.NORTH);
+        var original=Theme.button("Original Look (Free)",true);
+        original.setName("ORIGINAL");
+        original.setFont(Theme.font(15,Font.BOLD));
+        original.setEnabled(player!=null && look!=null && !pending.contains(player.id()));
+        scrollOnFocus(original);
+        original.addActionListener(e -> {
+            if (player!=null && player.equals(current())) change(null,original);
+        });
+        footer.add(original,BorderLayout.SOUTH);
         var rules=UiKit.transparent(new GridBagLayout());
         rule(rules,"Correct answer","+5",inside);
         rule(rules,"Win: Easy / Medium / Hard","10 / 20 / 40",inside);
@@ -297,7 +340,25 @@ final class ShopPage extends JPanel {
         rules.add(line,place);
     }
 
-    private static JPanel stat(String key,JLabel amount,boolean gold) {
+    private static JComponent portrait(ShopItem look) {
+        var portrait=new JComponent() {
+            @Override protected void paintComponent(Graphics graphics) {
+                ShopArt.portrait((Graphics2D)graphics,getWidth(),getHeight(),look);
+            }
+        };
+        portrait.setPreferredSize(new Dimension(100,106));
+        return portrait;
+    }
+
+    private static void scrollOnFocus(JButton button) {
+        button.addFocusListener(new FocusAdapter() {
+            @Override public void focusGained(FocusEvent e) {
+                button.scrollRectToVisible(new Rectangle(button.getSize()));
+            }
+        });
+    }
+
+    private static JPanel stat(String key,JLabel amount,boolean gold,int panelWidth) {
         var panel=new JPanel(new GridBagLayout()) {
             @Override protected void paintComponent(Graphics graphics) {
                 var g=MenuStyle.smooth(graphics);
@@ -313,7 +374,9 @@ final class ShopPage extends JPanel {
         var place=new GridBagConstraints();
         place.gridx=0;
         panel.add(amount,place);
-        var name=caption(key,14);
+        place.gridx=1;
+        place.insets=new Insets(0,10,0,0);
+        var name=fit(caption(key,14),panelWidth-80-amount.getPreferredSize().width);
         name.setForeground(ShopArt.soft());
         panel.add(name,place);
         return panel;
@@ -372,7 +435,7 @@ final class ShopPage extends JPanel {
             var g=MenuStyle.smooth(graphics);
             int w=getWidth()-14, h=getHeight()-14;
             ShopArt.round(g,7,14,w,h,44,ShopArt.shade(.38),null,0);
-            ShopArt.round(g,8.5,9.5,w-3,h-3,41,ShopArt.panel(),worn?Color.WHITE:ShopArt.edge(item),worn?4:3);
+            ShopArt.frame(g,9,10,w-4,h-4,worn);
             g.dispose();
         }
 
@@ -380,16 +443,19 @@ final class ShopPage extends JPanel {
             boolean paying=motion.buying()==item;
             worn=player!=null && player.equipped()==item;
             boolean owned=player!=null && player.canWear(item) && !paying;
-            var info=UiKit.transparent(TextScale.textFactor()>1.1 ? new GridLayout(2,1) : new BorderLayout(4,0));
-            var title=caption(item.label,18);
-            title.setHorizontalAlignment(SwingConstants.LEADING);
+            var info=UiKit.transparent(new GridLayout(2,1,0,2));
+            var title=caption(item.label,17);
+            title.setFont(new Font(Font.SERIF,Font.BOLD,title.getFont().getSize()));
+            title.setForeground(DARK_TEXT);
+            title.setOpaque(true);
+            title.setBackground(ShopArt.CREAM);
+            title.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(ShopArt.GOLD,2),
+                    BorderFactory.createEmptyBorder(1,3,1,3)));
             info.add(title);
-            JLabel price=owned ? caption("Owned",14) : plain(Integer.toString(item.price),20);
-            if (owned) price.setForeground(ShopArt.soft());
-            else price.setIcon(ShopArt.pawIcon(23));
-            price.setHorizontalAlignment(SwingConstants.TRAILING);
-            info.add(price,BorderLayout.LINE_END);
-            info.setPreferredSize(new Dimension(info.getPreferredSize().width,Math.max(28,info.getPreferredSize().height)));
+            JLabel price=plain(item.price+" "+Messages.get("PAWS"),17);
+            price.setForeground(owned ? ShopArt.soft() : ShopArt.GOLD);
+            price.setIcon(ShopArt.pawIcon(21));
+            info.add(price);
             bottom.removeAll();
             bottom.add(info,BorderLayout.NORTH);
             String description=Messages.get(item.label)+" "+item.price+" "+Messages.get("PAWS");
@@ -398,7 +464,11 @@ final class ShopPage extends JPanel {
             action.addMouseListener(mouse);
             action.addFocusListener(focus);
             putClientProperty(item.name(),action);
-            bottom.add(action,BorderLayout.CENTER);
+            var inset=UiKit.transparent(new BorderLayout());
+            int side=shortfall || TextScale.textFactor()>1.1 ? 0 : 22;
+            inset.setBorder(BorderFactory.createEmptyBorder(0,side,0,side));
+            inset.add(action);
+            bottom.add(inset,BorderLayout.CENTER);
         }
 
         private JButton button(PlayerProfile player,String description,boolean owned,boolean paying) {
@@ -416,9 +486,9 @@ final class ShopPage extends JPanel {
                                 wearing?new Color(0x83e8b6):ShopArt.panelEdge(),2.5);
                     } else {
                         int down=paying || getModel().isPressed() && getModel().isArmed() ? 4 : 0;
-                        text=owned ? DARK_TEXT : new Color(0x3a1f04);
-                        ShopArt.round(g,1.5,6,w,h,24,owned?new Color(0x3f86c4):new Color(0xb87812),null,0);
-                        ShopArt.round(g,1.5,1+down,w,h,24,owned?new Color(0x8fd4ff):new Color(0xffc83d),
+                        text=owned ? DARK_TEXT : Color.WHITE;
+                        ShopArt.round(g,1.5,6,w,h,24,owned?new Color(0x3f86c4):new Color(0x67132a),null,0);
+                        ShopArt.round(g,1.5,1+down,w,h,24,owned?new Color(0x8fd4ff):new Color(0xb21c2c),
                                 owned?new Color(0xe2f5ff):new Color(0xfff0b8),2);
                         g.setColor(new Color(255,255,255,115));
                         g.fillRect(12,5+down,getWidth()-24,3);
@@ -520,7 +590,7 @@ final class ShopPage extends JPanel {
             var g=MenuStyle.smooth(graphics);
             int w=getWidth(), h=getHeight()-12;
             ShopArt.round(g,0,12,w,h,48,ShopArt.shade(.35),null,0);
-            ShopArt.round(g,1.5,9.5,w-3,h-3,45,ShopArt.panel(),ShopArt.panelEdge(),3);
+            ShopArt.frame(g,4,10,w-8,h-5,false);
             g.dispose();
         }
     }
@@ -555,6 +625,7 @@ final class ShopPage extends JPanel {
             setRenderer(new Row());
         }
 
+        @Override protected void paintChildren(Graphics graphics) { /* The selector paints its own arrow. */ }
         private Font small() { return getFont().deriveFont(getFont().getSize2D()*.7f); }
         /** The free room for the arrow of the list, which grows with the text. */
         private int arrow() { return Math.max(50,getFontMetrics(getFont()).getHeight()*2); }
@@ -571,7 +642,7 @@ final class ShopPage extends JPanel {
             var g=MenuStyle.smooth(graphics);
             double w=getWidth()-3, h=getHeight()-5;
             ShopArt.round(g,1.5,4,w,h,h,ShopArt.shade(.45),null,0);
-            ShopArt.round(g,1.5,1.5,w,h,h,ShopArt.tile(),hasFocus()||isPopupVisible()?Color.WHITE:new Color(0x8fd4ff),2.5);
+            ShopArt.round(g,1.5,1.5,w,h,h,ShopArt.tile(),hasFocus()||isPopupVisible()?Color.WHITE:ShopArt.GOLD,2.5);
             boolean rtl=!getComponentOrientation().isLeftToRight();
             String label=Messages.get("SHOP FOR");
             var large=g.getFontMetrics(getFont());
@@ -586,6 +657,9 @@ final class ShopPage extends JPanel {
             g.setFont(getFont());
             g.setColor(isEnabled()?Color.WHITE:ShopArt.soft());
             g.drawString(name,rtl?getWidth()-start-large.stringWidth(name):start,base);
+            int x=rtl?arrow()/2:getWidth()-arrow()/2,y=getHeight()/2;
+            g.setColor(ShopArt.GOLD);
+            g.fillPolygon(new int[]{x-8,x+8,x},new int[]{y-4,y-4,y+5},3);
             g.dispose();
         }
     }

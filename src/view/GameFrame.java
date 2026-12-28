@@ -81,6 +81,12 @@ public final class GameFrame extends JFrame implements GameObserver {
         default void requirementsMap() {}
         default void addQuestion(QuestionHealth.Topic topic,Difficulty difficulty) {}
         default void fixQuestion(String questionId) {}
+        /** Questions made from study material: make them, then add or change them one at a time. */
+        default void questionGenerator() {}
+        default void openStudyMaterial() {}
+        default void makeQuestions(String material,Set<String> decided) {}
+        default void addSuggestion(Question question) {}
+        default void editSuggestion(Question question) {}
         void saveQuestion(Question question);
         default void suggestQuestionDifficulty(String editId,String prompt,List<String> choices,int correct) {}
         void deleteQuestion(String questionId);
@@ -180,7 +186,8 @@ public final class GameFrame extends JFrame implements GameObserver {
     private final AdminDashboardPage dashboard;
     private final QuestionControlPage controlPage;
     private final RequirementsMapPage requirementsPage = new RequirementsMapPage(this::showMainMenu, () -> actions.requirementsMap());
-    private boolean editingFromControl;          // the editor's back button returns to the control center
+    private Runnable editorBack=()->actions.showMenu();      // where the editor's back button returns to
+    private final QuestionGeneratorPage generatorPage;
     private JMenuItem homeMenuItem;
     private JMenuItem newGameMenuItem;
     private JMenuItem playersMenuItem;
@@ -208,7 +215,11 @@ public final class GameFrame extends JFrame implements GameObserver {
         screens.add(dashboard, "DASHBOARD");
         screens.add(securityDashboard, "SECURITY");
         controlPage = new QuestionControlPage(this::showMainMenu, (topic, level) -> actions.addQuestion(topic, level),
-                question -> actions.fixQuestion(question.id()));
+                question -> actions.fixQuestion(question.id()), () -> actions.questionGenerator());
+        generatorPage = new QuestionGeneratorPage(() -> actions.questionControl(), () -> actions.openStudyMaterial(),
+                (material, decided) -> actions.makeQuestions(material, decided),
+                question -> actions.addSuggestion(question), question -> actions.editSuggestion(question));
+        screens.add(generatorPage, "GENERATOR");
         screens.add(controlPage, "CONTROL");
         screens.add(requirementsPage, "REQUIREMENTS");
         setupPage=new SetupPage(()->{if(actions!=null)actions.showMenu();},config->{if(actions!=null)actions.startConfiguredGame(config);});
@@ -218,7 +229,7 @@ public final class GameFrame extends JFrame implements GameObserver {
                 entry -> {if(actions!=null)actions.watchReplay(entry);});
         screens.add(historyPage,"HISTORY");
         screens.add(replayPage,"REPLAY");
-        adminPage=new QuestionAdminPage(()->{if(actions==null)return;if(editingFromControl)actions.questionControl();else actions.showMenu();},
+        adminPage=new QuestionAdminPage(()->{if(actions!=null)editorBack.run();},
                 q->{if(actions!=null)actions.saveQuestion(q);},id->{if(actions!=null)actions.deleteQuestion(id);},
                 (id,prompt,choices,correct)->{if(actions!=null)actions.suggestQuestionDifficulty(id,prompt,choices,correct);});
         screens.add(adminPage,"ADMIN");
@@ -384,15 +395,28 @@ public final class GameFrame extends JFrame implements GameObserver {
     }
     public void markReplayUnavailable(int id){historyPage.markReplayUnavailable(id);}
     public void showReplay(Replay replay){replayPage.open(replay);show("REPLAY");}
-    public void showQuestionAdmin(List<Question> questions){editFromControl(false);adminPage.openQuestions(questions);show("ADMIN");}
+    public void showQuestionAdmin(List<Question> questions){editorReturns("← DASHBOARD",()->actions.showMenu());adminPage.openQuestions(questions);show("ADMIN");}
     public void showQuestionControl(List<Question> questions){
         adminPage.openQuestions(List.of());          // the draft was already saved or given up
         controlPage.show(questions);
         show("CONTROL");
     }
-    public void startQuestion(String category,Difficulty difficulty){editFromControl(true);adminPage.startQuestion(category,difficulty);}
-    public boolean selectQuestion(String id){editFromControl(true);return adminPage.select(id);}
-    private void editFromControl(boolean on){editingFromControl=on;adminPage.backToControl(on);}
+    public void startQuestion(String category,Difficulty difficulty){backToControl();adminPage.startQuestion(category,difficulty);}
+    public boolean selectQuestion(String id){backToControl();return adminPage.select(id);}
+    private void backToControl(){editorReturns("← CONTROL CENTER",()->actions.questionControl());}
+    private void editorReturns(String label,Runnable back){editorBack=back;adminPage.backLabel(label);}
+
+    public void showQuestionGenerator(List<Question> bank){
+        adminPage.openQuestions(List.of());
+        generatorPage.open(bank);
+        show("GENERATOR");
+    }
+    public boolean isQuestionGeneratorVisible(){return "GENERATOR".equals(currentScreen);}
+    public void setQuestionGeneratorBusy(boolean busy){generatorPage.busy(busy);}
+    public void setStudyMaterial(String text){generatorPage.setMaterial(text);}
+    public void showSuggestions(StudyTerm.Material material,QuestionGenerator.Result result){generatorPage.show(material,result);}
+    public void suggestionAdded(List<Question> bank){generatorPage.open(bank);}
+    public void startDraft(Question draft){editorReturns("← QUESTION GENERATOR",()->actions.questionGenerator());adminPage.startDraft(draft);}
     public void reloadQuestionForReview(List<Question> questions, String id) {
         adminPage.reloadForReview(questions, id);
     }

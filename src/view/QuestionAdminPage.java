@@ -36,7 +36,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     private JButton add,delete,save,suggest;
     private final JButton returnButton;
     private List<Question> all=List.of();
-    private String editId;
+    private String editId, draftId;                                    // a draft has its id before it is in the bank
     private long formVersion;
     private List<?> cleanForm;
     private boolean restoringSelection;
@@ -281,13 +281,23 @@ public final class QuestionAdminPage extends MenuStyle.Page {
         prompt.requestFocusInWindow();
     }
 
+    /** A whole new question to change before it is saved; leaving it asks first, because it is not in the bank yet. */
+    void startDraft(Question draft) {
+        beginNew();
+        var empty = cleanForm;
+        fill(draft);
+        editId = null;
+        draftId = draft.id();
+        cleanForm = empty;
+    }
+
     boolean select(String id) {
         var found = all.stream().filter(q -> q.id().equals(id)).findFirst();
         found.ifPresent(q -> list.setSelectedValue(q, true));
         return found.isPresent();
     }
 
-    void backToControl(boolean on) { Messages.set(returnButton, on ? "← CONTROL CENTER" : "← DASHBOARD"); }
+    void backLabel(String text) { Messages.set(returnButton, text); }
 
     void reloadForReview(List<Question> questions, String id) {
         openQuestions(questions);
@@ -315,7 +325,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     }
     private void beginNew(){
         formVersion++;
-        editId=null;list.clearSelection();difficulty.setSelectedItem(Difficulty.EASY);
+        editId=null;draftId=null;list.clearSelection();difficulty.setSelectedItem(Difficulty.EASY);
         category.setText("Software Engineering");prompt.setText("");explanation.setText("");
         for(JTextField f:options)if(f!=null)f.setText("");correct.setSelectedIndex(0);
         fillHebrew(null);
@@ -323,7 +333,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
     }
     private void fill(Question q){
         formVersion++;
-        editId=q.id();difficulty.setSelectedItem(q.difficulty());category.setText(q.category());
+        editId=q.id();draftId=null;difficulty.setSelectedItem(q.difficulty());category.setText(q.category());
         prompt.setText(q.text());explanation.setText(q.explanation());correct.setSelectedIndex(q.correctIndex());
         for(int i=0;i<4;i++)options[i].setText(q.choices().get(i));
         fillHebrew(q.hebrew());
@@ -352,7 +362,7 @@ public final class QuestionAdminPage extends MenuStyle.Page {
                 return;
             }
         }
-        Question q=new Question(editId==null?"q-local-"+UUID.randomUUID():editId,(Difficulty)difficulty.getSelectedItem(),
+        Question q=new Question(editId!=null?editId:draftId!=null?draftId:"q-local-"+UUID.randomUUID(),(Difficulty)difficulty.getSelectedItem(),
              category.getText().trim(),prompt.getText().trim(),answerValues(),correct.getSelectedIndex(),
              explanation.getText().trim(),translation);
         saveAction.accept(q);

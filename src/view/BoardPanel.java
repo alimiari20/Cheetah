@@ -1800,6 +1800,10 @@ private void drawCastles(Graphics2D d, Board board,
 
     private static void paintHeroPixels(Graphics2D d,int number,Color outfit,double cx,double cy,double diameter,
                           boolean blink, boolean restingWeapon, double grow, ShopItem item) {
+        if (item!=null) {
+            ShopSprites.soldier(d,item,outfit,cx,cy,diameter);
+            return;
+        }
         int who=Math.floorMod(number,HEROES.length);
         Color ink=new Color(14,18,40);
         // Work in whole screen pixels: every art pixel becomes k x k screen pixels, so no pixel is
@@ -1812,12 +1816,6 @@ private void drawCastles(Graphics2D d, Board board,
         String[] art=size.compact()?COMPACT_HEROES[who]:HEROES[who];
         int weapon=size.compact()?COMPACT_WEAPON_COLUMN[who]:WEAPON_COLUMN[who];
         int rows=art.length, above=0, before=0;             // the look may stand out over the hero and beside it
-        if(item!=null) {
-            art=HeroCosmetics.dress(item,who,size.compact(),art);
-            above=HeroCosmetics.TOP;
-            before=HeroCosmetics.LEFT;
-            weapon+=before;
-        }
         int k=size.pixel();
         double kk=k*grow;                                   // screen pixels per art pixel (k when grow is 1)
         int body=(size.compact()?COMPACT_CENTRE[who]:HERO_CENTRE[who])+before;
