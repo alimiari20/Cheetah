@@ -413,7 +413,7 @@ class TeamMatchScreenTest {
     private static String square(String hero, int at) { return board().findPiece(hero).route(board().board()).get(at); }
 
     /** The first star of red's route that a hero can reach by two steps from outside the castle. */
-    private static int star() {
+    static int star() {
         var board = board().board();
         for (int i = 3; ; i++) if ("star".equals(board.cell(square("red-0", i)).symbol())) return i;
     }

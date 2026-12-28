@@ -235,6 +235,21 @@ class Ludo13InputTest {
         }
     }
 
+    /** The match above meets a question only when the die says so; here the hero always lands on a star. */
+    @Test
+    void aQuestionAfterAMoveGivesTheControlsBack() throws Exception {
+        int star = TeamMatchScreenTest.star();
+        play(TeamMatchScreenTest.position(HUMANS, RED, D13Game.Face.TWO, Map.of("red-0", star - 2)));
+        ready();
+        ScreenPlayer.get(() -> { list().setSelectedIndex(0); return null; });
+        click(mode().confirmButton());
+        player.await("the question", this::questionOpen);
+        assertFalse(ScreenPlayer.get(() -> page().roll.isEnabled()), "locked until it is answered");
+        answerQuestion();
+        player.await("the next turn", () -> page().roll.isEnabled());
+        assertEquals("1", saved().getProperty("askedRED"));
+    }
+
     @Test
     void aPageThatCannotBeDrawnCompletelyDoesNotLockTheMatch() throws Exception {
         play(TeamMatchScreenTest.position(HUMANS, RED, null, Map.of("red-0", 4, "red-1", 9)));
@@ -405,9 +420,12 @@ class Ludo13InputTest {
     private void clickHero(String hero) throws Exception { mouse(page().board, ScreenPlayer.get(() -> centre(page().board, hero)), true); }
     private void click(JComponent button) throws Exception { mouse(button, new Point(button.getWidth() / 2, button.getHeight() / 2), true); }
 
-    private boolean questionOpen() throws Exception { return !player.shown(JRadioButton.class).isEmpty(); }
+    /** A question of a person starts behind its cover, without its answers. */
+    private boolean questionOpen() throws Exception { return player.offers(Messages.get("SHOW QUESTION")); }
 
     private void answerQuestion() throws Exception {
+        player.press(Messages.get("SHOW QUESTION"));
+        player.await("the answers", () -> !player.shown(JRadioButton.class).isEmpty());
         ScreenPlayer.get(() -> { ScreenPlayer.all(player.front(), JRadioButton.class).get(0).setSelected(true); return null; });
         player.press("CHECK ANSWER");
         player.press("OK");
