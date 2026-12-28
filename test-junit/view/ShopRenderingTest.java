@@ -22,6 +22,24 @@ class ShopRenderingTest {
         return game;
     }
 
+    @Test void sixSeparateTransparentCharactersKeepTheirCatalogKeys() throws Exception {
+        assertEquals("EARS HAT STARS CAPE ARMOUR CROWN",String.join(" ",
+                Arrays.stream(ShopItem.values()).map(Enum::name).toList()));
+        assertArrayEquals(new int[]{25,40,60,80,110,150},Arrays.stream(ShopItem.values()).mapToInt(i->i.price).toArray());
+        assertEquals(List.of("Cheetah Adventurer","Cheetah Scout","Star Guardian","Night Knight",
+                "Crimson Shadow","Royal Star Knight"),Arrays.stream(ShopItem.values()).map(i->i.label).toList());
+        var pictures=new java.util.HashSet<Integer>();
+        for (var look:ShopItem.values()) {
+            var file=ShopSprites.class.getResource("characters/"+look.name()+".png");
+            assertNotNull(file);
+            var image=javax.imageio.ImageIO.read(file);
+            assertTrue(image.getColorModel().hasAlpha());
+            assertEquals(0,image.getRGB(0,0)>>>24);
+            var small=ShopSprites.hero(ShopSprites.KNIGHT,look,false);
+            assertTrue(pictures.add(Arrays.hashCode(small.getRGB(0,0,56,60,null,0,56))));
+        }
+    }
+
     @Test void badgePixelsAndTeamColorsSurviveEveryLook() throws Exception {
         var draw=BoardPanel.class.getDeclaredMethod("paintPiece",Graphics2D.class,Piece.class,
                 double.class,double.class,double.class,boolean.class,boolean.class);

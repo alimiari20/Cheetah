@@ -44,7 +44,15 @@ class ShopPageTest {
     private static void answerPurchase(JFrame frame,String answer) throws Exception {
         await(() -> GameDialog.top(frame)!=null && !GameDialog.top(frame).isPage());
         edt(() -> {
-            button(GameDialog.top(frame),answer).doClick(0);
+            var dialog=GameDialog.top(frame);
+            var pin=find(dialog,JPasswordField.class,"shopPin");
+            assertTrue(pin.echoCharIsSet());
+            var confirmation=find(dialog,JPasswordField.class,"confirmPin");
+            assertNotNull(confirmation);
+            assertTrue(confirmation.echoCharIsSet());
+            pin.setText("0172");
+            confirmation.setText("0172");
+            button(dialog,answer).doClick(0);
             return null;
         });
         await(() -> GameDialog.top(frame)==null);
@@ -72,6 +80,7 @@ class ShopPageTest {
             await(() -> find(window,JButton.class,"EARS")!=null && find(window,JButton.class,"EARS").isEnabled());
             SwingUtilities.invokeLater(() -> find(window,JButton.class,"EARS").doClick(0));
             answerPurchase(window,"Cancel");
+            assertFalse(store.hasPin(player.id()));
             assertEquals(50,store.profiles().get(0).paws());
             assertTrue(store.profiles().get(0).owned().isEmpty());
             edt(() -> {
@@ -105,7 +114,7 @@ class ShopPageTest {
                         .actionPerformed(new java.awt.event.ActionEvent(button,0,"")));
                 return null;
             });
-            answerPurchase(window,"BUY");
+            answerPurchase(window,"SAVE & BUY");
             await(() -> "WEAR".equals(find(window,JButton.class,"EARS").getText()));
             edt(() -> { find(window,JButton.class,"EARS").doClick(); return null; });
             await(() -> "WEARING".equals(find(window,JButton.class,"EARS").getText()));
@@ -142,6 +151,140 @@ class ShopPageTest {
         } finally {
             edt(() -> { window.dispose(); Messages.apply(he); Theme.applyAppearance(dark); return null; });
         }
+    }
+
+    @Test void enrollmentFitsAtMaximumTextSizeInBothLanguages() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var shop=new ProfileStore(new DatabaseManager(dir));
+        var id=shop.create("W".repeat(24)).id();
+        int previous=Accessibility.size(Accessibility.Size.TEXT_SIZE);
+        boolean he=Messages.isHebrew(),dark=Theme.isDarkMode();
+        var frame=edt(() -> {
+            Accessibility.set(Accessibility.Size.TEXT_SIZE,175);
+            var f=new JFrame();
+            f.setSize(890,670);
+            f.setVisible(true);
+            return f;
+        });
+        try {
+            var player=shop.profiles().get(0);
+            for (boolean rtl:new boolean[]{false,true}) {
+                edt(() -> { Messages.apply(rtl); Theme.applyAppearance(!rtl); return null; });
+                SwingUtilities.invokeLater(() -> ShopPurchase.ask(frame,player,ShopItem.EARS,false));
+                await(() -> GameDialog.top(frame)!=null && button(GameDialog.top(frame),"SAVE & BUY")!=null);
+                edt(() -> {
+                    var dialog=GameDialog.top(frame);
+                    var confirm=find(dialog,JPasswordField.class,"confirmPin");
+                    assertTrue(confirm.echoCharIsSet());
+                    assertEquals(!rtl,confirm.getComponentOrientation().isLeftToRight());
+                    for (JComponent control:java.util.List.of(confirm,find(dialog,JPasswordField.class,"shopPin"),
+                            button(dialog,"SAVE & BUY"),button(dialog,"Cancel"))) {
+                        assertTrue(control.getHeight()>0 && control.getWidth()>0);
+                        assertEquals(new Rectangle(control.getSize()),control.getVisibleRect());
+                    }
+                    button(dialog,"Cancel").doClick(0);
+                    return null;
+                });
+                await(() -> GameDialog.top(frame)==null);
+                assertFalse(shop.hasPin(id));
+            }
+        } finally {
+            edt(() -> { frame.dispose(); Messages.apply(he); Theme.applyAppearance(dark);
+                Accessibility.set(Accessibility.Size.TEXT_SIZE,previous); return null; });
+        }
+    }
+
+    @Test void returningPlayerCanCancelOrBuyAndRestoreOriginalWithoutPin() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var db=new DatabaseManager(dir);
+        var store=new ProfileStore(db);
+        var id=store.create("Player With A Real Name").id();
+        var rewards=new RewardStore(db);
+        rewards.prepare(UUID.randomUUID(),"fund",Map.of(id,200L));
+        rewards.recover(java.util.List.of("fund"));
+        store.buy(id,ShopItem.EARS,"0123".toCharArray(),"0123".toCharArray());
+        store.wear(id,ShopItem.EARS);
+        boolean previous=Messages.isHebrew();
+        var frame=edt(() -> {
+            Messages.apply(false);
+            var window=new JFrame();
+            window.setContentPane(new ShopPage(store));
+            window.setSize(890,670);
+            window.setVisible(true);
+            return window;
+        });
+        try {
+            await(() -> find(frame,JButton.class,"ORIGINAL").isEnabled());
+            edt(() -> { find(frame,JButton.class,"ORIGINAL").doClick(0); return null; });
+            await(() -> store.profiles().get(0).equipped()==null && find(frame,JButton.class,"HAT").isEnabled());
+            assertNull(edt(() -> GameDialog.top(frame)));
+            for (String action:java.util.List.of("Cancel","BUY")) {
+                SwingUtilities.invokeLater(() -> find(frame,JButton.class,"HAT").doClick(0));
+                await(() -> GameDialog.top(frame)!=null);
+                edt(() -> {
+                    var dialog=GameDialog.top(frame);
+                    var pin=find(dialog,JPasswordField.class,"shopPin");
+                    assertTrue(pin.echoCharIsSet());
+                    assertNull(find(dialog,JPasswordField.class,"confirmPin"));
+                    assertTrue(pin.isShowing());
+                    pin.setText("0123");
+                    button(dialog,action).doClick(0);
+                    return null;
+                });
+                await(() -> GameDialog.top(frame)==null);
+                if (action.equals("Cancel")) {
+                    assertEquals(175,store.paws(id));
+                    assertFalse(store.profiles().get(0).canWear(ShopItem.HAT));
+                }
+            }
+            await(() -> store.paws(id)==135);
+            var after=new ProfileStore(new DatabaseManager(dir)).profiles().get(0);
+            assertEquals(Set.of(ShopItem.EARS,ShopItem.HAT),after.owned());
+            assertNull(after.equipped());
+        } finally {
+            edt(() -> { frame.dispose(); Messages.apply(previous); return null; });
+        }
+    }
+
+    @Test void staleShopDoesNotAnimateAnotherWindowsPurchaseOrSpendOnWrongPin() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        var db=new DatabaseManager(dir);
+        var store=new ProfileStore(db);
+        var id=store.create("Casey").id();
+        var rewards=new RewardStore(db);
+        rewards.prepare(UUID.randomUUID(),"fund",Map.of(id,300L));
+        rewards.recover(java.util.List.of("fund"));
+        store.buy(id,ShopItem.EARS,"0731".toCharArray(),"0731".toCharArray());
+        store.wear(id,ShopItem.EARS);
+        var frame=edt(() -> {
+            var window=new JFrame();
+            window.setContentPane(new ShopPage(store));
+            window.setSize(1200,800);
+            window.setVisible(true);
+            return window;
+        });
+        try {
+            await(() -> find(frame,JButton.class,"ORIGINAL").isEnabled());
+            var other=new ProfileStore(new DatabaseManager(dir));
+            assertTrue(other.buy(id,ShopItem.HAT,"0731".toCharArray(),null).charged());
+            edt(() -> { find(frame,JButton.class,"ORIGINAL").doClick(0); return null; });
+            await(() -> Messages.get("WEAR").equals(find(frame,JButton.class,"HAT").getText()));
+            assertNull(edt(() -> ((ShopPage)frame.getContentPane()).motion().buying()));
+            assertNull(store.profiles().get(0).equipped());
+            SwingUtilities.invokeLater(() -> find(frame,JButton.class,"STARS").doClick(0));
+            await(() -> GameDialog.top(frame)!=null);
+            edt(() -> {
+                var dialog=GameDialog.top(frame);
+                find(dialog,JPasswordField.class,"shopPin").setText("0231");
+                button(dialog,"BUY").doClick(0);
+                return null;
+            });
+            await(() -> GameDialog.top(frame)!=null && button(GameDialog.top(frame),"OK")!=null);
+            edt(() -> { button(GameDialog.top(frame),"OK").doClick(0); return null; });
+            await(() -> find(frame,JButton.class,"STARS").isEnabled());
+            assertEquals(235,store.paws(id));
+            assertEquals(Set.of(ShopItem.EARS,ShopItem.HAT),store.profiles().get(0).owned());
+        } finally { edt(() -> { frame.dispose(); return null; }); }
     }
 
     @Test void anotherNameAndComputerClearIdentity() throws Exception {
@@ -386,11 +529,12 @@ class ShopPageTest {
             public PlayerProfile create(String name) { throw new AssertionError(); }
             public java.util.List<PlayerProfile> resolveNames(java.util.List<String> names) { throw new AssertionError(); }
             public PlayerProfile wear(UUID id,ShopItem item) { throw new AssertionError(); }
-            public PlayerProfile buy(UUID id,ShopItem item) throws java.io.IOException {
+            public boolean hasPin(UUID id) throws java.io.IOException { return store.hasPin(id); }
+            public PurchaseResult buy(UUID id,ShopItem item,char[] pin,char[] confirmation) throws java.io.IOException {
                 started.countDown();
                 try { if (!release.await(10,TimeUnit.SECONDS)) throw new java.io.IOException(); }
                 catch (InterruptedException e) { throw new java.io.IOException(e); }
-                return store.buy(id,item);
+                return store.buy(id,item,pin,confirmation);
             }
         };
         var frame=edt(() -> {
@@ -404,7 +548,7 @@ class ShopPageTest {
             await(() -> find(frame,JButton.class,"EARS")!=null && find(frame,JButton.class,"EARS").isEnabled());
             var old=edt(() -> find(frame,JButton.class,"EARS"));
             SwingUtilities.invokeLater(() -> old.doClick(0));
-            answerPurchase(frame,"BUY");
+            answerPurchase(frame,"SAVE & BUY");
             edt(() -> {
                 old.doClick(0);
                 assertFalse(find(frame,JButton.class,"HAT").isEnabled());
@@ -436,7 +580,7 @@ class ShopPageTest {
         var rewards=new RewardStore(db);
         rewards.prepare(UUID.randomUUID(),"fund",Map.of(id,25L));
         rewards.recover(java.util.List.of("fund"));
-        store.buy(id,ShopItem.EARS);
+        store.buy(id,ShopItem.EARS,"0172".toCharArray(),"0172".toCharArray());
         store.wear(id,ShopItem.EARS);
         var previous=Accessibility.size(Accessibility.Size.TEXT_SIZE);
         var frame=edt(() -> {

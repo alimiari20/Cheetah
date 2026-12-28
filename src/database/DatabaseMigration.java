@@ -15,6 +15,15 @@ final class DatabaseMigration {
                 equipped TEXT, FOREIGN KEY(id,equipped) REFERENCES owned_cosmetics(profile,item))
             """);
         s.execute("""
+            CREATE TABLE IF NOT EXISTS shop_pin_credentials(
+                profile_id TEXT PRIMARY KEY NOT NULL REFERENCES player_profiles(id) ON DELETE CASCADE,
+                pin_hash BLOB NOT NULL CHECK(length(pin_hash)=32),
+                salt BLOB NOT NULL CHECK(length(salt)=16),
+                iterations INTEGER NOT NULL CHECK(iterations BETWEEN 600000 AND 2000000),
+                failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK(failed_attempts BETWEEN 0 AND 4),
+                locked_until INTEGER NOT NULL DEFAULT 0)
+            """);
+        s.execute("""
             CREATE TABLE IF NOT EXISTS shop_recent(
                 profile TEXT PRIMARY KEY NOT NULL REFERENCES player_profiles(id) ON DELETE CASCADE,
                 sequence INTEGER NOT NULL)
