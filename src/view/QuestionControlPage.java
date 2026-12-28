@@ -29,7 +29,7 @@ final class QuestionControlPage extends MenuStyle.Page {
     private final JPanel rows = UiKit.transparent(new GridBagLayout());
     private QuestionHealth health = QuestionHealth.of(List.of());
 
-    QuestionControlPage(Runnable back, BiConsumer<Topic, Difficulty> add, Consumer<Question> open) {
+    QuestionControlPage(Runnable back, BiConsumer<Topic, Difficulty> add, Consumer<Question> open, Runnable generate) {
         super(new BorderLayout(0, 12));
         this.add = add;
         this.open = open;
@@ -40,6 +40,7 @@ final class QuestionControlPage extends MenuStyle.Page {
         JPanel header = UiKit.transparent(new BorderLayout(12, 0));
         header.add(MenuStyle.button("← DASHBOARD", false, back), BorderLayout.LINE_START);
         header.add(heading, BorderLayout.CENTER);
+        header.add(MenuStyle.button("GENERATE QUESTIONS", true, generate), BorderLayout.LINE_END);
         JPanel top = UiKit.transparent(new BorderLayout(0, 12));
         top.add(header, BorderLayout.NORTH);
         top.add(healthCard(), BorderLayout.CENTER);
