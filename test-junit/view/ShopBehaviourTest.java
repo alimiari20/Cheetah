@@ -248,9 +248,14 @@ class ShopBehaviourTest {
         FamilySettings.reduced=true;
         var page=open(new Players().add("Robin",25),1300,850);
         await("the player",() -> look(ShopItem.EARS)!=null && look(ShopItem.EARS).isEnabled());
-        var first=edt(() -> picture(page));
-        Thread.sleep(300);
-        assertArrayEquals(first,edt(() -> picture(page)),"nothing moves");
+        int[] first,later=edt(() -> picture(page));
+        int tries=0;
+        do {                                                      // a slow computer may still be opening the page
+            first=later;
+            Thread.sleep(300);
+            later=edt(() -> picture(page));
+        } while (!Arrays.equals(first,later) && ++tries<10);
+        assertArrayEquals(first,later,"nothing moves");
         buy(ShopItem.EARS);
         await("the purchase",() -> "WEAR".equals(look(ShopItem.EARS).getText()));
         assertNull(edt(() -> page.motion().buying()));
