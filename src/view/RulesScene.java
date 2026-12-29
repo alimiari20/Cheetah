@@ -19,9 +19,10 @@ final class RulesScene extends JPanel {
     private static final int STEP = 330, REST = 1100;
     private final Board board;
     private final List<String> path;
-    private final Timer motion = new Timer(33, event -> repaint());
+    private final Timer motion = new Timer(33, event -> step());
     private Topic scene;
     private long started;
+    private double shown;                                  // the moment of the scene that is on the screen now
 
     /** @param pressed gets the kind of the square that was pressed */
     RulesScene(Consumer<Kind> pressed) {
@@ -50,6 +51,7 @@ final class RulesScene extends JPanel {
     void play(Topic topic) {
         scene = topic;
         started = System.nanoTime();
+        shown = picture();
         if (isShowing() && moves()) motion.start();
         else motion.stop();
         repaint();
@@ -87,6 +89,29 @@ final class RulesScene extends JPanel {
         if (!moves()) return last;
         long age = (System.nanoTime() - started) / 1_000_000 % (REST + (long) last * STEP + REST);
         return Math.max(0, Math.min(last, (age - REST) / (double) STEP));
+    }
+
+    /** Paints only what moved: nothing while the scene rests, and otherwise the squares around the figures. */
+    private void step() {
+        double before = shown, now = picture();
+        if (now == before) return;
+        shown = now;
+        if (before < 1 != now < 1 || now < before) {         // the frames of the ends come or go
+            repaint();
+            return;
+        }
+        for (Actor actor : scene.scene()) {
+            around(actor, before);
+            around(actor, now);
+        }
+    }
+
+    private void around(Actor actor, double moment) {
+        int at = (int) moment, next = Math.min(at + 1, actor.places().size() - 1);
+        double[] from = place(actor, at), to = place(actor, next);
+        double part = moment - at, room = unit() * 2;
+        repaint((int) (from[0] + (to[0] - from[0]) * part - room), (int) (from[1] + (to[1] - from[1]) * part - room),
+                (int) (2 * room) + 2, (int) (2 * room) + 2);
     }
 
     private double[] place(Actor actor, int at) {
