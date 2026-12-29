@@ -13,7 +13,7 @@ import view.RulesMap.Topic;
 final class RulesMapPage extends JPanel {
     private final List<Topic> topics;
     private final JLabel heading = Theme.label("", 22, Font.BOLD, ACCENT);
-    private final JTextArea rule = UiKit.area("", 4), usual = UiKit.area("", 1);
+    private final JTextArea rule = UiKit.area("", 4);
     private final RulesScene scene = new RulesScene(this::about);
     private final RulesTrail trail;
     private int selected;
@@ -25,24 +25,18 @@ final class RulesMapPage extends JPanel {
         trail = new RulesTrail(topics, cheetah, this::select);
         add(trail, BorderLayout.CENTER);
 
-        for (JTextArea text : new JTextArea[]{rule, usual}) {
-            text.setEditable(false);
-            text.setFocusable(false);
-            text.setOpaque(false);
-            text.setBorder(null);
-            text.setFont(Theme.font(15, text == rule ? Font.PLAIN : Font.BOLD));
-        }
-        Theme.foreground(usual, ACCENT);
-        scene.setPreferredSize(new Dimension(220, 220));
+        rule.setEditable(false);
+        rule.setFocusable(false);
+        rule.setOpaque(false);
+        rule.setBorder(null);
+        rule.setFont(Theme.font(15, Font.PLAIN));
+        scene.setPreferredSize(new Dimension(235, 235));
         JPanel card = new UiKit.GlassCard(new BorderLayout(0, 8));
         card.setBorder(new EmptyBorder(12, 16, 14, 16));
         card.add(heading, BorderLayout.NORTH);
         JPanel words = UiKit.transparent(new BorderLayout(0, 10));
         words.add(scene, BorderLayout.NORTH);
-        JPanel texts = UiKit.transparent(new BorderLayout(0, 10));
-        texts.add(rule, BorderLayout.NORTH);
-        texts.add(usual, BorderLayout.CENTER);
-        words.add(texts, BorderLayout.CENTER);
+        words.add(rule, BorderLayout.CENTER);
         card.add(words, BorderLayout.CENTER);
         JPanel walk = UiKit.transparent(new GridLayout(1, 2, 8, 0));
         JButton back = Theme.button("", false), next = Theme.button("", true);
@@ -83,7 +77,6 @@ final class RulesMapPage extends JPanel {
     private void show(Topic topic) {
         heading.setText(topic.heading());
         rule.setText(topic.rule());
-        usual.setText(topic.regular());
         revalidate();
     }
 

@@ -224,6 +224,10 @@ final class RulesTrail extends JPanel {
             g.drawString(lines.get(i), (float) (x + (width - small.stringWidth(lines.get(i))) / 2.0), (float) (y + 9 + big.getHeight() + i * small.getHeight() + small.getAscent()));
     }
 
+    private static Topic first(List<Topic> topics, Mark mark) {
+        return topics.stream().filter(topic -> topic.mark() == mark).findFirst().orElseThrow();
+    }
+
     private static String first(String rule) {
         int end = rule.indexOf("\n\n");
         return end < 0 ? rule : rule.substring(0, end);
@@ -282,7 +286,8 @@ final class RulesTrail extends JPanel {
         d.setStroke(new BasicStroke(2.4f));
         d.setColor(cheetah ? new Color(0x7A3E16) : new Color(0x6A3A1C));
         d.draw(ground);
-        List<Topic> topics = cheetah ? RulesMap.cheetah().subList(0, 4) : List.of(RulesMap.jackaroo().get(0), RulesMap.jackaroo().get(2), RulesMap.jackaroo().get(RulesMap.jackaroo().size() - 1), RulesMap.jackaroo().get(9));
+        List<Topic> all = cheetah ? RulesMap.cheetah() : RulesMap.jackaroo();
+        List<Topic> topics = cheetah ? all.subList(0, 4) : List.of(first(all, Mark.CASTLE), first(all, Mark.STAR), all.get(all.size() - 1), first(all, Mark.HOME));
         double[][] places = {{.10, .62}, {.36, .34}, {.62, .70}, {.88, .36}};
         Path2D way = new Path2D.Double();
         for (int i = 0; i < places.length; i++) {

@@ -109,8 +109,6 @@ class RulesMapTest {
     @Test void everyRuleIsWrittenInBothLanguages() {
         for (var topics : List.of(RulesMap.jackaroo(), RulesMap.cheetah())) for (var topic : topics) {
             assertFalse(topic.title().isBlank() || topic.text().isBlank());
-            assertFalse(topic.usual().isBlank(), "what regular Ludo does: " + topic.title());
-            assertTrue(topic.hebrewUsual().matches("(?s).*[א-ת].*"), topic.title());
             assertTrue(topic.hebrewTitle().matches("(?s).*[א-ת].*") && topic.hebrewText().matches("(?s).*[א-ת].*"), topic.title());
             assertEquals(1, topic.scene().stream().map(actor -> actor.places().size()).distinct().count(), topic.title());
         }
@@ -143,7 +141,7 @@ class RulesMapTest {
                     paint(page);
                 }
                 var board = page.scene().getComponent(0);
-                for (var kind : List.of(RulesMap.Kind.STAR, RulesMap.Kind.HOME, RulesMap.Kind.CASTLE)) {
+                for (var kind : List.of(RulesMap.Kind.STAR, RulesMap.Kind.HOME, RulesMap.Kind.TRACK)) {
                     Point at = find(page.scene(), kind);
                     board.dispatchEvent(new MouseEvent(board, MouseEvent.MOUSE_PRESSED, 0, 0, at.x, at.y, 1, false, MouseEvent.BUTTON1));
                     assertEquals(kind, page.topic().kind());
