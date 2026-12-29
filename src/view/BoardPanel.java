@@ -70,6 +70,10 @@ public final class BoardPanel extends JPanel {
     private boolean inScenery;
     void lieInScenery() { inScenery=true; }
 
+    /** The rules map shows the board alone and puts its own heroes on it. */
+    private boolean withoutHeroes;
+    void leaveOutHeroes() { withoutHeroes=true; }
+
     private boolean quiet;
     void setReducedMotion(boolean quiet) {
         this.quiet=quiet;
@@ -1081,6 +1085,7 @@ private void drawCastles(Graphics2D d, Board board,
             double[] yard=castleArea(board,player.color(),x,y,s);
             if(yard!=null) drawCastleFloor(d,yard,s,Theme.player(player.color()));
             if(yard!=null && Accessibility.symbols()) drawCastleSymbol(d,yard,s,player.color());
+            if(withoutHeroes) continue;
             for(Piece piece:player.pieces()) {
                 if(piece.state()!=Piece.State.CASTLE && yard!=null) drawCastleShadow(d,piece,yard,s);
                 if(hopping && piece.id().equals(hopPieceId)) continue;      // drawn by the hop animation

@@ -35,7 +35,10 @@ final class RulesDialog {
         close.addActionListener(e -> dialog.dispose());
         var watch = Theme.button("Watch Tutorial", true);
         watch.addActionListener(e -> new TutorialWindow(dialog).setVisible(true));
+        var map = Theme.button("RULES MAP", false);
+        map.addActionListener(e -> RulesMapPage.open(dialog, false));
         actions.add(close);
+        actions.add(map);
         actions.add(watch);
         body.add(actions, BorderLayout.SOUTH);
         Messages.bind(body, () -> dialog.setTitle(Messages.get("HOW TO PLAY")));
