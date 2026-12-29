@@ -275,8 +275,11 @@ public final class HebrewMessages extends ListResourceBundle {
         Export History=>ייצוא היסטוריה
         Exit=>יציאה
         Rules & Controls=>כללים ומקשי שליטה
-        RULES MAP=>מפת החוקים
         Watch Tutorial=>צפייה בהדרכה
+        OPEN MAP=>פתיחת המפה
+        REGULAR LUDO=>לודו רגיל
+        Regular Ludo rules=>חוקי הלודו הרגיל
+        READ MORE=>לקרוא עוד
         Admin Dashboard=>לוח ניהול
         HOW TO PLAY=>איך משחקים
         Exit Cheetah Ludo?=>לצאת מצ׳יטה לודו?

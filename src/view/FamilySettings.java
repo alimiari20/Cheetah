@@ -166,7 +166,7 @@ final class FamilySettings {
     JButton practice = Theme.button(TeamBoard.t("Try the practice lesson", "תרגול"), true);
     practice.setPreferredSize(new Dimension(250, 44));
     practice.addActionListener(e -> FirstPlayPractice.open(SwingUtilities.getWindowAncestor(body)));
-    JButton map = Theme.button("RULES MAP", false);
+    JButton map = Theme.button("OPEN MAP", false);
     map.addActionListener(e -> RulesMapPage.open(SwingUtilities.getWindowAncestor(body), false));
     JPanel actions = UiKit.transparent(new GridLayout(1, 2, 10, 0));
     actions.add(map);

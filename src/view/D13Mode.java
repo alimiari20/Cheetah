@@ -379,6 +379,21 @@ final class D13Mode {
     else availabilityChanged();
   }
 
+  /** The rules map over the match; nobody plays and no time runs until it is closed. */
+  void showMap() {
+    if (closed || busy || choosing) return;
+    choosing = true;
+    next.stop();
+    game.session().pauseClock(java.time.Instant.now());
+    try {
+      RulesMapPage.open(parent, false);
+    } finally {
+      choosing = false;
+      game.session().resumeClock(java.time.Instant.now());
+    }
+    availabilityChanged();
+  }
+
   /** Two buttons in a row, so that all of them fit with the largest text too. -1 is Escape: go on playing. */
   private int pauseMenu() {
     String[] names = {"Resume", "Learn", "Settings", "Change seats", "Restart", "Save & exit"};

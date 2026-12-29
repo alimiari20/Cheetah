@@ -35,6 +35,9 @@ final class SunsetEntry extends JPanel {
     evening = arrived || PlayerMenuPage.still() ? 1 : 0;
     JPanel top = UiKit.transparent(new BorderLayout(12, 0));
     top.add(new GameTitle(), BorderLayout.LINE_START);
+    JPanel corner = UiKit.transparent(new BorderLayout());
+    corner.add(new RulesHint(false, () -> RulesMapPage.open(SwingUtilities.getWindowAncestor(this), false)), BorderLayout.NORTH);
+    top.add(corner, BorderLayout.LINE_END);
     add(top, BorderLayout.NORTH);
     JPanel side = UiKit.transparent(new GridBagLayout());
     GridBagConstraints middle = new GridBagConstraints();

@@ -82,7 +82,12 @@ final class TeamBoard extends UiKit.GradientPage {
     actions.add(pause);
     bar.add(Theme.label("LUDO X JACKAROO", 20, Font.BOLD, Theme.Tone.ACCENT), BorderLayout.LINE_START);
     bar.add(last);
-    bar.add(actions, BorderLayout.LINE_END);
+    JPanel corner = UiKit.transparent(new BorderLayout(8, 0));
+    JPanel hint = UiKit.transparent(new GridBagLayout());
+    hint.add(new RulesHint(false, mode::showMap));
+    corner.add(hint, BorderLayout.LINE_START);
+    corner.add(actions, BorderLayout.CENTER);
+    bar.add(corner, BorderLayout.LINE_END);
     add(bar, BorderLayout.NORTH);
     JPanel center = UiKit.transparent(new BorderLayout(0, 4));
     center.add(board);
