@@ -2,8 +2,12 @@ package view;
 
 import java.awt.*;
 import java.awt.geom.*;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.*;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import model.*;
@@ -54,6 +58,7 @@ final class D13Mode {
 
   static void open(GameFrame parent) {
     parent.deluxe(true);
+    SunsetScene.prepare();
     try {
       while (true) {
         switch (DeluxePage.start(parent)) {
@@ -76,6 +81,8 @@ final class D13Mode {
 
   /** The page of the teams; false when the player goes back to the first page. */
   private static boolean newMatch(GameFrame parent) {
+    // The questions are read while the players choose their teams, so the match opens at once.
+    var ready = CompletableFuture.supplyAsync(D13Mode::questions);
     var setup = new D13MatchSetup();
     boolean[] started = {false};
     DeluxePage.show(
@@ -97,17 +104,29 @@ final class D13Mode {
           parent,
           new TeamMatch(
               setup.names(), setup.colors(), setup.membership(), setup.controls(), setup.teamNames()),
-          false);
+          false,
+          ready);
     return started[0];
   }
 
   static void launch(GameFrame parent, TeamMatch match, boolean resume) {
+    launch(parent, match, resume, CompletableFuture.supplyAsync(D13Mode::questions));
+  }
+
+  private static List<Question> questions() {
+    try {
+      return new QuestionRepository().loadForPlay().questions();
+    } catch (IOException problem) {
+      throw new UncheckedIOException(problem);
+    }
+  }
+
+  private static void launch(GameFrame parent, TeamMatch match, boolean resume, Future<List<Question>> ready) {
     TeamHistory.work(
         parent,
         () -> {
           new HistoryRepository().teamDatabase();
-          return new QuestionBank(
-              new Random(), new QuestionRepository().loadForPlay().questions(), new Random());
+          return new QuestionBank(new Random(), ready.get(), new Random());
         },
         bank -> new D13Mode(parent, match, bank).start(resume));
   }

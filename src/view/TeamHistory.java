@@ -17,21 +17,27 @@ final class TeamHistory {
   }
 
   static <T> void work(GameFrame owner, Callable<T> task, Consumer<T> show, Runnable failed) {
-    // A modal progress window keeps Swing processing events and prevents a second launch.
-    JDialog wait = new GameDialog(owner, DeluxePage.NAME);
-    wait.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-    var bar = new JProgressBar();
-    bar.setIndeterminate(true);
-    wait.add(bar);
-    wait.setSize(320, 72);
-    wait.setLocationRelativeTo(owner);
+    // The screen stays as it is for this short moment: it still paints, but takes no clicks and no keys,
+    // so nothing starts twice.
+    SecondaryLoop wait = Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+    KeyEventDispatcher keys = event -> true;
+    JComponent cover = new JComponent() {};
+    cover.addMouseListener(new java.awt.event.MouseAdapter() {});
+    cover.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+    JLayeredPane pane = owner.getLayeredPane();
+    cover.setBounds(0, 0, pane.getWidth(), pane.getHeight());
+    pane.add(cover, Integer.valueOf(JLayeredPane.DRAG_LAYER));
+    KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keys);
     new SwingWorker<T, Void>() {
       protected T doInBackground() throws Exception {
         return task.call();
       }
 
       protected void done() {
-        wait.dispose();
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keys);
+        pane.remove(cover);
+        pane.repaint();
+        wait.exit();
         try {
           show.accept(get());
         } catch (Exception e) {
@@ -46,7 +52,7 @@ final class TeamHistory {
         }
       }
     }.execute();
-    wait.setVisible(true);
+    wait.enter();
   }
 
   static void play(GameFrame owner, Properties row) {
