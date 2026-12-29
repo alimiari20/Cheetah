@@ -48,6 +48,7 @@ final class D13Mode {
   private final JPanel panel = UiKit.transparent(new BorderLayout(0, 8));
   private final javax.swing.Timer animation = new javax.swing.Timer(55, e -> tickRoll()),
       next = new javax.swing.Timer(850, e -> continuePlay());
+  private JPanel section, helpers;
   private int ticks;
   private boolean busy, closed, choosing, stopping;
 
@@ -133,7 +134,7 @@ final class D13Mode {
     detail.setFont(Theme.font(15, Font.PLAIN));
     meaning.add(ability, BorderLayout.NORTH);
     meaning.add(explanation, BorderLayout.CENTER);
-    JPanel section = UiKit.transparent(new BorderLayout(0, 4));
+    section = UiKit.transparent(new BorderLayout(0, 4));
     preview.setHorizontalAlignment(SwingConstants.LEFT);
     preview.setFont(Theme.font(13, Font.BOLD));
     section.add(preview, BorderLayout.NORTH);
@@ -178,6 +179,7 @@ final class D13Mode {
       buttons.add(button);
     }
     panel.add(buttons, BorderLayout.SOUTH);
+    helpers = buttons;
     actionList.addListSelectionListener(
         e -> {
           if (!e.getValueIsAdjusting() && !updatingList) selectionChanged();
@@ -355,10 +357,15 @@ final class D13Mode {
     int choice;
     Map<PlayerColor, AiLevel> change = null;
     try {
-      choice =
-          Dialogs.choose(
-              parent, "Your turn is saved.", "GAME PAUSED", "Resume", "Change seats", "Restart", "Save & exit");
-      if (choice == 1) change = seatChoices();
+      do {
+        choice = pauseMenu();
+        if (choice == 1) FamilySettings.guide(parent);
+        else if (choice == 2) {
+          FamilySettings.show(parent);
+          applySettings();
+        }
+      } while (choice == 1 || choice == 2);                  // from there the way leads back to the pause
+      if (choice == 3) change = seatChoices();
     } finally {
       frame.paused = false;
       choosing = false;
@@ -367,9 +374,42 @@ final class D13Mode {
     if (change != null && !controls.equals(change)) {
       match.replace(change);
       persist("Seats changed");
-    } else if (choice == 2) rematch();
-    else if (choice == 3) leave();
+    } else if (choice == 4) rematch();
+    else if (choice == 5) leave();
     else availabilityChanged();
+  }
+
+  /** Two buttons in a row, so that all of them fit with the largest text too. -1 is Escape: go on playing. */
+  private int pauseMenu() {
+    String[] names = {"Resume", "Learn", "Settings", "Change seats", "Restart", "Save & exit"};
+    int[] choice = {-1};
+    GameDialog dialog = new GameDialog(parent, "GAME PAUSED");
+    dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+    JPanel body = UiKit.transparent(new BorderLayout(0, 14));
+    body.setBorder(new EmptyBorder(14, 22, 20, 22));
+    body.add(Theme.label("Your turn is saved.", 15, Font.PLAIN, Theme.Tone.TEXT), BorderLayout.NORTH);
+    JPanel buttons = UiKit.transparent(new GridLayout(0, 2, 10, 10));
+    for (int i = 0; i < names.length; i++) {
+      int answer = i;
+      JButton button = Theme.button(names[i], i == 0);
+      button.addActionListener(
+          e -> {
+            choice[0] = answer;
+            dialog.dispose();
+          });
+      if (i == 0) dialog.getRootPane().setDefaultButton(button);
+      buttons.add(button);
+    }
+    body.add(buttons);
+    dialog
+        .getRootPane()
+        .registerKeyboardAction(
+            e -> dialog.goBack(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
+    GlobalHeader.install(dialog, body, true);
+    dialog.pack();
+    dialog.setLocationRelativeTo(parent);
+    dialog.setVisible(true);
+    return choice[0];
   }
 
   private Map<PlayerColor, AiLevel> seatChoices() {
@@ -481,6 +521,10 @@ final class D13Mode {
     boolean selecting = selecting(), canAct = canAct() && selecting;
     frame.familyPrimary(selecting);
     frame.roster(match);
+    boolean moves = selecting && !automated();         // before the roll there is nothing to list
+    section.setVisible(moves);
+    helpers.setVisible(moves);
+    frame.moves(moves);
     Messages.bind(
         teammate,
         () ->
@@ -836,31 +880,6 @@ final class D13Mode {
       render(message());
       schedule();
     }
-  }
-
-  private void modal(Runnable run) {
-    if (closed || busy || choosing) return;
-    choosing = true;
-    next.stop();
-    try {
-      run.run();
-    } finally {
-      choosing = false;
-      render(message());
-      schedule();
-    }
-  }
-
-  void rules() {
-    modal(() -> FamilySettings.guide(parent));
-  }
-
-  void settings() {
-    modal(
-        () -> {
-          FamilySettings.show(parent);
-          applySettings();
-        });
   }
 
   private void applySettings() {

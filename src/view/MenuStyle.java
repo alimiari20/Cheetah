@@ -154,6 +154,12 @@ final class MenuStyle {
         /** Rows at the top of the button that the title leaves free. */
         int top() { return 0; }
 
+        /** The lowest it can be with its whole text on it. */
+        int leastHeight() {
+            int title = getFontMetrics(getFont()).getHeight();
+            return detail == null ? top() + title + 18 : title + getFontMetrics(Theme.font(12, Font.PLAIN)).getHeight() + 20;
+        }
+
         private float target() {
             return isEnabled() && getModel().isRollover() ? 1 : 0;
         }

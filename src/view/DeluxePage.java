@@ -28,14 +28,21 @@ final class DeluxePage {
     page.setVisible(true);
   }
 
+  /** From the main menu into the mode: the menu fades into the first page, and at the end the last page into the menu. */
+  static void enter(GameFrame owner) {
+    arrived = false;
+    Passage.hold(owner);
+    D13Mode.open(owner);
+    if (!Theme.isDeluxe()) SwingUtilities.invokeLater(() -> Passage.letGo(owner));
+  }
+
+  /** The player comes back to the first page from the next one, so evening is there already. */
+  private static boolean arrived;
+
   /** The first page of the mode: a new match, a saved one, or the practice lesson. */
   static Choice start(Window owner) {
     Choice[] choice = {Choice.BACK};
-    JPanel body = UiKit.transparent(new GridLayout(1, 2, 26, 0));
-    body.setBorder(new EmptyBorder(16, 26, 24, 26));
-    body.putClientProperty(SunsetScene.CHEETAH, .73);
-    JPanel card = new UiKit.GlassCard(new GridBagLayout(), 34);
-    card.setBorder(new EmptyBorder(22, 28, 26, 28));
+    JPanel card = new PlayerMenuPage.MenuCard();
     GridBagConstraints line = new GridBagConstraints();
     line.gridx = 0;
     line.weightx = 1;
@@ -46,7 +53,7 @@ final class DeluxePage {
     line.insets = new Insets(10, 0, 8, 0);
     card.add(centered("Two teams, eight heroes each.", 14, Theme.Tone.MUTED), line);
     line.insets = new Insets(12, 0, 0, 0);
-    DeluxeButton[] buttons = new DeluxeButton[3];
+    SunsetEntry body = new SunsetEntry(card, arrived);
     show(
         owner,
         NAME,
@@ -54,15 +61,27 @@ final class DeluxePage {
         1040,
         560,
         page -> {
+          page.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+          page.addWindowListener(
+              new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowClosing(java.awt.event.WindowEvent event) {
+                  body.leave(() -> {
+                    Passage.hold(owner);
+                    page.dispose();
+                  });
+                }
+              });
           Choice[] choices = {Choice.NEW_MATCH, Choice.RESUME, Choice.PRACTICE};
           String[][] text = {
             {"New match", "Name your teams and choose your heroes"},
             {"Resume", "Continue a saved match"},
             {"Practice", "Learn it in three short turns"}
           };
+          DeluxeButton first = null;
           for (int i = 0; i < choices.length; i++) {
             Choice answer = choices[i];
-            buttons[i] =
+            var button =
                 new DeluxeButton(
                     text[i][0],
                     text[i][1],
@@ -70,19 +89,15 @@ final class DeluxePage {
                     i == 0 ? 20 : 17,
                     () -> {
                       choice[0] = answer;
+                      Passage.hold(owner);
                       page.dispose();
                     });
-            card.add(buttons[i], line);
+            if (i == 0) first = button;
+            card.add(button, line);
           }
-          JPanel middle = UiKit.transparent(new GridBagLayout());
-          GridBagConstraints wide = new GridBagConstraints();
-          wide.weightx = 1;
-          wide.fill = GridBagConstraints.HORIZONTAL;
-          middle.add(card, wide);
-          body.add(FitWidthPanel.scroll(middle));
-          body.add(UiKit.transparent());                   // the cheetah of the scenery sits on this side
-          page.getRootPane().setDefaultButton(buttons[0]);
+          page.getRootPane().setDefaultButton(first);
         });
+    arrived = choice[0] != Choice.BACK;
     return choice[0];
   }
 

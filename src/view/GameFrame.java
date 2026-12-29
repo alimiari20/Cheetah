@@ -319,6 +319,7 @@ public final class GameFrame extends JFrame implements GameObserver {
         Messages.refresh(page);   // added after the frame's own refresh: take the current language and direction
         if(getJMenuBar()!=null)getJMenuBar().setVisible(false);
         show("LUDO13");
+        SwingUtilities.invokeLater(() -> Passage.letGo(this));
     }
     void leaveTeams(TeamBoard page) {
         tactical=null;

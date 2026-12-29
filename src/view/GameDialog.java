@@ -179,6 +179,7 @@ class GameDialog extends JDialog {
             KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keys);
             changed();
             takeFocus();
+            Passage.letGo(frame);
         }
 
         void exit() {
@@ -322,6 +323,10 @@ class GameDialog extends JDialog {
         @Override public Dimension getPreferredSize() { return getComponent(0).getPreferredSize(); }
 
         @Override public void doLayout() {
+            if (getComponent(0) instanceof SunsetEntry) {              // it stands where the main menu stood
+                getComponent(0).setBounds(0, 0, getWidth(), getHeight());
+                return;
+            }
             Dimension wanted = dialog.getSize();
             int width = Math.min(getWidth(), (int) (wanted.width * GROWTH));
             int height = Math.min(getHeight(), (int) (wanted.height * GROWTH));
@@ -329,17 +334,11 @@ class GameDialog extends JDialog {
         }
 
         @Override protected void paintComponent(Graphics graphics) {
+            if (getComponent(0) instanceof SunsetEntry) return;        // it paints the whole page itself
             Graphics2D g = MenuStyle.smooth(graphics);
-            if (Theme.isDeluxe()) SunsetScene.paint(g, this, cheetah());
+            if (Theme.isDeluxe()) SunsetScene.paint(g, this);
             else Savanna.paintVeiled(g, getWidth(), getHeight());
             g.dispose();
-        }
-
-        /** Where the page wants the cheetah of the 2 vs 2 mode; from right to left it is on the other side. */
-        private Double cheetah() {
-            Object place = getComponent(0) instanceof JComponent body ? body.getClientProperty(SunsetScene.CHEETAH) : null;
-            if (!(place instanceof Double x)) return null;
-            return getComponent(0).getComponentOrientation().isLeftToRight() ? x : 1 - x;
         }
     }
 }

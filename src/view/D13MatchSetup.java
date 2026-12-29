@@ -32,7 +32,6 @@ final class D13MatchSetup extends JPanel {
     super(new BorderLayout(0, 10));
     setOpaque(false);
     setBorder(new EmptyBorder(10, 32, 14, 32));
-    putClientProperty(SunsetScene.CHEETAH, .5);
     JPanel top = UiKit.transparent(new GridLayout(0, 1, 0, 2));
     top.add(centered(Theme.label("Choose your teams", 25, Font.BOLD, Theme.Tone.ACCENT)));
     top.add(
@@ -189,6 +188,7 @@ final class D13MatchSetup extends JPanel {
       Messages.set(problem, "Enter two different team names, up to 20 characters each.");
       return;
     }
+    Passage.hold(SwingUtilities.getWindowAncestor(this));
     onStart.run();
   }
 

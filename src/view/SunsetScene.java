@@ -16,18 +16,10 @@ import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
 
 /**
- * The scenery of the 2 vs 2 mode: the savanna at sunset, and under the moon in Dark Mode. The wooden board and the landscape
- * are pictures beside this class. A page is painted once for its size and then copied, so the heroes can move on top of it.
+ * The scenery of the 2 vs 2 mode: the savanna at sunset, and under the moon in Dark Mode. The landscape is
+ * that of the main menu (see Savanna), the wooden board is a picture beside this class. A page is painted once for its size and then copied, so the heroes can move on top of it.
  */
 final class SunsetScene {
-  /** A page that shows the cheetah on its rock says with this property how far from the left it sits, from 0 to 1. */
-  static final String CHEETAH = "SunsetScene.cheetah";
-
-  /** Page pixels in one pixel of the landscape, and the size at which the landscape was drawn. */
-  private static final int PIXEL = 3;
-  private static final double WIDE = 2250, HIGH = 840;
-  /** How far the landscape moves down at most, so that the sun starts below the heading of the page. */
-  private static final double HEADING = 126, SUN_TOP = 115;
   /** Pixels of the board picture in one of its units. */
   private static final double BOARD_DETAIL = 1.5;
 
@@ -42,13 +34,11 @@ final class SunsetScene {
 
   private SunsetScene() {}
 
-  /** The landscape behind one part of a window. {@code cheetah} is a place from 0 to 1, or null for the landscape alone. */
-  static void paint(Graphics2D g, JComponent part, Double cheetah) {
+  /** The landscape behind one part of a window: the place of the main menu in the evening. */
+  static void paint(Graphics2D g, JComponent part) {
     Rectangle page = page(part);
-    copy(g, page, List.of("landscape", cheetah == null ? -1.0 : cheetah), scene -> {
-      double down = Math.max(0, HEADING - SUN_TOP * page.height / HIGH);
-      if (cheetah == null) landscape(scene, page, "sunset-savanna", .12, 900, down);      // beside the heading, not behind it
-      else landscape(scene, page, "sunset-cheetah", cheetah, WIDE / 2, down);
+    copy(g, page, List.of("landscape"), scene -> {
+      Savanna.paint(scene, page.width, page.height, 0, Savanna.Time.deluxe());
       dusk(scene, page, .5);
     });
   }
@@ -60,7 +50,7 @@ final class SunsetScene {
     int left = corner.x - page.x, top = corner.y - page.y;
     copy(g, page, List.of("match", left, top, board.getWidth(), board.getHeight()), scene -> {
       SunsetBoard place = SunsetBoard.fit(board.getWidth(), board.getHeight());
-      landscape(scene, page, "sunset-savanna", (left + place.cheetahMiddle()) / page.width, 900, top + place.y() - 6);
+      Savanna.paint(scene, page.width, page.height, 0, Savanna.Time.deluxe());
       Graphics2D d = (Graphics2D) scene.create();
       d.translate(left, top);
       BufferedImage wood = board();
@@ -69,24 +59,13 @@ final class SunsetScene {
       d.translate(from.getX(), from.getY());
       d.drawImage(reduced(wood, size * pixels(scene)), 0, 0, (int) Math.round(wood.getWidth() * size), (int) Math.round(wood.getHeight() * size), null);
       d.translate(-from.getX(), -from.getY());
-      if (place.cheetah() > 0) cheetah(d, place);
+      if (place.cheetah() > 0) {                       // the cheetah of the menu watches the match
+        double wide = place.cheetah() * place.scale() * 205, foot = place.picture(0, SunsetBoard.CHEETAH_FOOT).getY();
+        CheetahArt.paint(d, place.cheetahMiddle(), foot - wide * .37, wide);
+      }
       d.dispose();
       dusk(scene, page, .42);
     });
-  }
-
-  private static void cheetah(Graphics2D g, SunsetBoard place) {
-    BufferedImage picture = picture("sunset-watcher");
-    double size = place.cheetah() * place.scale() * PIXEL, foot = place.picture(0, SunsetBoard.CHEETAH_FOOT).getY();
-    double width = picture.getWidth() * size, left = place.cheetahLeft();
-    for (int i = 0; i < 6; i++) {
-      double inset = width * (.10 + .03 * i);
-      g.setColor(new Color(10, 4, 14, 26));
-      g.fill(new Ellipse2D.Double(left + inset, foot - size * (6 - .4 * i), width - 1.6 * inset, size * (8.6 - i)));
-    }
-    int scale = (int) Math.ceil(size * pixels(g));
-    g.drawImage(sharp(picture, 0, 0, picture.getWidth(), picture.getHeight(), scale), (int) Math.round(left),
-        (int) Math.round(foot - picture.getHeight() * size), (int) Math.round(width), (int) Math.round(picture.getHeight() * size), null);
   }
 
   /** The window around this part, as seen from the part: every part of one window shows its piece of one picture. */
@@ -123,37 +102,6 @@ final class SunsetScene {
               return image;
             });
     g.drawImage(ready, page.x, page.y, page.width, page.height, null);
-  }
-
-  /**
-   * Covers the page with a landscape, so that its point {@code middle} is at {@code place} (0 to 1) of the width.
-   * {@code down} moves it down with the board or below a heading; the sky above is then the first row of the picture.
-   */
-  private static void landscape(Graphics2D g, Rectangle page, String name, double place, double middle, double down) {
-    double top = Math.max(0, down);
-    double size = Math.max((page.height - top) / HIGH, page.width * Math.max(place / middle, (1 - place) / (WIDE - middle)));
-    double x = place * page.width - middle * size, y = top + (page.height - top - HIGH * size) * .35;
-    BufferedImage all = picture(name);
-    double pixel = size * PIXEL;
-    int first = Math.max(0, (int) (-x / pixel)), last = Math.min(all.getWidth(), (int) Math.ceil((page.width - x) / pixel) + 1);
-    BufferedImage piece = sharp(all, first, 0, last - first, all.getHeight(), (int) Math.ceil(pixel * pixels(g)));
-    if (y > 0) {
-      g.setColor(new Color(all.getRGB(0, 0)));
-      g.fillRect(0, 0, page.width, (int) Math.ceil(y) + 1);
-    }
-    var at = new java.awt.geom.AffineTransform(pixel * (last - first) / piece.getWidth(), 0, 0, pixel * all.getHeight() / piece.getHeight(), x + first * pixel, y);
-    g.drawImage(piece, at, null);
-  }
-
-  /** Enlarges pixel art by whole pixels, so it stays sharp when it is then fitted to its place. */
-  private static BufferedImage sharp(BufferedImage from, int x, int y, int w, int h, int scale) {
-    int by = Math.max(1, Math.min(8, scale));
-    var image = new BufferedImage(w * by, h * by, BufferedImage.TYPE_INT_ARGB_PRE);
-    Graphics2D g = image.createGraphics();
-    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-    g.drawImage(from, 0, 0, w * by, h * by, x, y, x + w, y + h, null);
-    g.dispose();
-    return image;
   }
 
   /** Halves a large picture first when it is shown at less than half its size, so thin lines do not break. */
@@ -230,7 +178,7 @@ final class SunsetScene {
   }
 
   private static BufferedImage picture(String name) {
-    return PICTURES.computeIfAbsent(name + suffix() + ".png", SunsetScene::read);
+    return PICTURES.computeIfAbsent(name + suffix() + (name.endsWith("watcher") ? ".png" : ".jpg"), SunsetScene::read);
   }
 
   private static BufferedImage read(String file) {

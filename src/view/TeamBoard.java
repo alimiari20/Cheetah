@@ -13,7 +13,7 @@ final class TeamBoard extends UiKit.GradientPage {
   final JButton roll = Theme.button("Roll [R]", true);
   final JPanel primary = UiKit.transparent(new CardLayout());
   final JLabel last = Theme.label("", 14, Font.BOLD, Theme.Tone.TEXT);
-  private final JLabel[] players = new JLabel[4];
+  private final Chip[] players = new Chip[4];
 
   void roster(TeamMatch match) {
     int index = 0;
@@ -39,7 +39,7 @@ final class TeamBoard extends UiKit.GradientPage {
                 + Messages.get(c.label())
                 + " · "
                 + Messages.get(match.controls.get(c).toString()));
-        Theme.foreground(label, current ? Theme.Tone.ACCENT : Theme.Tone.TEXT);
+        label.show(index - 1, c, current);
       }
   }
 
@@ -69,31 +69,17 @@ final class TeamBoard extends UiKit.GradientPage {
 
   void installTactical(D13Mode mode, JComponent die, JComponent controls) {
     JPanel bar = UiKit.transparent(new BorderLayout(8, 0));
-    // Equal-width buttons, wide enough for the longest label in the current language.
+    JButton pause = Theme.button("Pause [Esc]", false);       // the lesson, the settings and the way out are inside
+    pause.addActionListener(e -> mode.pause());
     JPanel actions =
-        new JPanel(new GridLayout(1, 4, 5, 0)) {
+        new JPanel(new BorderLayout()) {
           @Override
           public Dimension getPreferredSize() {
-            int widest = 0;
-            for (var c : getComponents())
-              if (c instanceof AbstractButton b) {
-                var insets = b.getInsets();
-                widest =
-                    Math.max(
-                        widest,
-                        b.getFontMetrics(b.getFont()).stringWidth(b.getText())
-                            + insets.left
-                            + insets.right
-                            + 6);
-              }
-            return new Dimension(Math.max(482, 4 * widest + 15), 42);
+            return new Dimension(Math.max(150, super.getPreferredSize().width + 12), 42);
           }
         };
     actions.setOpaque(false);
-    button(actions, "Learn", mode::rules);
-    button(actions, "Settings", mode::settings);
-    button(actions, "Pause [Esc]", mode::pause);
-    button(actions, "Save & exit", mode::leave);
+    actions.add(pause);
     bar.add(Theme.label("LUDO X JACKAROO", 20, Font.BOLD, Theme.Tone.ACCENT), BorderLayout.LINE_START);
     bar.add(last);
     bar.add(actions, BorderLayout.LINE_END);
@@ -102,15 +88,17 @@ final class TeamBoard extends UiKit.GradientPage {
     center.add(board);
     JPanel scores = UiKit.transparent(new GridLayout(1, 2, 8, 0));
     for (int team = 0; team < 2; team++) {
-      var card = new UiKit.GlassCard(new GridLayout(0, 1, 0, 3));
+      var card = new UiKit.GlassCard(new BorderLayout(0, 5));
       card.setBorder(BorderFactory.createEmptyBorder(6, 10, 7, 10));
-      card.add(mode.teamLabel(team));
+      card.add(mode.teamLabel(team), BorderLayout.NORTH);
+      JPanel pair = new Pair();
+      card.add(pair);
       for (int j = 0; j < 2; j++) {
         int i = 2 * team + j;
-        players[i] = Theme.label("", 15, Font.BOLD, Theme.Tone.TEXT);
-        card.add(players[i]);
+        players[i] = new Chip();
+        pair.add(players[i]);
       }
-      card.add(mode.progress(team));
+      card.add(mode.progress(team), BorderLayout.SOUTH);
       scores.add(card);
     }
     center.add(scores, BorderLayout.SOUTH);
@@ -122,11 +110,12 @@ final class TeamBoard extends UiKit.GradientPage {
     title.add(turn);
     title.add(mode.teammateLabel());
     top.add(title, BorderLayout.NORTH);
-    die.setPreferredSize(new Dimension(91, 100));
-    top.add(die, BorderLayout.WEST);
-    top.add(mode.diceMeaning());
-    right.add(top, BorderLayout.NORTH);
-    right.add(controls);
+    this.die = die;
+    this.top = top;
+    this.meaning = mode.diceMeaning();
+    this.right = right;
+    this.controls = controls;
+    moves(false);
     primary.add(roll, "roll");
     primary.add(mode.confirmButton(), "choose");
     primary.setPreferredSize(new Dimension(260, 48));
@@ -142,10 +131,136 @@ final class TeamBoard extends UiKit.GradientPage {
     board.setMovePreview(mode::landings);
   }
 
-  static void button(JPanel p, String label, Runnable run) {
-    var b = Theme.button(label, false);
-    b.addActionListener(e -> run.run());
-    p.add(b);
+  private JComponent die, top, meaning, right, controls;
+  private final JPanel stage = UiKit.transparent(new GridBagLayout());      // keeps the big die in the middle
+  private Boolean listed;
+
+  /** Before the roll there is a big die above the roll button; after it a small die and the list of moves. */
+  void moves(boolean shown) {
+    if (right == null || listed != null && listed == shown) return;
+    listed = shown;
+    top.remove(die);
+    top.remove(stage);
+    top.remove(meaning);
+    right.remove(top);
+    right.remove(controls);
+    die.setPreferredSize(shown ? new Dimension(91, 100) : new Dimension(180, 180));
+    if (shown) top.add(die, BorderLayout.WEST);
+    else {
+      stage.add(die);
+      top.add(stage, BorderLayout.CENTER);
+    }
+    top.add(meaning, shown ? BorderLayout.CENTER : BorderLayout.SOUTH);
+    right.add(top, shown ? BorderLayout.NORTH : BorderLayout.CENTER);
+    right.add(controls, shown ? BorderLayout.CENTER : BorderLayout.SOUTH);
+    controls.setVisible(shown);
+    right.revalidate();
+    right.repaint();
+  }
+
+  /** Two players beside each other, or below each other when large text does not fit beside. */
+  private static final class Pair extends JPanel {
+    private static final int GAP = 8;
+
+    Pair() {
+      super(null);
+      setOpaque(false);
+    }
+
+    private boolean beside() {
+      if (getWidth() == 0) return true;
+      for (Component player : getComponents())
+        if (2 * player.getPreferredSize().width + GAP > getWidth()) return false;
+      return true;
+    }
+
+    @Override
+    public Dimension getPreferredSize() {
+      int wide = 0, high = 0;
+      for (Component player : getComponents()) {
+        wide = Math.max(wide, player.getPreferredSize().width);
+        high = Math.max(high, player.getPreferredSize().height);
+      }
+      return beside() ? new Dimension(2 * wide + GAP, high) : new Dimension(wide, 2 * high + 3);
+    }
+
+    @Override
+    public void doLayout() {
+      boolean beside = beside(), first = getComponentOrientation().isLeftToRight();
+      int wide = beside ? (getWidth() - GAP) / 2 : getWidth(), high = beside ? getHeight() : (getHeight() - 3) / 2;
+      for (int i = 0; i < getComponentCount(); i++) {
+        int column = first ? i : 1 - i;
+        getComponent(i).setBounds(beside ? column * (wide + GAP) : 0, beside ? 0 : i * (high + 3), wide, high);
+      }
+      if (getHeight() != getPreferredSize().height) SwingUtilities.invokeLater(this::revalidate);
+    }
+  }
+
+  /** One player on a plate in the color of the heroes; the plate of the player whose turn it is is bright and has a frame. */
+  static final class Chip extends JLabel {
+    private PlayerColor color;
+    private boolean current;
+
+    Chip() {
+      setFont(Theme.font(15, Font.BOLD));
+      setBorder(BorderFactory.createEmptyBorder(4, 9, 4, 9));
+      setIconTextGap(6);
+    }
+
+    void show(int hero, PlayerColor color, boolean current) {
+      if (this.color == color && this.current == current) return;
+      this.color = color;
+      this.current = current;
+      setIcon(new Hero(hero, color));
+      repaint();
+    }
+
+    Color plate() {
+      Color team = color == null ? Theme.Tone.SURFACE.color() : Theme.player(color);
+      Color plate = current ? team : Theme.blend(team, Theme.Tone.BACKGROUND.color(), Theme.isDarkMode() ? .7f : .62f);
+      while (Math.max(contrast(plate, Theme.INK), contrast(plate, Color.WHITE)) < 4.6) plate = Theme.blend(plate, Color.BLACK, .04f);
+      return plate;
+    }
+
+    /** Dark or light letters, whichever are easier to read on the plate; so every color profile works. */
+    @Override
+    public Color getForeground() {
+      Color plate = plate();
+      return contrast(plate, Theme.INK) >= contrast(plate, Color.WHITE) ? Theme.INK : Color.WHITE;
+    }
+
+    static double contrast(Color one, Color two) {
+      double a = light(one) + .05, b = light(two) + .05;
+      return Math.max(a, b) / Math.min(a, b);
+    }
+
+    private static double light(Color color) {
+      double[] part = {color.getRed() / 255.0, color.getGreen() / 255.0, color.getBlue() / 255.0};
+      for (int i = 0; i < 3; i++) part[i] = part[i] <= .03928 ? part[i] / 12.92 : Math.pow((part[i] + .055) / 1.055, 2.4);
+      return .2126 * part[0] + .7152 * part[1] + .0722 * part[2];
+    }
+
+    @Override
+    protected void paintComponent(Graphics graphics) {
+      Graphics2D g = MenuStyle.smooth(graphics);
+      Color plate = plate();
+      UiKit.frame(g, 0, 0, getWidth(), getHeight(), 16, current ? 3 : 1.5,
+          current ? Theme.Tone.ACCENT.color() : Theme.blend(plate, Color.WHITE, .25f), plate);
+      g.dispose();
+      super.paintComponent(graphics);
+    }
+
+    private record Hero(int number, PlayerColor color) implements Icon {
+      public int getIconWidth() { return 32; }
+
+      public int getIconHeight() { return 32; }
+
+      public void paintIcon(Component c, Graphics graphics, int x, int y) {
+        Graphics2D g = MenuStyle.smooth(graphics);
+        BoardPanel.paintHero(g, number, Theme.player(color), x + 16, y + 17, 25, false);
+        g.dispose();
+      }
+    }
   }
 
   void renderTactical(String team, GameSession s, String text, boolean enabled) {

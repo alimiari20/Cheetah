@@ -20,7 +20,7 @@ public final class UiKit {
         @Override protected void paintComponent(Graphics g){
             if(getClientProperty(GameDialog.BARE)!=null)return;
             Graphics2D d=(Graphics2D)g.create();d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            if(Theme.isDeluxe())SunsetScene.paint(d,this,null);else if(scenic)Savanna.paint(d,getWidth(),getHeight(),0);else Savanna.paintVeiled(d,getWidth(),getHeight());
+            if(Theme.isDeluxe())SunsetScene.paint(d,this);else if(scenic)Savanna.paint(d,getWidth(),getHeight(),0);else Savanna.paintVeiled(d,getWidth(),getHeight());
             d.dispose();
             super.paintComponent(g);
         }

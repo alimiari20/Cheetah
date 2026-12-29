@@ -166,7 +166,12 @@ final class FamilySettings {
     JButton practice = Theme.button(TeamBoard.t("Try the practice lesson", "תרגול"), true);
     practice.setPreferredSize(new Dimension(250, 44));
     practice.addActionListener(e -> FirstPlayPractice.open(SwingUtilities.getWindowAncestor(body)));
-    body.add(practice, BorderLayout.SOUTH);
+    JButton map = Theme.button("RULES MAP", false);
+    map.addActionListener(e -> RulesMapPage.open(SwingUtilities.getWindowAncestor(body), false));
+    JPanel actions = UiKit.transparent(new GridLayout(1, 2, 10, 0));
+    actions.add(map);
+    actions.add(practice);
+    body.add(actions, BorderLayout.SOUTH);
     body.setPreferredSize(new Dimension(640, 420));
     body.applyComponentOrientation(Messages.orientation());
     Dialogs.showPage(owner, body, "Learn LUDO 13");
