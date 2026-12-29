@@ -7,7 +7,6 @@ import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +22,7 @@ final class SunsetScene {
   /** Pixels of the board picture in one of its units. */
   private static final double BOARD_DETAIL = 1.5;
 
-  private static final Map<String, BufferedImage> PICTURES = new HashMap<>();
+  private static final Map<String, BufferedImage> PICTURES = new java.util.concurrent.ConcurrentHashMap<>();
   /** The last pages in screen pixels: the match, and a dialog above it. */
   private static final Map<List<Object>, BufferedImage> READY = new LinkedHashMap<>(8, .75f, true) {
     @Override
@@ -153,10 +152,17 @@ final class SunsetScene {
 
   /** The board and its rock. The photo is stored without its transparent edge, which is a picture of its own. */
   private static BufferedImage board() {
-    String name = "board" + suffix();
-    BufferedImage ready = PICTURES.get(name);
-    if (ready == null) PICTURES.put(name, ready = cutOut(read("sunset-board" + suffix() + ".jpg"), read("sunset-board-edge.png")));
-    return ready;
+    return board(suffix());
+  }
+
+  private static BufferedImage board(String look) {
+    return PICTURES.computeIfAbsent("board" + look, name -> cutOut(read("sunset-board" + look + ".jpg"), read("sunset-board-edge.png")));
+  }
+
+  /** Reads the large picture of the board in the background, while the players are still on the first pages. */
+  static void prepare() {
+    String look = suffix();
+    java.util.concurrent.CompletableFuture.runAsync(() -> board(look));
   }
 
   private static BufferedImage cutOut(BufferedImage colors, BufferedImage edge) {
