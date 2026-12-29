@@ -42,7 +42,7 @@ final class TutorialWindow extends GameDialog.Page {
     private boolean syncing;
 
     TutorialWindow(Window owner) {
-        super(owner, "Cheetah Ludo Tutorial");
+        super(owner, "Regular Ludo Tutorial");
         script = new TutorialScript();
         playback = new TutorialPlayback(script);
         timeline = new JSlider(0, script.duration());
@@ -145,7 +145,7 @@ final class TutorialWindow extends GameDialog.Page {
     }
 
     private void localize() {
-        setTitle(language("Cheetah Ludo Tutorial", "הדרכת צ׳יטה לודו"));
+        setTitle(language("Regular Ludo Tutorial", "הדרכה ללודו הרגיל"));
         heading.setText(getTitle());
         chapters.getAccessibleContext().setAccessibleName(language("Chapters", "פרקים"));
         timeline.getAccessibleContext().setAccessibleName(language("Tutorial timeline", "ציר הזמן של ההדרכה"));

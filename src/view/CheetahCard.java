@@ -25,6 +25,8 @@ final class CheetahCard {
         private final CheetahMedal medal=new CheetahMedal(SMALL);
         private static final int SMALL=66, LARGE=90;
         private int lives=1;
+        /** Appears with the mode and explains it. */
+        final RulesHint hint=new RulesHint(true,()->RulesMapPage.open(SwingUtilities.getWindowAncestor(this),true));
 
         Choice(Runnable changed) {
             super(new BorderLayout(14,0));
@@ -34,6 +36,7 @@ final class CheetahCard {
             words.add(leading(NAME,17,Font.BOLD,TEXT));words.add(explanation);
             JPanel control=UiKit.transparent(new BorderLayout(8,0));
             control.add(state,BorderLayout.LINE_START);control.add(toggle,BorderLayout.CENTER);
+            control.add(hint,BorderLayout.LINE_END);
             JPanel top=UiKit.transparent(new BorderLayout(8,0));
             top.add(words,BorderLayout.CENTER);
             JPanel side=UiKit.transparent(new GridBagLayout());side.add(control);
@@ -67,6 +70,7 @@ final class CheetahCard {
             Messages.set(state,on?"ON":"OFF");
             Theme.foreground(state,on?ACCENT:TEXT);
             rules.setVisible(on);
+            hint.setVisible(on);
             medal.setPreferredSize(on?new Dimension(LARGE,LARGE):new Dimension(SMALL,SMALL));
             medal.set(on?lives:0,lives);
             revalidate();repaint();
