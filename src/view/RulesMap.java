@@ -9,7 +9,7 @@ import model.D13Game;
 import model.Difficulty;
 import model.PlayerColor;
 
-/** What the rules map tells about the two modes: short texts, and small scenes that show each rule on the board. */
+/** What is different in the two special modes: short texts, and small scenes that show each rule on the board. */
 final class RulesMap {
     /** A hero in its castle; every other place is a square of red's path, whatever the colour of the hero. */
     static final int CASTLE = -1;
@@ -20,17 +20,9 @@ final class RulesMap {
     record Actor(PlayerColor color, int number, List<Integer> places) {}
 
     /** @param kind the squares of the board that belong to it, or null for a side of the die */
-    record Topic(String sign, Kind kind, Mark mark, String title, String hebrewTitle, String text, String hebrewText, List<Actor> scene, String usual, String hebrewUsual) {
-        Topic(String sign, Kind kind, Mark mark, String title, String hebrewTitle, String text, String hebrewText, List<Actor> scene) {
-            this(sign, kind, mark, title, hebrewTitle, text, hebrewText, scene, "", "");
-        }
-        /** The same rule, with what regular Ludo does at this point. */
-        Topic unlike(String usual, String hebrewUsual) {
-            return new Topic(sign, kind, mark, title, hebrewTitle, text, hebrewText, scene, usual, hebrewUsual);
-        }
+    record Topic(String sign, Kind kind, Mark mark, String title, String hebrewTitle, String text, String hebrewText, List<Actor> scene) {
         String heading() { return TeamBoard.t(title, hebrewTitle); }
         String rule() { return TeamBoard.t(text, hebrewText); }
-        String regular() { return TeamBoard.t("In regular Ludo: ", "בלודו הרגיל: ") + TeamBoard.t(usual, hebrewUsual); }
     }
 
     /** The little drawing of a stop on the map. */
@@ -76,10 +68,6 @@ final class RulesMap {
                 "Your four heroes wait here. A hero leaves the castle with A, 6 or K.\n\nA captured hero comes back here and starts again.",
                 "כאן מחכים ארבעת הגיבורים שלכם. גיבור יוצא מהטירה עם A,‏ 6 או K.\n\nגיבור שנתפס חוזר לכאן ומתחיל מחדש.",
                 scene(hero(RED, 0, CASTLE, CASTLE, 0, 1, 2), hero(RED, 1, CASTLE), hero(RED, 2, CASTLE), hero(RED, 3, CASTLE))),
-            new Topic("", Kind.START, Mark.FLAG, "Start square", "משבצת יציאה",
-                "A hero that leaves its castle stands here first. Nobody can be captured on a start square.",
-                "גיבור שיוצא מהטירה עומד קודם כאן. אי אפשר להיתפס על משבצת יציאה.",
-                scene(hero(RED, 0, CASTLE, 0, 0, 0), hero(GREEN, 0, 49, 50, 0, 1))),
             new Topic("", Kind.STAR, Mark.STAR, "Star", "כוכב",
                 "A hero on a star is safe.\n\nThe star also asks an Easy question. A correct answer moves the hero one step forward,"
                     + " a wrong one moves it one step back, when that move is allowed.",
@@ -103,17 +91,13 @@ final class RulesMap {
                     + "כשארבעת הגיבורים שלכם בבית, אתם משחקים בתורות שלכם עם הגיבורים של השותף.",
                 scene(hero(RED, 0, HOME), walk(YELLOW, 0, 27, 32))),
             new Topic("", null, Mark.EXACT, "Whole move or none", "מהלך שלם או כלום",
-                "In regular Ludo a hero may stop before a block. Here it walks all its steps or none: a move that is blocked, or goes past HOME, is not allowed. Choose another hero.",
-                "בלודו הרגיל גיבור יכול לעצור לפני מחסום. כאן הוא הולך את כל הצעדים או בכלל לא: מהלך שנחסם, או שעובר את הבית, אסור. בחרו גיבור אחר.",
+                "A hero walks all its steps or none; it does not stop on the way. A move that is blocked, or goes past HOME, is not allowed. Choose another hero.",
+                "גיבור הולך את כל הצעדים או בכלל לא, ולא נעצר באמצע הדרך. מהלך שנחסם, או שעובר את הבית, אסור. בחרו גיבור אחר.",
                 scene(hero(RED, 0, 54), walk(RED, 1, 2, 7))),
             new Topic("", null, Mark.CLOCK, "No clock", "בלי שעון",
                 "There is no time limit for a turn. Choose a glowing hero or a move from the list, and confirm it.\n\nWith no legal move, press End turn.",
                 "אין הגבלת זמן לתור. בחרו גיבור מואר או מהלך מהרשימה, ואשרו.\n\nכשאין מהלך חוקי, לחצו על סיום תור.",
                 scene(hero(RED, 0, CASTLE), hero(RED, 1, CASTLE), hero(RED, 2, CASTLE), hero(RED, 3, CASTLE))),
-            new Topic("", Kind.PATH_HOME, Mark.ROAD, "Path to HOME", "הדרך הביתה",
-                "Only heroes of this color walk here, and nobody can capture them.\n\nThe last roll must be exact: a hero cannot go past HOME.",
-                "רק גיבורים בצבע הזה הולכים כאן, ואי אפשר לתפוס אותם.\n\nההטלה האחרונה חייבת להיות מדויקת: גיבור לא עובר את הבית.",
-                scene(walk(RED, 0, 49, 54))),
             new Topic("", Kind.HOME, Mark.HOME, "HOME", "הבית",
                 "Two teammates win together: bring all eight heroes of your team here.\n\nWhen your own four are Home, you use your turns to help your teammate.",
                 "שני שותפים מנצחים יחד: הביאו לכאן את כל שמונת הגיבורים של הקבוצה.\n\nכשארבעת הגיבורים שלכם בבית, אתם עוזרים לשותף בתורות שלכם.",
@@ -121,53 +105,8 @@ final class RulesMap {
         for (var face : D13Game.Face.values())
             topics.add(new Topic(face.symbol(), null, Mark.DIE, "The die shows " + face.symbol(), "הקובייה מראה " + face.symbol(),
                     english(face), hebrew(face), scene(face)));
-        return compared(topics, JACKAROO_USUAL);
+        return List.copyOf(topics);
     }
-
-    private static List<Topic> compared(List<Topic> topics, String[][] usual) {
-        if (topics.size() != usual.length) throw new IllegalStateException("A comparison for every rule");
-        return IntStream.range(0, usual.length).mapToObj(i -> topics.get(i).unlike(usual[i][0], usual[i][1])).toList();
-    }
-
-    /** In the order of the topics. */
-    private static final String[][] JACKAROO_USUAL = {
-        {"only a 6 brings a hero out.", "רק 6 מוציא גיבור."},
-        {"the same.", "אותו דבר."},
-        {"a star only protects. Questions have squares of their own on Medium and Hard.", "כוכב רק מגן. לשאלות יש משבצות משלהן בבינוני ובקשה."},
-        {"you play alone and may capture everybody else.", "כל אחד משחק לבד ויכול לתפוס את כל האחרים."},
-        {"only two heroes of the same color are a block.", "רק שני גיבורים באותו צבע הם מחסום."},
-        {"no teams. You move only your own heroes.", "אין קבוצות. מזיזים רק את הגיבורים שלכם."},
-        {"a hero that meets a block walks up to it and stops there.", "גיבור שפוגש מחסום הולך עד אליו ונעצר שם."},
-        {"every turn has 30 seconds, and without a legal move the game goes on by itself.", "לכל תור יש 30 שניות, וכשאין מהלך חוקי המשחק ממשיך לבד."},
-        {"the same.", "אותו דבר."},
-        {"the first player with four heroes HOME wins, and the others play for the next places.", "השחקן הראשון עם ארבעה גיבורים בבית מנצח, והאחרים ממשיכים למקומות הבאים."},
-        {"there is no A. Only a 6 brings a hero out.", "אין A. רק 6 מוציא גיבור."},
-        {"the same on Easy.", "אותו דבר בלוח הקל."},
-        {"the same on Easy.", "אותו דבר בלוח הקל."},
-        {"a 4 walks forward.", "4 הולך קדימה."},
-        {"a 5 moves only your own hero.", "5 מזיז רק גיבור שלכם."},
-        {"the same: a hero comes out, you roll again, and the third 6 is canceled.", "אותו דבר: גיבור יוצא, מטילים שוב, וה־6 השלישי מבוטל."},
-        {"the die ends at 6, and a roll is never shared.", "הקובייה נגמרת ב־6, ולא מחלקים הטלה."},
-        {"the die ends at 6.", "הקובייה נגמרת ב־6."},
-        {"the die ends at 6.", "הקובייה נגמרת ב־6."},
-        {"nobody can skip an opponent by a roll.", "אי אפשר לדלג על תור של יריב בהטלה."},
-        {"heroes never swap places.", "גיבורים אף פעם לא מחליפים מקום."},
-        {"the die ends at 6.", "הקובייה נגמרת ב־6."},
-        {"a hero captures only where it lands.", "גיבור תופס רק במקום שבו הוא נוחת."}};
-    private static final String[][] CHEETAH_USUAL = {
-        {"no cheetah. The players play against each other.", "אין צ׳יטה. השחקנים משחקים זה נגד זה."},
-        {"another player captures you by landing on your hero.", "שחקן אחר תופס אתכם כשהוא נוחת על הגיבור שלכם."},
-        {"the same squares protect you from the other players.", "אותן משבצות מגינות עליכם מהשחקנים האחרים."},
-        {"heroes of two players do not protect each other: the one that lands captures.", "גיבורים של שני שחקנים לא מגינים זה על זה: מי שנוחת תופס."},
-        {"it stops the other players in the same way.", "הוא עוצר באותה דרך את השחקנים האחרים."},
-        {"no such warning.", "אין אזהרה כזאת."},
-        {"no hearts. A captured hero only starts again.", "אין לבבות. גיבור שנתפס רק מתחיל מחדש."},
-        {"the same surprise sends a hero of another player back.", "אותה הפתעה מחזירה גיבור של שחקן אחר."},
-        {"every player plays for a place of their own.", "כל שחקן משחק על המקום שלו."},
-        {"the same.", "אותו דבר."},
-        {"the same.", "אותו דבר."},
-        {"the same.", "אותו דבר."},
-        {"correct answers and wins give PAWS, and finished matches are in Game History.", "תשובות נכונות וניצחונות נותנים PAWS, ומשחקים שהסתיימו נשמרים בהיסטוריה."}};
 
     private static List<Actor> scene(D13Game.Face face) {
         return switch (face) {
@@ -218,7 +157,7 @@ final class RulesMap {
 
     static List<Topic> cheetah() {
         int easy = CheetahHunt.lives(Difficulty.EASY), medium = CheetahHunt.lives(Difficulty.MEDIUM), hard = CheetahHunt.lives(Difficulty.HARD);
-        return compared(List.of(
+        return List.of(
             new Topic("", Kind.CHEETAH, Mark.CHEETAH, "The cheetah", "הצ׳יטה",
                 "Everyone is one team, and the computer plays the cheetah. It runs once after every round: up to 2 squares, on the Hard board up to 4. In the first round it stays where it is.\n\n"
                     + "The orange square shows where it will go, so everybody has a turn to get away.",
@@ -234,12 +173,12 @@ final class RulesMap {
                 "על כוכב, על משבצת יציאה, על משבצת הפתעה ובדרך הביתה הצ׳יטה לא יכולה לתפוס אתכם.",
                 scene(cheetah(10, 10, 9, 9, 9), hero(RED, 0, 8))),
             new Topic("", null, Mark.FRIENDS, "Stay together", "נשארים ביחד",
-                "Two heroes on one square protect each other, also when they belong to two players. Teammates never capture each other here.",
-                "שני גיבורים על אותה משבצת מגינים זה על זה, גם אם הם של שני שחקנים. כאן שותפים לא תופסים זה את זה.",
+                "Two heroes on one square are safe from the cheetah, also in two different colors.\n\nPlayers never capture each other in this mode, so land on a hero in danger to save it.",
+                "שני גיבורים על אותה משבצת מוגנים מהצ׳יטה, גם בשני צבעים שונים.\n\nבמצב הזה שחקנים לא תופסים זה את זה, אז נחתו על גיבור בסכנה כדי להציל אותו.",
                 scene(cheetah(14, 14, 14, 15, 15), hero(RED, 0, 16), hero(GREEN, 1, 15, 16, 16, 16, 16))),
             new Topic("", null, Mark.BLOCK, "Double block", "חסימה כפולה",
-                "Two heroes of the same color on one square close the road: the cheetah stops before them. Two different colors are safe together, but it can run past them.",
-                "שני גיבורים באותו צבע על משבצת אחת סוגרים את הדרך: הצ׳יטה נעצרת לפניהם. שני צבעים שונים מוגנים יחד, אבל היא יכולה לעבור אותם.",
+                "Two heroes of the same color on one square close the road: the cheetah stops before them and cannot catch them.\n\nTwo heroes of different colors do not close the road. The cheetah cannot catch them, but it can run past them.",
+                "שני גיבורים באותו צבע על משבצת אחת סוגרים את הדרך: הצ׳יטה נעצרת לפניהם ולא יכולה לתפוס אותם.\n\nשני גיבורים בצבעים שונים לא סוגרים את הדרך. הצ׳יטה לא יכולה לתפוס אותם, אבל יכולה לעבור אותם.",
                 scene(cheetah(13, 13, 14, 15, 15), hero(RED, 0, 16), hero(RED, 1, 16))),
             new Topic("", null, Mark.CAREFUL, "Careful!", "זהירות!",
                 "A frame warns you on your turn. Yellow: the cheetah is close enough to reach this hero. Red: it will run exactly there.\n\nMove that hero, or bring a friend to it.",
@@ -257,21 +196,9 @@ final class RulesMap {
                 "The team wins when all the heroes of all the players are HOME. The last roll must be exact.",
                 "הקבוצה מנצחת כשכל הגיבורים של כל השחקנים בבית. ההטלה האחרונה חייבת להיות מדויקת.",
                 scene(walk(RED, 0, 52, HOME))),
-            new Topic("", Kind.CASTLE, Mark.CASTLE, "Castle", "טירה",
-                "A caught hero waits here until its player rolls a 6. The cheetah never enters a castle.",
-                "גיבור שנתפס מחכה כאן עד שהשחקן שלו מטיל 6. הצ׳יטה אף פעם לא נכנסת לטירה.",
-                scene(hero(RED, 0, CASTLE, CASTLE, 0), hero(RED, 1, CASTLE), hero(RED, 2, CASTLE), hero(RED, 3, CASTLE))),
-            new Topic("", Kind.START, Mark.FLAG, "Start square", "משבצת יציאה",
-                "A hero leaves its castle here, and the cheetah cannot catch it on this square.",
-                "כאן יוצאים מהטירה, והצ׳יטה לא יכולה לתפוס גיבור על המשבצת הזאת.",
-                scene(hero(RED, 0, CASTLE, 0, 0, 0), cheetah(3, 2, 1, 1))),
-            new Topic("", Kind.PATH_HOME, Mark.ROAD, "Path to HOME", "הדרך הביתה",
-                "Only heroes of this color walk here. The cheetah stays outside.",
-                "רק גיבורים בצבע הזה הולכים כאן. הצ׳יטה נשארת בחוץ.",
-                scene(walk(RED, 0, 49, 54), cheetah(47, 48, 49))),
             new Topic("", null, Mark.SAME, "The rest", "כל השאר",
-                "The dice, the questions, the surprises and the 30 seconds for a turn are those of regular Ludo.\n\nThis mode gives no PAWS, answers cannot be bought, and the match is not saved in Game History.",
-                "הקוביות, השאלות, ההפתעות ו־30 השניות לתור הן כמו בלודו הרגיל.\n\nהמצב הזה לא נותן PAWS, אי אפשר לקנות תשובה, והמשחק לא נשמר בהיסטוריה.",
-                scene(walk(RED, 0, 1, 6)))), CHEETAH_USUAL);
+                "The dice, the questions, all the surprises (UltraBoost too) and the 30 seconds for a turn stay as they are.\n\nThis mode gives no PAWS, answers cannot be bought, and the match is not saved in Game History.",
+                "הקוביות, השאלות, כל ההפתעות (גם אולטרה־בוסט) ו־30 השניות לתור נשארות כמו שהן.\n\nהמצב הזה לא נותן PAWS, אי אפשר לקנות תשובה, והמשחק לא נשמר בהיסטוריה.",
+                scene(walk(RED, 0, 1, 6))));
     }
 }
