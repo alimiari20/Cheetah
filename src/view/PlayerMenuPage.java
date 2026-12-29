@@ -33,7 +33,7 @@ final class PlayerMenuPage extends MenuStyle.Page {
         card.add(MenuStyle.button("NEW GAME", "Choose a board and set up your match", true, play), line);
         line.ipady = 8;
         card.add(MenuStyle.button("LUDO X JACKAROO  •  2 VS 2", false,
-                () -> D13Mode.open((GameFrame) SwingUtilities.getWindowAncestor(this))), line);
+                () -> DeluxePage.enter((GameFrame) SwingUtilities.getWindowAncestor(this))), line);
         card.add(MenuStyle.button("GAME HISTORY", false, history), line);
         card.add(new ShopButton(() -> ((GameFrame) SwingUtilities.getWindowAncestor(this)).openShop()), line);
         JPanel side = UiKit.transparent(new GridBagLayout());
@@ -129,18 +129,57 @@ final class PlayerMenuPage extends MenuStyle.Page {
         CheetahStory.paint(g, getWidth(), getHeight(), new Rectangle(beside.x, 0, beside.width, getHeight()), 46, drift, age);
     }
 
-    /** The panel with the main choices: about a third of the page, wider only when its text needs it. */
-    private static final class MenuCard extends UiKit.GlassCard {
+    /**
+     * The panel with the main choices: about a third of the page, wider only when its text needs it. On a small screen
+     * it gets lower: less empty space and lower buttons, but never so low that a button cuts its own text.
+     */
+    static final class MenuCard extends UiKit.GlassCard {
+        private boolean measuring;
+
         MenuCard() {
-            super(new GridBagLayout());
+            super(new GridBagLayout() {
+                @Override protected GridBagLayoutInfo getLayoutInfo(Container parent, int size) {
+                    if (size == PREFERREDSIZE || !((MenuCard) parent).crowded()) return super.getLayoutInfo(parent, PREFERREDSIZE);
+                    for (Component child : parent.getComponents())
+                        if (child instanceof MenuStyle.MenuButton button) {
+                            Dimension least = new Dimension(button.getUI().getMinimumSize(button).width, button.leastHeight());
+                            if (!least.equals(button.getMinimumSize())) button.setMinimumSize(least);
+                        }
+                    return super.getLayoutInfo(parent, size);
+                }
+            });
             setBorder(new EmptyBorder(18, 26, 26, 26));
         }
 
         @Override public Dimension getPreferredSize() {
-            Dimension size = super.getPreferredSize();
+            Dimension size = full();
             Container page = SwingUtilities.getAncestorOfClass(PlayerMenuPage.class, this);
+            if (page == null) page = SwingUtilities.getAncestorOfClass(SunsetEntry.class, this);
             int third = page == null ? 0 : Math.min(500, page.getWidth() * 34 / 100);
-            return new Dimension(Math.max(size.width, third), size.height);
+            return new Dimension(Math.max(size.width, third), crowded() ? super.getMinimumSize().height : size.height);
+        }
+
+        /** After the window has grown the width is asked for again too late: the buttons keep their height until then. */
+        @Override public Dimension getMinimumSize() { return crowded() ? super.getMinimumSize() : getPreferredSize(); }
+
+        @Override public Insets getInsets() {
+            return !measuring && crowded() ? new Insets(12, 26, 16, 26) : super.getInsets();
+        }
+
+        /** The size with all the room it would like to have. */
+        private Dimension full() {
+            boolean before = measuring;
+            measuring = true;
+            try {
+                return super.getPreferredSize();
+            } finally {
+                measuring = before;
+            }
+        }
+
+        private boolean crowded() {
+            Container view = SwingUtilities.getAncestorOfClass(JViewport.class, this);
+            return view != null && view.getHeight() > 0 && view.getHeight() < full().height;
         }
     }
 

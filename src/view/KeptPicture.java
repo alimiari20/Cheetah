@@ -62,6 +62,29 @@ final class KeptPicture {
         screen.dispose();
     }
 
+    /**
+     * A drawing that moves: its corner (x, y) goes to the nearest screen pixel, so the same picture is copied at every
+     * step. {@code drawing} draws from (0, 0) in the units of {@code g}, inside {@code width} and {@code height}.
+     */
+    static void paintMoving(Graphics2D g, double x, double y, double width, double height, List<?> look, Consumer<Graphics2D> drawing) {
+        AffineTransform at = g.getTransform();
+        double scale = at.getScaleX();
+        Graphics2D own = (Graphics2D) g.create();
+        if (scale > 0 && scale == at.getScaleY() && at.getShearX() == 0 && at.getShearY() == 0) {
+            own.setTransform(AffineTransform.getTranslateInstance(
+                    Math.round(at.getTranslateX() + x * scale), Math.round(at.getTranslateY() + y * scale)));
+            Rectangle all = new Rectangle(-2, -2, (int) Math.ceil(width * scale) + 4, (int) Math.ceil(height * scale) + 4);
+            paint(own, all, List.of(look, scale), picture -> {
+                picture.scale(scale, scale);
+                drawing.accept(picture);
+            });
+        } else {
+            own.translate(x, y);
+            drawing.accept(own);
+        }
+        own.dispose();
+    }
+
     private static void direct(Graphics2D g, Consumer<Graphics2D> drawing) {
         Graphics2D own = (Graphics2D) g.create();
         drawing.accept(own);

@@ -1,64 +1,105 @@
 package view;
 
 import java.awt.*;
+import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
-import java.awt.image.BufferedImage;
-import java.util.Arrays;
-import java.util.Map;
+import java.awt.geom.Path2D;
+import java.awt.geom.QuadCurve2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.List;
 import javax.swing.Icon;
 
-/** The drawings of the team mode in the pixel style of the heroes: the cheetah. */
+/**
+ * The cheetah of the game, drawn in smooth lines so that it is sharp at every size. Its places are counted in dots:
+ * the whole cheetah is 36 dots wide and 27 high.
+ */
 final class CheetahArt {
     private static final int COLUMNS=36, ROWS=27;
-    private static final BufferedImage CHEETAH=new Sketch().image(0,false), ASLEEP=new Sketch().image(0,true);
     /** One stride, picture by picture: its legs swing apart, pass under the body and swing the other way. */
-    private static final BufferedImage[] STRIDE={new Sketch().image(1,false),CHEETAH,new Sketch().image(-1,false),CHEETAH};
+    private static final int[] STRIDE={1,0,-1,0};
     static final Color FORECAST=new Color(214,69,20);
+    private static final Color FUR=new Color(0xF2A93B), LIT=new Color(0xFFC660), DEEP=new Color(0xCF8526),
+            FAR=new Color(0xA8661A), SPOT=new Color(0x2A1B12), PALE=new Color(0xFFF1D6), DIM=new Color(0xE9D3AC),
+            LINE=new Color(0x0E1228), CREASE=new Color(0x8A5216);
+    private static final double[][] BODY_SPOTS={{9.4,14.2,.85},{12.2,13.4,.8},{15.2,14.9,.9},{11.2,16.6,.8},{14.4,17.4,.8},
+            {17.4,16.7,.85},{17.2,13.2,.7},{8.7,17.4,.65},{20.2,17.8,.7},{9.9,19.6,.55},{19.9,20.4,.5}};
+    private static final double[][] HEAD_SPOTS={{21.8,5.4,.6},{25,4.5,.65},{28.2,5.4,.6},{19.7,8.4,.6},{20.6,11.4,.6},
+            {23.4,6.4,.4},{26.7,6.3,.4}};
 
     private CheetahArt() {}
 
     /** Paints the cheetah standing around (cx, cy), {@code width} pixels wide, with a soft shadow under its feet. */
-    static void paint(Graphics2D graphics,double cx,double cy,double width) { paint(graphics,cx,cy,width,CHEETAH); }
+    static void paint(Graphics2D graphics,double cx,double cy,double width) { paint(graphics,cx,cy,width,0,false); }
     /** The same cheetah while it walks; {@code step} counts the pictures of its stride. */
     static void paintWalking(Graphics2D graphics,double cx,double cy,double width,int step) {
-        paint(graphics,cx,cy,width,STRIDE[Math.floorMod(step,STRIDE.length)]);
+        paint(graphics,cx,cy,width,STRIDE[Math.floorMod(step,STRIDE.length)],false);
     }
     /** The same cheetah with closed eyes. */
-    static void paintAsleep(Graphics2D graphics,double cx,double cy,double width) { paint(graphics,cx,cy,width,ASLEEP); }
-    private static void paint(Graphics2D graphics,double cx,double cy,double width,BufferedImage picture) {
+    static void paintAsleep(Graphics2D graphics,double cx,double cy,double width) { paint(graphics,cx,cy,width,0,true); }
+
+    private static void paint(Graphics2D graphics,double cx,double cy,double width,int swing,boolean asleep) {
         double height=width*ROWS/COLUMNS;
-        Graphics2D d=(Graphics2D)graphics.create();
-        d.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-        d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        Graphics2D d=MenuStyle.smooth(graphics);
         d.setColor(new Color(10,15,40,70));
         d.fill(new Ellipse2D.Double(cx-width*.36,cy+height*.34,width*.72,height*.16));
-        d.translate(cx-width/2,cy-height*.55);
-        d.scale(width/COLUMNS,width/COLUMNS);
-        d.drawImage(picture,0,0,null);
+        picture(d,cx-width/2,cy-height*.55,width/COLUMNS,COLUMNS,ROWS,List.of("cheetah",swing,asleep),g->{
+            body(g,swing);
+            head(g,asleep);
+        });
         d.dispose();
     }
 
-    /** Where the head is in the picture of the whole cheetah, with its outline. */
-    private static final Rectangle HEAD=new Rectangle(17,0,17,16);
-    private static final class Peek {
-        static final BufferedImage AWAKE=new Sketch().headOnly(false), BLINK=new Sketch().headOnly(true), PAW=new Sketch().paw();
-        static final BufferedImage[] TAIL=java.util.stream.IntStream.rangeClosed(-3,3)
-                .mapToObj(bend->new Sketch().tail(bend)).toArray(BufferedImage[]::new);
+    private interface Drawing { void draw(Graphics2D g); }
+
+    /** Draws in dots from (x, y); a picture that is asked for again is copied (see KeptPicture). */
+    private static void picture(Graphics2D g,double x,double y,double dot,int columns,int rows,List<Object> look,Drawing drawing) {
+        KeptPicture.paintMoving(g,x,y,columns*dot,rows*dot,List.of(look,dot),picture->{
+            Graphics2D d=MenuStyle.smooth(picture);
+            d.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL,RenderingHints.VALUE_STROKE_PURE);
+            d.scale(dot,dot);
+            drawing.draw(d);
+            d.dispose();
+        });
     }
+
     /** Its head from the front: (x, y) is the upper left corner and every dot is {@code dot} pixels large. */
-    static void paintHead(Graphics2D g,double x,double y,double dot,boolean blink) { dots(g,x,y,dot,blink?Peek.BLINK:Peek.AWAKE); }
-    static void paintPaw(Graphics2D g,double x,double y,double dot) { dots(g,x,y,dot,Peek.PAW); }
+    static void paintHead(Graphics2D g,double x,double y,double dot,boolean blink) {
+        picture(g,x,y,dot,18,17,List.of("cheetah head",blink),d->{
+            d.translate(-17,0);
+            outline(d,headShape());
+            head(d,blink);
+        });
+    }
+    static void paintPaw(Graphics2D g,double x,double y,double dot) {
+        picture(g,x,y,dot,8,9,List.of("cheetah paw"),d->{
+            Area paw=round(1.1,1.1,5.8,6.8,4);
+            outline(d,paw);
+            d.setPaint(new GradientPaint(0,1,LIT,0,6,FUR));
+            d.fill(paw);
+            d.setColor(PALE);
+            inside(d,paw,new Rectangle(0,5,8,4));
+            d.setColor(SPOT);
+            d.setStroke(pen(.55));
+            for(double toe:new double[]{3.1,4.9}) d.draw(new java.awt.geom.Line2D.Double(toe,6,toe,7.6));
+            d.fill(oval(3.6,2.7,.7,.5));
+        });
+    }
     /** @param swing from -1 to 1 */
     static void paintTail(Graphics2D g,double x,double y,double dot,double swing) {
-        dots(g,x,y,dot,Peek.TAIL[(int)Math.round((swing+1)/2*(Peek.TAIL.length-1))]);
-    }
-    private static void dots(Graphics2D graphics,double x,double y,double dot,BufferedImage picture) {
-        Graphics2D g=(Graphics2D)graphics.create();
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-        g.translate(x,y);
-        g.scale(dot,dot);
-        g.drawImage(picture,0,0,null);
-        g.dispose();
+        double bend=Math.round(swing*12)/12.0;
+        picture(g,x,y,dot,21,20,List.of("cheetah tail",bend),d->{
+            Path2D way=new Path2D.Double();
+            way.moveTo(10.5,18.6);
+            way.quadTo(10.5,10,10.5+bend*4.8,3);
+            Area tail=new Area(pen(3).createStrokedShape(way));
+            outline(d,tail);
+            d.setPaint(new GradientPaint(0,2,FUR,0,18,DEEP));
+            d.fill(tail);
+            d.setColor(SPOT);
+            inside(d,tail,oval(10.5+bend*4.8,2.4,3,2.6));
+            inside(d,tail,oval(10.5+bend*2.1,8.2,3,.65));
+            inside(d,tail,oval(10.5+bend*.7,12.6,3,.65));
+        });
     }
 
     static Icon icon(int width) {
@@ -71,76 +112,141 @@ final class CheetahArt {
         };
     }
 
-    /** Draws the cheetah once, box by box, and puts a dark outline around it. */
-    private static final class Sketch {
-        private static final Map<Character,Integer> COLORS=Map.of('Y',0xF2A93B,'D',0xCF8526,'S',0x2A1B12,'W',0xFFF1D6,'L',0xFFFFFF);
-        private final char[][] grid=new char[ROWS][COLUMNS];
-        private void dot(int x,int y,char color) {
-            if(y+2>=0 && y+2<ROWS && x+1>=0 && x+1<COLUMNS) grid[y+2][x+1]=color;
+    private static Area round(double x,double y,double w,double h,double arc) { return new Area(new RoundRectangle2D.Double(x,y,w,h,arc,arc)); }
+    private static Shape oval(double x,double y,double rx,double ry) { return new Ellipse2D.Double(x-rx,y-ry,2*rx,2*ry); }
+    private static BasicStroke pen(double width) { return new BasicStroke((float)width,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND); }
+    /** Fills the part of {@code mark} that lies in {@code part}; a clip would leave hard steps at the edge. */
+    private static void inside(Graphics2D d,Area part,Shape mark) {
+        Area both=new Area(mark);
+        both.intersect(part);
+        d.fill(both);
+    }
+    private static void outline(Graphics2D d,Shape shape) {
+        d.setColor(LINE);
+        d.setStroke(pen(1.7));
+        d.draw(shape);
+        d.fill(shape);
+    }
+    private static void spots(Graphics2D d,double[][] places,double flat) {
+        d.setColor(SPOT);
+        for(double[] spot:places) d.fill(oval(spot[0],spot[1],spot[2],spot[2]*flat));
+    }
+
+    private static Area skull() { return round(18,2.9,14.2,12.3,8.4); }
+    private static Area ears() {
+        Area ears=new Area(oval(20.2,3.6,2.3,2.4));
+        ears.add(new Area(oval(29.6,3.6,2.3,2.4)));
+        return ears;
+    }
+    private static Area muzzle() { return new Area(oval(28.4,12.6,5,3.1)); }
+    private static Area headShape() {
+        Area all=skull();
+        all.add(ears());
+        all.add(muzzle());
+        return all;
+    }
+
+    /** @param swing how far the legs are swung: 0 stands, 1 and -1 are the two halves of a stride */
+    private static void body(Graphics2D d,int swing) {
+        Path2D way=new Path2D.Double();
+        way.moveTo(9,14.6);
+        way.curveTo(5.4,14.4,2.9,11.6,3.4,8.4);
+        way.curveTo(3.6,7.2,4.4,6.6,5.6,6.4);
+        Area tail=new Area(pen(2.3).createStrokedShape(way)), far=new Area(), near=new Area();
+        double[] legs={8.6,12.6,18.8,22.8}, shift=new double[4], lift=new double[4];
+        for(int i=0;i<4;i++) {
+            shift[i]=(i%2==0?swing:-swing)*1.5;
+            lift[i]=shift[i]>0?1.1:0;                                      // a leg that swings forward is off the ground
+            (i%2==0?near:far).add(leg(legs[i],shift[i],lift[i]));
         }
-        private void dots(char color,int... xy) { for(int i=0;i<xy.length;i+=2) dot(xy[i],xy[i+1],color); }
-        /** A filled box; {@code cut} rounds its corners. */
-        private void box(int x,int y,int width,int height,char color,int cut) {
-            for(int j=0;j<height;j++) for(int i=0;i<width;i++)
-                if(Math.min(i,width-1-i)+Math.min(j,height-1-j)>=cut) dot(x+i,y+j,color);
+        Path2D trunk=new Path2D.Double();
+        trunk.moveTo(7,16.4);
+        trunk.curveTo(6.6,12.4,9.6,11.4,13,11.7);
+        trunk.lineTo(22,11.4);
+        trunk.curveTo(26.6,11.6,26.4,15,25.6,18);
+        trunk.curveTo(24.6,20.8,21,20.2,18,20);
+        trunk.lineTo(11.4,20.4);
+        trunk.curveTo(8,20.4,7,18.8,7,16.4);
+        trunk.closePath();
+        Area body=new Area(trunk), all=headShape();
+        for(Area part:List.of(tail,far,near,body)) all.add(part);
+        outline(d,all);
+        d.setPaint(new GradientPaint(0,6,FUR,0,16,DEEP));
+        d.fill(tail);
+        d.setColor(SPOT);
+        inside(d,tail,oval(5.8,6.4,2,1.8));
+        inside(d,tail,oval(5.8,14,.6,1.8));
+        inside(d,tail,oval(3.2,11.2,1.8,.6));
+        d.setPaint(new GradientPaint(0,17,FAR,0,24,DEEP));
+        d.fill(far);
+        d.setStroke(pen(.35));
+        d.setColor(CREASE);
+        d.draw(near);
+        d.setPaint(new GradientPaint(8,11,LIT,14,21,FUR));
+        d.fill(body);
+        d.fill(near);
+        d.setColor(PALE);
+        inside(d,body,oval(15.8,20.6,6.6,1.9));
+        for(int i=0;i<4;i++) {
+            d.setColor(i%2==0?PALE:DIM);
+            d.fill(round(legs[i]+shift[i]+1.4,22.7-lift[i],2.4,1.6,1.4));
         }
-        /** @param swing how far the legs are swung: 0 stands, 1 and -1 are the two halves of a stride */
-        BufferedImage image(int swing,boolean asleep) {
-            for(char[] row:grid) Arrays.fill(row,'.');
-            int[][] tail={{6,12},{5,12},{4,11},{3,10},{2,9},{2,8},{2,7},{2,6},{3,5}};
-            for(int i=0;i<tail.length;i++) box(tail[i][0],tail[i][1],2,1,i>6||i==4?'S':'Y',0);
-            int[] legs={8,12,18,22};
-            for(int i=0;i<legs.length;i++) {
-                int way=i%2==0?swing:-swing, lift=way>0?1:0;              // a leg that swings forward is off the ground
-                box(legs[i]+way,17,2,5-lift,i%2==1?'D':'Y',0);
-                dot(legs[i]+way+2,21-lift,'W');
+        spots(d,BODY_SPOTS,.72);
+        d.setColor(new Color(90,45,8,70));                                 // the shadow of the head
+        inside(d,body,oval(24.6,15.6,6.6,2));
+    }
+    private static Area leg(double x,double shift,double lift) {
+        Path2D leg=new Path2D.Double();
+        leg.moveTo(x,17);
+        leg.lineTo(x+3.3,17);
+        leg.lineTo(x+shift+3.3,20);
+        leg.lineTo(x+shift,20);
+        leg.closePath();
+        Area area=new Area(leg);
+        area.add(round(x+shift,18.6,3.3,5.7-lift,2));
+        return area;
+    }
+
+    private static void head(Graphics2D d,boolean asleep) {
+        Area skull=skull();
+        d.setStroke(pen(.7));
+        d.setColor(LINE);
+        d.draw(skull);
+        d.setColor(FUR);
+        d.fill(ears());
+        d.setColor(SPOT);
+        d.fill(oval(20,2.7,1.5,1));
+        d.fill(oval(29.8,2.7,1.5,1));
+        d.setPaint(new RadialGradientPaint(23f,5.4f,13f,new float[]{0,1},new Color[]{LIT,FUR}));
+        d.fill(skull);
+        d.setColor(PALE);
+        d.fill(muzzle());
+        spots(d,HEAD_SPOTS,.85);
+        d.setStroke(pen(.75));
+        d.draw(new QuadCurve2D.Double(23.2,9.6,23,11.4,24.2,13));          // the tear lines
+        d.draw(new QuadCurve2D.Double(31,9.6,32,10.8,31.8,12.2));
+        for(double eye:new double[]{24,30}) {
+            d.setColor(SPOT);
+            if(asleep) {
+                d.setStroke(pen(.6));
+                d.draw(new QuadCurve2D.Double(eye-1.3,8.2,eye,9.5,eye+1.3,8.2));
+                continue;
             }
-            box(6,10,18,8,'Y',2); box(9,16,12,2,'W',1);                                    // body
-            for(int[] spot:new int[][]{{8,12},{11,11},{14,13},{10,14},{13,15},{17,14},{16,11},{7,15}})
-                box(spot[0],spot[1],2,1,'S',0);
-            head(asleep);
-            return picture();
+            d.fill(oval(eye,8.1,1.25,1.65));
+            d.setColor(Color.WHITE);
+            d.fill(oval(eye-.4,7.4,.5,.55));
+            d.fill(oval(eye+.45,8.9,.22,.25));
         }
-        private void head(boolean asleep) {
-            box(17,1,14,12,'Y',2); box(17,-1,4,3,'Y',1); box(26,-1,4,3,'Y',1);              // head and ears
-            dots('S',18,0,19,0,27,0,28,0);
-            box(23,8,9,5,'W',1);
-            dots('S',20,3,23,2,26,3,18,6,19,9);
-            for(int eye:new int[]{22,28}) if(asleep) box(eye,6,2,1,'S',0); else { box(eye,4,2,3,'S',0); dot(eye,4,'L'); }
-            box(22,7,1,4,'S',0); box(30,7,1,4,'S',0);                                       // the tear lines
-            box(26,8,3,2,'S',0);
-            dots('S',25,11,26,11,28,11,29,11);
-        }
-        /** Only its head, looking at the player. */
-        BufferedImage headOnly(boolean asleep) {
-            for(char[] row:grid) Arrays.fill(row,'.');
-            head(asleep);
-            return picture().getSubimage(HEAD.x,HEAD.y,HEAD.width,HEAD.height);
-        }
-        /** One paw, seen from the front as it holds on to an edge. */
-        BufferedImage paw() {
-            for(char[] row:grid) Arrays.fill(row,'.');
-            box(0,0,6,7,'Y',1); box(0,4,6,3,'W',1);
-            dots('S',2,5,2,6,4,5,4,6,2,1);
-            return picture().getSubimage(0,1,8,9);
-        }
-        /** The tail from its root at the foot; {@code bend} swings the tip to one side or the other. */
-        BufferedImage tail(int bend) {
-            for(char[] row:grid) Arrays.fill(row,'.');
-            for(int i=0;i<16;i++) box(8+(int)Math.round(bend*(i/15.0)*(i/15.0)*1.6),16-i,3,1,i>12||i==4||i==8?'S':'Y',0);
-            return picture().getSubimage(0,0,21,20);
-        }
-        private BufferedImage picture() {
-            var image=new BufferedImage(COLUMNS,ROWS,BufferedImage.TYPE_INT_ARGB);
-            for(int y=0;y<ROWS;y++) for(int x=0;x<COLUMNS;x++) {
-                Integer color=grid[y][x]=='.' ? touches(x,y) ? 0x0E1228 : null : COLORS.get(grid[y][x]);
-                if(color!=null) image.setRGB(x,y,0xFF000000|color);
-            }
-            return image;
-        }
-        private boolean touches(int x,int y) {
-            return filled(x+1,y)||filled(x-1,y)||filled(x,y+1)||filled(x,y-1);
-        }
-        private boolean filled(int x,int y) { return y>=0 && y<ROWS && x>=0 && x<COLUMNS && grid[y][x]!='.'; }
+        Path2D nose=new Path2D.Double();
+        nose.moveTo(26.9,10.6);
+        nose.quadTo(28.5,10,30.1,10.6);
+        nose.quadTo(29.6,12.2,28.5,12.5);
+        nose.quadTo(27.4,12.2,26.9,10.6);
+        d.setColor(SPOT);
+        d.fill(nose);
+        d.setStroke(pen(.4));
+        d.draw(new QuadCurve2D.Double(26,13.4,27.5,14.6,28.5,13));
+        d.draw(new QuadCurve2D.Double(28.5,13,29.5,14.6,31,13.4));
+        d.draw(new java.awt.geom.Line2D.Double(28.5,12.4,28.5,13));
     }
 }

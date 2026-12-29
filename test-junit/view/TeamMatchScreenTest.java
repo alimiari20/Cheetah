@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
@@ -52,7 +53,8 @@ class TeamMatchScreenTest {
         assertTrue(saved.containsValue("Maya"));
         assertEquals("Tigers", TeamMatch.teamName(saved, 1));
 
-        pressBesideTheBoard("Save & exit");
+        pressBesideTheBoard("Pause [Esc]");
+        player.press("Save & exit");
         player.press("LEAVE MATCH");
         player.await("the menu", () -> page() == null);
         assertEquals(saved.getProperty("id"), onlySavedMatch().getProperty("id"), "leaving keeps the match");
@@ -313,9 +315,64 @@ class TeamMatchScreenTest {
     }
 
     @Test
+    void theListOfMovesIsShownOnlyAfterTheRoll() throws Exception {
+        play(position(HUMANS, RED, null, Map.of()));
+        player.await("the roll button", () -> page().roll.isEnabled());
+        assertFalse(player.offers("Help me choose"), "nothing to choose yet");
+        assertTrue(ScreenPlayer.all(page(), JList.class).stream().noneMatch(c -> c.isShowing()));
+        ScreenPlayer.begin(() -> page().roll.doClick(0));
+        player.await("the moves", () -> ScreenPlayer.all(page(), JList.class).stream().anyMatch(c -> c.isShowing()));
+    }
+
+    @Test
+    void everyPlayerIsReadableInEveryColorProfileAndTheTurnIsMarked() throws Exception {
+        play(position(HUMANS, RED, null, Map.of()));
+        try {
+            for (var profile : Accessibility.Profile.values()) for (boolean dark : new boolean[]{false, true})
+                ScreenPlayer.get(() -> {
+                    Accessibility.setProfile(profile);
+                    Theme.applyAppearance(dark);
+                    var players = ScreenPlayer.all(page(), TeamBoard.Chip.class);
+                    assertEquals(4, players.size());
+                    assertEquals(1, players.stream().filter(p -> p.getText().startsWith("▶")).count(), "not by color alone");
+                    for (var one : players)
+                        assertTrue(TeamBoard.Chip.contrast(one.plate(), one.getForeground()) >= 4.5, profile + " " + dark + " " + one.getText());
+                    return null;
+                });
+        } finally {
+            ScreenPlayer.get(() -> { Accessibility.reset(); Theme.applyAppearance(false); return null; });
+        }
+    }
+
+    @Test
+    void withTheLargestTextThePlayersStandBelowEachOther() throws Exception {
+        play(position(HUMANS, RED, null, Map.of()));
+        try {
+            ScreenPlayer.get(() -> { Accessibility.set(Accessibility.Size.TEXT_SIZE, 175); return null; });
+            player.await("names that are not cut", () -> ScreenPlayer.all(page(), TeamBoard.Chip.class).stream()
+                    .allMatch(p -> p.getWidth() >= p.getPreferredSize().width && p.getHeight() >= p.getPreferredSize().height));
+            pressBesideTheBoard("Pause [Esc]");
+            player.await("every button of the pause", () -> {
+                var pause = GameDialog.top(player.frame);
+                if (pause == null) return false;
+                Rectangle all = new Rectangle(pause.getRootPane().getSize());
+                var buttons = ScreenPlayer.all(pause.getRootPane(), JButton.class).stream()
+                        .filter(b -> !(b.getParent() instanceof JComboBox) && !b.getText().isEmpty()).toList();
+                return buttons.size() == 6 && buttons.stream().allMatch(b -> b.getWidth() > b.getFontMetrics(b.getFont()).stringWidth(b.getText()) + 8
+                        && b.getHeight() >= b.getFontMetrics(b.getFont()).getHeight()
+                        && all.contains(SwingUtilities.convertRectangle(b.getParent(), b.getBounds(), pause.getRootPane())));
+            });
+            player.press("Resume");
+        } finally {
+            ScreenPlayer.get(() -> { Accessibility.reset(); return null; });
+        }
+    }
+
+    @Test
     void theRulesExplainEveryFaceOfTheDie() throws Exception {
         play(position(HUMANS, RED, null, Map.of()));
-        pressBesideTheBoard("Learn");
+        pressBesideTheBoard("Pause [Esc]");
+        player.press("Learn");
         player.await("the rules", () -> !ScreenPlayer.all(player.front(), JTabbedPane.class).isEmpty());
         String dice = ScreenPlayer.get(() -> {
             var pages = ScreenPlayer.all(player.front(), JTabbedPane.class).get(0);
@@ -325,7 +382,8 @@ class TeamMatchScreenTest {
         });
         for (var face : D13Game.Face.values()) assertTrue(dice.contains(face.symbol() + " — " + FamilySettings.describe(face)));
         ScreenPlayer.get(() -> { GameDialog.top(player.frame).goBack(); return null; });
-        player.await("the game", () -> page().roll.isEnabled());
+        player.press("Resume");
+        player.await("the game", () -> page().roll.isEnabled() && GameDialog.top(player.frame) == null);
     }
 
     @Test
@@ -337,13 +395,15 @@ class TeamMatchScreenTest {
             play(position(HUMANS, RED, null, Map.of()));
             boolean large = FamilySettings.large;
             for (String answer : List.of("Cancel", "OK")) {
-                pressBesideTheBoard("Settings");
+                pressBesideTheBoard("Pause [Esc]");
+                player.press("Settings");
                 player.await("the settings", () -> ScreenPlayer.all(player.front(), JCheckBox.class).size() == 6);
                 ScreenPlayer.get(() -> {
                     ScreenPlayer.all(player.front(), JCheckBox.class).get(2).setSelected(!large);
                     return null;
                 });
                 player.press(answer);
+                player.press("Resume");
                 player.await("the game", () -> GameDialog.top(player.frame) == null);
                 assertEquals(answer.equals("OK") != large, FamilySettings.large, answer);
             }
